@@ -24,7 +24,7 @@ function BookmarkIcon({ filled }: { filled: boolean }) {
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-4 w-4 shrink-0"
+      className="h-5 w-5 shrink-0"
     >
       <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />
     </svg>
@@ -39,9 +39,12 @@ export function LibraryToggleButton({
   novel,
   className = "",
   onNavigate,
+  iconOnly = false,
 }: {
   novel: Novel;
   className?: string;
+  /** Social row: bookmark icon only, label in aria/title. */
+  iconOnly?: boolean;
   /** Called when the logged-out login link is followed (e.g. close modal). */
   onNavigate?: () => void;
 }) {
@@ -56,10 +59,16 @@ export function LibraryToggleButton({
       <Link
         href={`/login?next=${encodeURIComponent(pathname)}`}
         onClick={onNavigate}
-        className={`${baseClass} ${className}`}
+        aria-label={t.addToLibrary}
+        title={t.addToLibrary}
+        className={`${
+          iconOnly
+            ? "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+            : baseClass
+        } ${className}`}
       >
         <BookmarkIcon filled={false} />
-        {t.libraryLoginPrompt}
+        {!iconOnly && t.libraryLoginPrompt}
       </Link>
     );
   }
@@ -83,14 +92,24 @@ export function LibraryToggleButton({
         onClick={() => void onToggle()}
         disabled={busy}
         aria-pressed={saved}
-        className={`${baseClass} ${
-          saved
-            ? "border-ice bg-ice-soft text-ice-deep hover:text-ice-deep dark:border-ice/60 dark:bg-ice/15 dark:text-ice-bright dark:hover:text-ice-bright"
-            : ""
+        aria-label={saved ? t.inLibrary : t.addToLibrary}
+        title={saved ? t.inLibrary : t.addToLibrary}
+        className={`${
+          iconOnly
+            ? `inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full transition disabled:opacity-60 ${
+                saved
+                  ? "text-ice-deep dark:text-ice-bright"
+                  : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+              }`
+            : `${baseClass} ${
+                saved
+                  ? "border-ice bg-ice-soft text-ice-deep hover:text-ice-deep dark:border-ice/60 dark:bg-ice/15 dark:text-ice-bright dark:hover:text-ice-bright"
+                  : ""
+              }`
         } ${className}`}
       >
         <BookmarkIcon filled={saved} />
-        {busy ? t.submitting : saved ? t.inLibrary : t.addToLibrary}
+        {!iconOnly && (busy ? t.submitting : saved ? t.inLibrary : t.addToLibrary)}
       </button>
       {error && (
         <span role="alert" className="text-center text-[13px] font-semibold text-danger dark:text-danger-bright">

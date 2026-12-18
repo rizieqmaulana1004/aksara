@@ -81,11 +81,14 @@ export function LikeButton({
   initialLiked,
   className = "",
   compact = false,
+  iconOnly = false,
 }: {
   slug: string;
   initialLikes: number;
   initialLiked: boolean;
   className?: string;
+  /** Social row: heart + count, no pill chrome. */
+  iconOnly?: boolean;
   /** Heart + count only, sized to sit in an action row (quick-view
       modal) instead of a wide labelled pill. */
   compact?: boolean;
@@ -150,18 +153,26 @@ export function LikeButton({
         aria-pressed={liked}
         aria-label={`${liked ? t.likedNovel : t.likeNovel} — ${t.likesCount.replace("{count}", String(likes))}`}
         title={!user && !loading ? t.likeLoginPrompt : liked ? t.likedNovel : t.likeNovel}
-        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-sm font-semibold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
-          compact ? "px-3" : "gap-2 px-4"
-        } ${
-          liked
-            ? "bg-ice-soft text-ice-deep ring-ice-deep/40 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice-bright/40"
-            : "bg-white text-ink/75 ring-ice-deep/25 hover:text-ice-deep hover:ring-ice-deep/50 dark:bg-graphite-surface dark:text-white/75 dark:ring-white/20 dark:hover:text-ice-bright dark:hover:ring-ice-bright/50"
-        }`}
+        className={
+          iconOnly
+            ? `inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold tabular-nums transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
+                liked
+                  ? "text-danger dark:text-danger-bright"
+                  : "text-ink/70 hover:text-danger dark:text-danger-bright dark:text-white/70 dark:hover:text-danger-bright"
+              }`
+            : `inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-sm font-semibold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
+                compact ? "px-3" : "gap-2 px-4"
+              } ${
+                liked
+                  ? "bg-ice-soft text-ice-deep ring-ice-deep/40 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice-bright/40"
+                  : "bg-white text-ink/75 ring-ice-deep/25 hover:text-ice-deep hover:ring-ice-deep/50 dark:bg-graphite-surface dark:text-white/75 dark:ring-white/20 dark:hover:text-ice-bright dark:hover:ring-ice-bright/50"
+              }`
+        }
       >
         <span key={popKey} className={popKey > 0 && liked ? "aks-coin-pop inline-flex" : "inline-flex"}>
           <HeartIcon filled={liked} className={compact ? "h-[18px] w-[18px]" : "h-5 w-5"} />
         </span>
-        {compact
+        {compact || iconOnly
           ? formatCount(likes, lang)
           : `${formatCount(likes, lang)} ${liked ? t.likedNovel : t.likesLabel}`}
       </button>

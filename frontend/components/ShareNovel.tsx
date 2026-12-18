@@ -404,9 +404,12 @@ function FacebookIcon({ className = "h-5 w-5" }: { className?: string }) {
 export function ShareNovelButton({
   novel,
   className = "aks-btn-secondary whitespace-nowrap",
+  iconOnly = false,
 }: {
   novel: ShareNovelInfo;
   className?: string;
+  /** Social row: share icon only, label in aria/title. */
+  iconOnly?: boolean;
 }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
@@ -538,9 +541,15 @@ export function ShareNovelButton({
 
   return (
     <>
-      <button type="button" className={className} onClick={openDialog}>
+      <button
+        type="button"
+        className={className}
+        onClick={openDialog}
+        aria-label={iconOnly ? t["share.button"] : undefined}
+        title={iconOnly ? t["share.button"] : undefined}
+      >
         <ShareIcon className="h-[18px] w-[18px]" />
-        {t["share.button"]}
+        {!iconOnly && t["share.button"]}
       </button>
       {open && (
         <Modal

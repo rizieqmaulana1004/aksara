@@ -175,8 +175,11 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
   const detail = read("components/NovelDetailClient.tsx");
   // Reference layout: cover on top, title below, author left /
   // Report right, classification chips link to Jelajahi filters.
-  assert.ok(detail.includes('mx-auto w-[176px]'), "detail cover centered on top");
-  assert.ok(detail.includes("justify-between"), "author left, report right row");
+  assert.ok(detail.includes('mx-auto w-[208px]'), "detail cover plain, larger, centered on top");
+  assert.ok(detail.includes("bare"), "detail cover has no title overlay");
+  assert.ok(detail.includes("t.startReading"), "big Mulai Baca button");
+  assert.ok(detail.includes("t.continueReadingLong"), "Lanjutkan Baca when already reading");
+  assert.ok(detail.includes("iconOnly"), "social icon row like/comment/share/library");
   assert.ok(detail.includes("withIcon"), "report carries the red ! icon");
   assert.ok(detail.includes("/jelajahi?genre="), "genre chip filters Jelajahi");
   assert.ok(detail.includes("/jelajahi?tags="), "tag chips filter Jelajahi");

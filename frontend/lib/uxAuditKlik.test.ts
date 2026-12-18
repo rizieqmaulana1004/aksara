@@ -103,8 +103,9 @@ test("novel card: blue rating badge, 18+ badge, likes/readers meta row", () => {
   assert.ok(card.includes("line-clamp-2 min-h-"), "title fixed 2-line zone");
 });
 
-test("novel detail stats align in four columns on mobile", () => {
+test("novel detail stats are icon+number, report on the right", () => {
   const detail = read("components/NovelDetailClient.tsx");
-  assert.ok(detail.includes("grid grid-cols-4 gap-x-3"));
-  assert.ok(detail.includes("aks-stat-label whitespace-nowrap"));
+  assert.ok(detail.includes("Stats icon+number left, Report right"));
+  assert.ok(!detail.includes("aks-stat-label"), "no stat word labels");
+  assert.ok(detail.includes("t.startReading"), "big Mulai Baca button");
 });
