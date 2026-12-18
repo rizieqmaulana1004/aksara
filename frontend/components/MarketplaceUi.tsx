@@ -88,7 +88,7 @@ export function UnderlineTabs<T extends string>({
         tabIndex={isActive ? 0 : -1}
         onClick={() => onChange(tab.key)}
         onKeyDown={(event) => onKeyDown(event, index)}
-        className={`-mb-px inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 text-sm transition ${
+        className={`-mb-px inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-2.5 text-sm sm:gap-1.5 sm:px-3.5 transition ${
           isActive
             ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
             : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
