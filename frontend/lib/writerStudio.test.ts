@@ -117,6 +117,16 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
     assert.ok(writer.includes(key), key);
   }
   assert.ok(writer.includes("UnderlineTabs"), "tab navbar like Job/Event");
+  // Tab rata selebar halaman (Rizieq, 2026-12-18): tiga tab sama
+  // lebar mengisi penuh kolom, ikon+label rata tengah. Varian
+  // fullWidth khusus Studio Penulis; Job/Event tetap seperti semula.
+  assert.ok(writer.includes("fullWidth"), "writer tabs rata selebar halaman");
+  const ui = read("components/MarketplaceUi.tsx");
+  assert.ok(ui.includes("fullWidth = false"), "fullWidth opt-in, default lama");
+  assert.ok(
+    ui.includes("flex-1 basis-0 justify-center"),
+    "tab sama lebar rata tengah",
+  );
   assert.ok(writer.includes("text-center"), "headline centered");
   assert.ok(writer.includes("ICONS.pen"), "blue pen icon");
   assert.ok(writer.includes("snap-x"), "reader carousel slides");
@@ -148,19 +158,21 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   assert.ok(writer.includes("removeNovelCover"), "cover remove");
   assert.ok(writer.includes("deleteChapter"), "chapter delete");
   assert.ok(writer.includes("isPublic"), "publish/unpublish");
-  // Karya tab: Jadwal Rilis reminder first (Rizieq 2026-12-18,
-  // Fanshub moved to Chat), action buttons, Kelola Karya,
-  // Analisis Karya. Ruang
-  // Kerja / Lowongan & Kontrak / Antrean lama are gone.
+  // Karya tab (Rizieq 2026-12-18): action buttons first, then
+  // Jadwal Rilis reminder below them, Kelola Karya, Analisis
+  // Karya, Performa novel, Fanfic. Ruang Kerja / Lowongan &
+  // Kontrak / Antrean lama are gone.
   const works = writer.slice(
     writer.indexOf('{tab === "works"'),
     writer.indexOf('{tab === "stats"'),
   );
   const worksOrder = [
-    'id="writer-part-schedule"',
     "WorksActions",
+    'id="writer-part-schedule"',
     'id="writer-part-manage"',
     'id="writer-part-work-analysis"',
+    'id="writer-part-performance"',
+    'id="writer-part-fanfic"',
   ].map((id) => works.indexOf(id));
   assert.ok(
     worksOrder.every((pos, i) => pos >= 0 && (i === 0 || pos > worksOrder[i - 1])),

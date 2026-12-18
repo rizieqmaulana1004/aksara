@@ -49,6 +49,7 @@ export function UnderlineTabs<T extends string>({
   active,
   onChange,
   trailing,
+  fullWidth = false,
 }: {
   idPrefix: string;
   label: string;
@@ -59,6 +60,12 @@ export function UnderlineTabs<T extends string>({
    *  Maulana 2026-12-17). Tanpa prop ini tampilan persis seperti
    *  sebelumnya (Kontrak tidak berubah). */
   trailing?: ReactNode;
+  /** Tab rata selebar halaman (Rizieq 2026-12-18, Studio Penulis):
+   *  tiap tab sama lebar mengisi penuh kolom konten, ikon+label
+   *  rata tengah, indikator aktif selebar tabnya. Tanpa prop ini
+   *  tab selebar isinya rata kiri seperti sebelumnya, jadi
+   *  Job/Event/Chat/Kontrak tidak berubah. */
+  fullWidth?: boolean;
 }) {
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKeyDown = (event: KeyboardEvent, index: number) => {
@@ -89,7 +96,11 @@ export function UnderlineTabs<T extends string>({
         tabIndex={isActive ? 0 : -1}
         onClick={() => onChange(tab.key)}
         onKeyDown={(event) => onKeyDown(event, index)}
-        className={`-mb-px inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-2.5 text-sm sm:gap-1.5 sm:px-3.5 transition ${
+        className={`-mb-px inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap border-b-2 text-sm sm:gap-1.5 sm:px-3.5 transition ${
+          fullWidth
+            ? "min-w-0 flex-1 basis-0 justify-center px-1 text-center"
+            : "shrink-0 px-2.5"
+        } ${
           isActive
             ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
             : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
@@ -118,7 +129,11 @@ export function UnderlineTabs<T extends string>({
       <div
         role="tablist"
         aria-label={label}
-        className="aks-no-scrollbar flex gap-1 overflow-x-auto overflow-y-hidden border-b border-ink/10 dark:border-white/10"
+        className={`flex border-b border-ink/10 dark:border-white/10 ${
+          fullWidth
+            ? "w-full gap-0"
+            : "aks-no-scrollbar gap-1 overflow-x-auto overflow-y-hidden"
+        }`}
       >
         {tabButtons}
       </div>
@@ -129,7 +144,9 @@ export function UnderlineTabs<T extends string>({
       <div
         role="tablist"
         aria-label={label}
-        className="aks-no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden"
+        className={`-mb-px flex min-w-0 flex-1 ${
+          fullWidth ? "gap-0" : "aks-no-scrollbar gap-1 overflow-x-auto overflow-y-hidden"
+        }`}
       >
         {tabButtons}
       </div>
