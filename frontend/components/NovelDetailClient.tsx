@@ -210,7 +210,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             </span>
           </div>
           <div className="min-w-0 flex-1 lg:flex lg:flex-col">
-          <h1 className="mt-6 break-words text-center lg:mt-0 lg:text-left font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-balance sm:text-[44px]">
+          <h1 className="mt-6 break-words text-center lg:mt-10 lg:text-left font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-balance sm:text-[44px]">
             {novel.title}
           </h1>
           {/* oleh <pen name> left, Report right corner. */}
