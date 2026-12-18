@@ -942,20 +942,23 @@ function PinnedGraph({
 }
 
 
-/** One collapsible category in the Studio drawer. Accordion: the
- *  parent holds which single group is open, so opening one closes
- *  the others. Bab & Dokumen starts open. */
+/** One collapsible category in the Studio drawer. Bab & Dokumen
+ *  lives in the scroll area up top; Alat Tulis and Novel Ini are
+ *  pinned at the drawer bottom above the back link and expand
+ *  upward when opened (their content scrolls internally). */
 function DrawerGroup({
   title,
   badge,
   open,
   onToggle,
+  contentClassName = "",
   children,
 }: {
   title: string;
   badge?: number;
   open: boolean;
   onToggle: () => void;
+  contentClassName?: string;
   children: ReactNode;
 }) {
   return (
@@ -985,7 +988,7 @@ function DrawerGroup({
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
-      {open && <div className="pb-1 pt-2">{children}</div>}
+      {open && <div className={`pb-1 pt-2 ${contentClassName}`}>{children}</div>}
     </div>
   );
 }
@@ -1083,13 +1086,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [restoreBackup, setRestoreBackup] = useState<LocalBackup | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  // Drawer accordion: exactly one category open at a time.
-  const [drawerGroup, setDrawerGroup] = useState<string | null>("chapters");
+  // Drawer groups: Bab & Dokumen (scroll area up top) toggles on
+  // its own; Alat Tulis / Novel Ini sit pinned at the bottom above
+  // the back link, one open at a time, expanding upward so the
+  // chapter list above keeps scrolling in the remaining space.
+  const [chaptersGroupOpen, setChaptersGroupOpen] = useState(true);
+  const [drawerBottomGroup, setDrawerBottomGroup] = useState<string | null>(null);
   useEffect(() => {
-    if (sidebarOpen) setDrawerGroup("chapters");
+    if (sidebarOpen) {
+      setChaptersGroupOpen(true);
+      setDrawerBottomGroup(null);
+    }
   }, [sidebarOpen]);
-  const toggleDrawerGroup = useCallback((id: string) => {
-    setDrawerGroup((prev) => (prev === id ? null : id));
+  const toggleDrawerBottomGroup = useCallback((id: string) => {
+    setDrawerBottomGroup((prev) => (prev === id ? null : id));
   }, []);
   // Per-chapter ⋯ menu in the drawer (fixed-position so the
   // drawer's scroll area never clips it).
@@ -9587,8 +9597,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 page the writer came from; their pages are untouched. */}
             <DrawerGroup
               title={s2("drawerChaptersDocs", "Bab & Dokumen", "Chapters & Documents")}
-              open={drawerGroup === "chapters"}
-              onToggle={() => toggleDrawerGroup("chapters")}
+              open={chaptersGroupOpen}
+              onToggle={() => setChaptersGroupOpen((prev) => !prev)}
             >
             {pageKind === "chapter" && chapterNumber === null && (
               <>
@@ -9822,11 +9832,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </div>
             )}
             </DrawerGroup>
+          </div>
+          {/* Alat Tulis + Novel Ini: pinned at the drawer bottom,
+              directly above the back link. Closed, only their
+              headers show; opened, the group rises into the space
+              above (chapter list shrinks and keeps scrolling) and
+              its own content scrolls internally. */}
+          <div
+            data-drawer-bottom-groups
+            className="shrink-0 border-t border-ink/10 bg-white px-2 dark:border-white/10 dark:bg-graphite"
+          >
             <DrawerGroup
               title={t.fixWritingTools}
               badge={unreadComments + (pendingSuggestions ?? 0)}
-              open={drawerGroup === "tools"}
-              onToggle={() => toggleDrawerGroup("tools")}
+              open={drawerBottomGroup === "tools"}
+              onToggle={() => toggleDrawerBottomGroup("tools")}
+              contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
             >
               <ul className="space-y-0.5">
                 <DrawerRow label={t.wrBible} onClick={() => openToolsPanel("bible")} />
@@ -9930,8 +9951,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </DrawerGroup>
             <DrawerGroup
               title={s2("drawerThisNovel", "Novel Ini", "This Novel")}
-              open={drawerGroup === "novel"}
-              onToggle={() => toggleDrawerGroup("novel")}
+              open={drawerBottomGroup === "novel"}
+              onToggle={() => toggleDrawerBottomGroup("novel")}
+              contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
             >
               <ul className="space-y-0.5">
                 {pageKind === "chapter" && (

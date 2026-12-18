@@ -148,3 +148,31 @@ test("editor top bar has no Tersimpan time; under-title status keeps it", () => 
   // via saveStatusText) still renders with the word count.
   assert.ok(editor.includes("{saveStatusText}\n                {saveStatusText ? \" · \" : \"\"}"));
 });
+
+test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
+  // Rizieq 2026-12-18: dropdown tertutup posisinya di bawah, di
+  // atas tombol kembali; dibuka dia naik. Chapter list keeps its
+  // own scroll area above the pinned bottom groups.
+  const scrollAt = editor.indexOf("data-drawer-scroll");
+  const bottomAt = editor.indexOf("data-drawer-bottom-groups");
+  const toolsAt = editor.indexOf("title={t.fixWritingTools}");
+  const backAt = editor.indexOf("← {t.navStudio}");
+  assert.ok(scrollAt > -1 && bottomAt > scrollAt, "bottom groups after chapter scroll area");
+  assert.ok(toolsAt > bottomAt && backAt > toolsAt, "Alat Tulis above back link");
+  // Bottom groups are outside the chapter scroll container and
+  // shrink-0, so closed headers stick above the back link.
+  assert.ok(
+    editor.includes(
+      'className="shrink-0 border-t border-ink/10 bg-white px-2 dark:border-white/10 dark:bg-graphite"',
+    ),
+  );
+  // Open content expands upward with internal scroll, capped so
+  // header/+Tambah/back stay on screen even on short viewports.
+  assert.equal(
+    editor.split("max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))]").length - 1,
+    2,
+  );
+  // Opening a bottom group does not close Bab & Dokumen.
+  assert.ok(editor.includes("const [chaptersGroupOpen, setChaptersGroupOpen]"));
+  assert.ok(editor.includes("const [drawerBottomGroup, setDrawerBottomGroup]"));
+});
