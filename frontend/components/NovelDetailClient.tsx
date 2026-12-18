@@ -21,6 +21,7 @@ import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, genreLabel, novelStatusLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
 import { FACET_ORDER, tagLabel } from "@/lib/tags";
 import { siteUrl } from "@/lib/site";
+import { clampPage, pageCount, pageSlice, paginationWindow } from "@/lib/writerStudio";
 
 const FACET_LABEL_KEY: Record<string, keyof Dict> = {
   mc_type: "facetMcType",
@@ -103,6 +104,26 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
   const { entryFor } = useLibrary();
   const lastRead = entryFor(detail.novel.slug)?.lastRead ?? null;
   const { chapters } = detail;
+  // Chapter list pagination (Rizieq, 2026-12-18): no row numbers,
+  // 10 per page on phones (one column), 20 on desktop in two
+  // columns (first 10 down the left column, next 10 down the
+  // right), pagination centered at the very bottom.
+  const [chapterPage, setChapterPage] = useState(1);
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const apply = () => setIsDesktop(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+  useEffect(() => {
+    setChapterPage(1);
+  }, [detail.novel.slug]);
+  const chapterPageSize = isDesktop ? 20 : 10;
+  const chapterPages = pageCount(chapters.length, chapterPageSize);
+  const currentChapterPage = clampPage(chapterPage, chapters.length, chapterPageSize);
+  const visibleChapters = pageSlice(chapters, currentChapterPage, chapterPageSize);
   // SSR detail is anonymous, so fanfic-license deal metadata
   // (share/terms) arrives redacted; a logged-in reader re-fetches
   // with auth so the license section/dialog show the real terms.
@@ -451,16 +472,14 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             <p className="aks-empty-title">{t.noChaptersYet}</p>
           </div>
         ) : (
-          <ul className="mt-4 grid border-t border-ink/10 dark:border-white/10 lg:grid-cols-2 lg:gap-x-14">
-            {chapters.map((chapter) => (
+          <>
+          <ul className="mt-4 grid border-t border-ink/10 dark:border-white/10 lg:grid-flow-col lg:grid-cols-2 lg:grid-rows-10 lg:gap-x-14">
+            {visibleChapters.map((chapter) => (
               <li key={chapter.id} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
                 <Link
                   href={`/novel/${novel.slug}/chapter/${chapter.number}`}
                   className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-2 py-3 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
                 >
-                  <span className="w-10 shrink-0 text-center font-reader text-[17px] font-semibold tabular-nums text-ink/40 transition group-hover:text-ice-deep dark:text-white/40 dark:group-hover:text-ice-bright">
-                    {chapter.number}
-                  </span>
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                       {`${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)} `}
@@ -495,6 +514,63 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </li>
             ))}
           </ul>
+          {chapterPages > 1 && (
+            <nav
+              aria-label={t.chapterList}
+              className="mt-4 flex flex-wrap items-center justify-center gap-1"
+            >
+              {(
+                [
+                  { label: "«", aria: t.wr2PageFirst, page: 1, disabled: currentChapterPage <= 1 },
+                  { label: "‹", aria: t.wr2PagePrev, page: currentChapterPage - 1, disabled: currentChapterPage <= 1 },
+                ] as const
+              ).map((btn) => (
+                <button
+                  key={btn.label}
+                  type="button"
+                  aria-label={btn.aria}
+                  disabled={btn.disabled}
+                  onClick={() => setChapterPage(btn.page)}
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]"
+                >
+                  {btn.label}
+                </button>
+              ))}
+              {paginationWindow(currentChapterPage, chapterPages).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-current={n === currentChapterPage ? "page" : undefined}
+                  onClick={() => setChapterPage(n)}
+                  className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums transition ${
+                    n === currentChapterPage
+                      ? "bg-ice-calm text-white dark:bg-ice dark:text-graphite"
+                      : "text-ink/70 hover:bg-ink/[0.04] dark:text-white/70 dark:hover:bg-white/[0.06]"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+              {(
+                [
+                  { label: "›", aria: t.wr2PageNext, page: currentChapterPage + 1, disabled: currentChapterPage >= chapterPages },
+                  { label: "»", aria: t.wr2PageLast, page: chapterPages, disabled: currentChapterPage >= chapterPages },
+                ] as const
+              ).map((btn) => (
+                <button
+                  key={btn.label}
+                  type="button"
+                  aria-label={btn.aria}
+                  disabled={btn.disabled}
+                  onClick={() => setChapterPage(btn.page)}
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]"
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </nav>
+          )}
+          </>
         )}
       </section>
     </div>
