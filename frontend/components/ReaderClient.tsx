@@ -1752,10 +1752,16 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           >
             {t.loginToRead}
           </Link>
+          <Link
+            href={`/register?next=${encodeURIComponent(next)}`}
+            className="aks-btn-secondary w-full sm:w-auto"
+          >
+            {t.register}
+          </Link>
           <button
             type="button"
             onClick={onRetry}
-            className="aks-btn-secondary w-full sm:w-auto"
+            className="aks-btn-ghost w-full sm:w-auto"
           >
             {t.retry}
           </button>

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
+import { QuickViewProvider } from "@/components/NovelQuickView";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { DropdownDismiss } from "@/components/DropdownDismiss";
 import { PwaRegister } from "@/components/PwaRegister";
@@ -110,7 +111,7 @@ export default async function RootLayout({
                 <ConfirmProvider>
                   <DropdownDismiss />
                   <PwaRegister />
-                  <AppShell>{children}</AppShell>
+                  <QuickViewProvider><AppShell>{children}</AppShell></QuickViewProvider>
                 </ConfirmProvider>
             </LibraryProvider>
           </AuthProvider>
