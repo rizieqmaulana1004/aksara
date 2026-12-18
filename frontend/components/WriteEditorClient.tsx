@@ -941,10 +941,10 @@ function PinnedGraph({
 }
 
 
-/** One collapsible category in the Studio drawer. Bab & Dokumen
- *  lives in the scroll area up top; Alat Tulis and Novel Ini are
- *  pinned at the drawer bottom above the back link and expand
- *  upward when opened (their content scrolls internally). */
+/** One collapsible category in the Studio drawer. Alat Tulis and
+ *  Novel Ini are pinned at the drawer bottom above the back link
+ *  and expand upward when opened (their content scrolls
+ *  internally). The chapter list above has no section header. */
 function DrawerGroup({
   title,
   badge,
@@ -1085,15 +1085,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [restoreBackup, setRestoreBackup] = useState<LocalBackup | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  // Drawer groups: Bab & Dokumen (scroll area up top) toggles on
-  // its own; Alat Tulis / Novel Ini sit pinned at the bottom above
-  // the back link, one open at a time, expanding upward so the
-  // chapter list above keeps scrolling in the remaining space.
-  const [chaptersGroupOpen, setChaptersGroupOpen] = useState(true);
+  // Drawer: chapter list directly in the scroll area up top (no
+  // section header); Alat Tulis / Novel Ini sit pinned at the
+  // bottom above the back link, one open at a time, expanding
+  // upward so the chapter list keeps scrolling above them.
   const [drawerBottomGroup, setDrawerBottomGroup] = useState<string | null>(null);
   useEffect(() => {
     if (sidebarOpen) {
-      setChaptersGroupOpen(true);
       setDrawerBottomGroup(null);
     }
   }, [sidebarOpen]);
@@ -2554,7 +2552,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           setSaveError(
             s2(
               "chapterListUnknownSave",
-              "Daftar bab belum berhasil dimuat, jadi bab baru belum bisa dibuat (nomornya belum pasti). Muat ulang daftar bab di panel Bab & Dokumen.",
+              "Daftar bab belum berhasil dimuat, jadi bab baru belum bisa dibuat (nomornya belum pasti). Muat ulang daftar bab di panel daftar bab.",
               "The chapter list has not loaded, so a new chapter cannot be created yet (its number is uncertain). Reload the chapter list in the Chapters & Documents panel.",
             ),
           );
@@ -9505,9 +9503,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-open={sidebarOpen}
           className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[320px] max-w-[88vw] flex-col overflow-hidden border-r border-ink/10 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
-          {/* No headline/logo in the drawer (Rizieq, 2026-12-18):
-              close button alone at the top-right corner. */}
-          <div className="flex shrink-0 items-center justify-end px-4 pt-3">
+          {/* Logo headline stays (Rizieq corrected 2026-12-18:
+              the "Bab & Dokumen" header goes, not the logo). */}
+          <div className="flex shrink-0 items-center justify-between px-4 pt-3">
+            <Logo markClassName="h-7 w-7" wordmarkClassName="text-[19px]" />
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
@@ -9556,15 +9555,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </button>
           </div>
           <div data-drawer-scroll onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-6 pt-2 [scroll-padding-block:1rem] [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 hover:[&::-webkit-scrollbar-thumb]:bg-ice-deep/50 dark:[&::-webkit-scrollbar-thumb]:bg-white/25 dark:hover:[&::-webkit-scrollbar-thumb]:bg-white/40">
-            {/* Drawer groups (Maulana, 2026-12-15): only Bab &
-                Dokumen, Alat Tulis, Novel Ini. Uang & Kontrak and
-                Studio Lain were removed — those live on the Studio
-                page the writer came from; their pages are untouched. */}
-            <DrawerGroup
-              title={s2("drawerChaptersDocs", "Bab & Dokumen", "Chapters & Documents")}
-              open={chaptersGroupOpen}
-              onToggle={() => setChaptersGroupOpen((prev) => !prev)}
-            >
+            {/* Chapter list directly, no "Bab & Dokumen" section
+                header (Rizieq, 2026-12-18): the drawer opens
+                straight into the chapter order. Alat Tulis and
+                Novel Ini stay pinned at the bottom. */}
+            <div className="py-1">
             {pageKind === "chapter" && chapterNumber === null && (
               <>
                 <p className="aks-kicker px-2 pb-2">
@@ -9796,7 +9791,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 })}
               </div>
             )}
-            </DrawerGroup>
+            </div>
           </div>
           {/* Alat Tulis + Novel Ini: pinned at the drawer bottom,
               directly above the back link. Closed, only their

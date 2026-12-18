@@ -172,16 +172,19 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
     editor.split("max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))]").length - 1,
     2,
   );
-  // Opening a bottom group does not close Bab & Dokumen.
-  assert.ok(editor.includes("const [chaptersGroupOpen, setChaptersGroupOpen]"));
+  // Chapter list shows directly: no "Bab & Dokumen" section
+  // header/toggle (Rizieq corrected 2026-12-18 — the logo stays,
+  // the section header goes).
+  assert.ok(!editor.includes("chaptersGroupOpen"), "no Bab & Dokumen toggle state");
+  assert.ok(!editor.includes("drawerChaptersDocs"), "no Bab & Dokumen header");
   assert.ok(editor.includes("const [drawerBottomGroup, setDrawerBottomGroup]"));
   // Rizieq 2026-12-18: gear Pengaturan beside the back-to-Studio
   // link opens writing-comfort settings (focus mode, font size,
   // spacing, column, tint), NOT chapter settings. The Pengaturan
   // Bab panel is deleted entirely (price/schedule duplicate the
   // Terbitkan Bab dialog); smart quotes moved into comfort.
-  // Drawer headline/logo removed,
-  // close button alone top-right, novel title stays.
+  // Drawer logo headline stays with close button top-right,
+  // novel title below.
   const gearAt = editor.indexOf("<RailIcon path={ICON.gear} />");
   assert.ok(gearAt > backAt, "gear Pengaturan beside back link");
   assert.ok(
@@ -218,9 +221,9 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
     "focus mode toggle inside comfort panel",
   );
   const drawerAt = editor.indexOf("aks-drawer-panel absolute inset-y-0 left-0");
-  const drawerHead = editor.slice(drawerAt, drawerAt + 900);
-  assert.ok(!drawerHead.includes("<Logo />"), "no logo headline in drawer");
-  assert.ok(drawerHead.includes("justify-end"), "close button top-right");
+  const drawerHead = editor.slice(drawerAt, drawerAt + 1400);
+  assert.ok(drawerHead.includes("<Logo "), "logo headline back in drawer");
+  assert.ok(drawerHead.includes("justify-between"), "logo left, close right");
   assert.ok(drawerHead.includes("{novelTitle}"), "novel title stays");
 });
 
