@@ -41,6 +41,7 @@ import {
   type TextBoxKind,
 } from "./textBoxes";
 import { statusSheetRenderData } from "./statusSheet";
+import { splitPhraseChunks } from "./watermark";
 import {
   alignClass,
   alignPrefix,
@@ -340,13 +341,74 @@ export function splitLongParagraphs(body: string, max = MAX_PARAGRAPH_CHARS): st
 // React rendering (reader + editor preview)
 // ---------------------------------------------------------------------------
 
-export function renderInline(text: string, keyPrefix = ""): ReactNode[] {
+// ---------------------------------------------------------------------------
+// Reader obfuscation (2026-12-18, "sekelas Wattpad"): chapter text
+// is not one plain text node a scraper can lift. Each text run is
+// split into small phrase spans (2–4 words) with meaningless
+// class names, interleaved with hidden decoy words, so raw-HTML /
+// textContent scraping yields garbled, non-contiguous text.
+// Visual order and wording are identical; decoys are aria-hidden
+// + display:none so screen readers and TTS skip them, and Ctrl+F
+// still matches within a phrase chunk. Deterministic (hash-seeded)
+// so SSR and hydration agree. Opt-in: only the reader enables it;
+// editor preview and admin moderation render plain.
+// Honest limit: a determined reader can still screenshot/OCR or
+// reassemble the spans — this makes bulk scraping impractical,
+// it does not make copying impossible.
+// ---------------------------------------------------------------------------
+
+const DECOY_WORDS = [
+  "senja", "angin", "bulan", "hujan", "bintang", "sungai",
+  "daun", "awan", "ombak", "cahaya", "bayang", "fajar",
+];
+
+function hashSeed(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function renderObfuscatedText(text: string, key: string): ReactNode {
+  const chunks = splitPhraseChunks(text);
+  let seed = hashSeed(key + text);
+  const next = () => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return seed;
+  };
+  return (
+    <span key={key}>
+      {chunks.map((chunk, i) => (
+        <span key={i} className={`x${(next() % 89).toString(36)}`}>
+          {chunk}
+          {i < chunks.length - 1 && (
+            <span aria-hidden="true" className="hidden">
+              {DECOY_WORDS[next() % DECOY_WORDS.length]}{" "}
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function renderInline(
+  text: string,
+  keyPrefix = "",
+  obfuscate = false,
+): ReactNode[] {
   const renderNodes = (nodes: InlineNode[], prefix: string): ReactNode[] =>
     nodes.map((node, i) => {
       const key = `${prefix}-${i}`;
       switch (node.type) {
         case "text":
-          return <span key={key}>{node.text}</span>;
+          return obfuscate ? (
+            renderObfuscatedText(node.text, key)
+          ) : (
+            <span key={key}>{node.text}</span>
+          );
         case "bible":
           // Readers see the plain name — no token chrome, no link.
           return <span key={key}>{node.name}</span>;
@@ -401,10 +463,12 @@ export function TextBoxCard({
   box,
   lang = "id",
   className = "",
+  obfuscate = false,
 }: {
   box: TextBox;
   lang?: "id" | "en";
   className?: string;
+  obfuscate?: boolean;
 }) {
   // Per-box alignment override (payload "a"); default per kind.
   const align = box.align ?? defaultAlignForKind(box.kind);
@@ -433,14 +497,14 @@ export function TextBoxCard({
               >
                 {bubble.from.trim() && (
                   <span className="nv-box-name">
-                    {renderInline(bubble.from, `cf${i}`)}
+                    {renderInline(bubble.from, `cf${i}`, obfuscate)}
                   </span>
                 )}
                 <span
                   data-side={bubble.side}
                   className={`nv-chat-bubble whitespace-pre-wrap break-words text-[15px] sm:text-base ${alignCls}`}
                 >
-                  {renderInline(bubble.text, `ct${i}`)}
+                  {renderInline(bubble.text, `ct${i}`, obfuscate)}
                 </span>
               </div>
             );
@@ -515,12 +579,12 @@ export function TextBoxCard({
         className={`nv-box nv-box-system max-w-full min-w-0 break-words rounded-2xl border-2 border-ice bg-ice-soft/60 px-4 py-4 font-sans dark:bg-ice/10 ${alignCls} ${className}`}
       >
         <p className="nv-box-title text-xs font-extrabold uppercase tracking-[0.22em] text-ice-deep dark:text-ice-bright">
-          {renderInline(title, "st")}
+          {renderInline(title, "st", obfuscate)}
         </p>
         <div className="mt-2 space-y-1.5">
           {box.lines.map((line, i) => (
             <p key={i} className="nv-box-line whitespace-pre-wrap break-words text-[15px] font-semibold leading-relaxed text-ink dark:text-white sm:text-base">
-              {renderInline(line, `sl${i}`)}
+              {renderInline(line, `sl${i}`, obfuscate)}
             </p>
           ))}
         </div>
@@ -536,12 +600,12 @@ export function TextBoxCard({
         className={`nv-box nv-box-note max-w-full min-w-0 break-words rounded-2xl border border-dashed border-ice-deep/30 bg-ice-soft/40 px-4 py-4 dark:border-ice/40 dark:bg-ice/5 ${className}`}
       >
         <p className={`nv-box-title font-sans text-xs font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright ${alignCls}`}>
-          {renderInline(title, "nt")}
+          {renderInline(title, "nt", obfuscate)}
         </p>
         <div className="mt-2 space-y-2">
           {box.lines.map((line, i) => (
             <p key={i} className={`nv-box-line whitespace-pre-wrap break-words italic leading-relaxed ${alignCls}`}>
-              {renderInline(line, `nl${i}`)}
+              {renderInline(line, `nl${i}`, obfuscate)}
             </p>
           ))}
         </div>
@@ -557,12 +621,12 @@ export function TextBoxCard({
       className={`nv-box nv-box-document max-w-full min-w-0 break-words rounded-xl border border-ice-deep/25 bg-white px-4 py-5 shadow-sm min-[375px]:px-5 dark:border-white/15 dark:bg-graphite-surface sm:px-7 ${className}`}
     >
       <p className={`nv-box-title border-b border-ice-deep/15 pb-3 font-display text-base font-extrabold uppercase tracking-[0.14em] text-navy dark:border-white/10 dark:text-white sm:text-lg ${box.align ? alignCls : "text-center"}`}>
-        {renderInline(title, "dt")}
+        {renderInline(title, "dt", obfuscate)}
       </p>
       <div className="mt-3 space-y-2.5">
         {box.lines.map((line, i) => (
           <p key={i} className={`nv-box-line whitespace-pre-wrap break-words leading-relaxed [hyphens:auto] ${alignCls}`}>
-            {renderInline(line, `dl${i}`)}
+            {renderInline(line, `dl${i}`, obfuscate)}
           </p>
         ))}
       </div>
@@ -575,15 +639,19 @@ export function FormattedBlock({
   className = "",
   indent = false,
   lang = "id",
+  obfuscate = false,
 }: {
   line: string;
   className?: string;
   indent?: boolean;
   lang?: "id" | "en";
+  obfuscate?: boolean;
 }) {
   const block = parseBlock(line);
   if (block.box) {
-    return <TextBoxCard box={block.box} lang={lang} className={className} />;
+    return (
+      <TextBoxCard box={block.box} lang={lang} className={className} obfuscate={obfuscate} />
+    );
   }
   switch (block.kind) {
     case "divider":
@@ -600,7 +668,7 @@ export function FormattedBlock({
         <h2
           className={`${alignClass(blockAlign(block))} font-display text-lg font-bold uppercase leading-snug tracking-[0.18em] text-navy [font-variant-caps:small-caps] dark:text-white sm:text-xl ${className}`}
         >
-          {renderInline(block.text, "h")}
+          {renderInline(block.text, "h", obfuscate)}
         </h2>
       );
     case "quote":
@@ -608,7 +676,7 @@ export function FormattedBlock({
         <blockquote
           className={`break-words border-l-4 border-ice pl-4 italic sm:pl-5 text-ink/85 dark:text-white/85 ${alignClass(blockAlign(block))} ${className}`}
         >
-          {renderInline(block.text, "q")}
+          {renderInline(block.text, "q", obfuscate)}
         </blockquote>
       );
     default: {
@@ -620,7 +688,7 @@ export function FormattedBlock({
             explicit ? alignClass(align) : "text-left sm:text-justify"
           } ${indent && align === "justify" ? "[text-indent:1.5em]" : ""} ${className}`}
         >
-          {renderInline(block.text, "p")}
+          {renderInline(block.text, "p", obfuscate)}
         </p>
       );
     }
@@ -639,15 +707,18 @@ export function FormattedParagraph({
   className = "",
   indent = false,
   lang = "id",
+  obfuscate = false,
 }: {
   text: string;
   className?: string;
   indent?: boolean;
   lang?: "id" | "en";
+  /** Reader-only anti-scrape span splitting (see renderInline). */
+  obfuscate?: boolean;
 }) {
   const lines = text.split("\n").filter((line) => line.trim().length > 0);
   if (lines.length <= 1) {
-    return <FormattedBlock line={lines[0] ?? ""} className={className} indent={indent} lang={lang} />;
+    return <FormattedBlock line={lines[0] ?? ""} className={className} indent={indent} lang={lang} obfuscate={obfuscate} />;
   }
   const hasBlockLine = lines.some((line) => {
     const parsed = parseBlock(line);
@@ -657,7 +728,7 @@ export function FormattedParagraph({
     return (
       <div className={`space-y-4 ${className}`}>
         {lines.map((line, i) => (
-          <FormattedBlock key={i} line={line} lang={lang} />
+          <FormattedBlock key={i} line={line} lang={lang} obfuscate={obfuscate} />
         ))}
       </div>
     );
@@ -667,7 +738,7 @@ export function FormattedParagraph({
       {lines.map((line, i) => (
         <span key={i}>
           {i > 0 && <br />}
-          {renderInline(line.trim(), `l${i}`)}
+          {renderInline(line.trim(), `l${i}`, obfuscate)}
         </span>
       ))}
     </p>

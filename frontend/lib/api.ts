@@ -1734,6 +1734,9 @@ export interface ChapterContent {
     /** Backend's explicit grant (entitled/author/staff, or free).
      *  Paywalled content without it must never render. */
     accessGranted?: boolean;
+    /** Per-reader watermark token (lib/watermark.ts), empty for
+     *  author/staff preview. */
+    watermark?: string;
     wordCount: number;
     publishedAt: string | null;
   };
@@ -1769,6 +1772,7 @@ export async function fetchChapterContent(
       is_locked: boolean;
       unlock_cost_coins: number;
       access_granted?: boolean;
+      watermark?: string | null;
       word_count?: number;
       published_at?: string | null;
     };
@@ -1800,12 +1804,29 @@ export async function fetchChapterContent(
         (data.chapter.unlock_cost_coins ?? 0) > 0,
       unlockCostCoins: data.chapter.unlock_cost_coins ?? 0,
       accessGranted: data.chapter.access_granted === true,
+      watermark: data.chapter.watermark ?? undefined,
       wordCount: data.chapter.word_count ?? 0,
       publishedAt: data.chapter.published_at ?? null,
     },
     chunks: data.chunks ?? [],
     chunkCount: data.chunk_count ?? (data.chunks ?? []).length,
   };
+}
+
+/**
+ * Deterrent behavior signal (repeated copy/context-menu attempts
+ * in the reader). Own account only server-side, rate-limited;
+ * evidence for anti-abuse review, never an automatic ban.
+ * Fire-and-forget: failures are swallowed by the caller.
+ */
+export async function reportBehaviorSignal(
+  kind: "copy_attempt" | "context_menu" | "devtools",
+  chapterId?: string,
+): Promise<void> {
+  await authFetch("/api/v1/me/behavior-signal", {
+    method: "POST",
+    body: JSON.stringify({ kind, chapter_id: chapterId ?? "" }),
+  });
 }
 
 export interface HeartbeatResult {

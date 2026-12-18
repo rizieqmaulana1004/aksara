@@ -538,7 +538,7 @@ func (s *server) cors(next http.Handler) http.Handler {
 				// preflight fails and every authenticated page (e.g.
 				// Marketplace) dies as "cannot reach the API" while
 				// public pages keep working.
-				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Device-Fingerprint, X-Adblock-Suspected")
+				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Device-Fingerprint, X-Adblock-Suspected, X-DevTools-Suspected")
 				// Export downloads read the filename from here; without
 				// exposing it the browser hides it cross-origin.
 				h.Set("Access-Control-Expose-Headers", "Content-Disposition")

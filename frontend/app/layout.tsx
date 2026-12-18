@@ -5,6 +5,8 @@ import { AppShell } from "@/components/AppShell";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { DropdownDismiss } from "@/components/DropdownDismiss";
 import { PwaRegister } from "@/components/PwaRegister";
+import { ScraperDeterrent } from "@/components/ScraperDeterrent";
+import { SCRAPER_NOTICE_HTML } from "@/lib/scraperDeterrent";
 import { AuthProvider } from "@/lib/auth";
 import { dictionaries, type UiLanguage } from "@/lib/dictionaries";
 import { serverLanguage } from "@/lib/pageTitle";
@@ -104,6 +106,14 @@ export default async function RootLayout({
         </noscript>
       </head>
       <body>
+        {/* Scraper notice: raw HTML comment at the top of the
+            document (visible in view-source / Elements). */}
+        <div
+          hidden
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: SCRAPER_NOTICE_HTML }}
+        />
+        <ScraperDeterrent />
         <I18nProvider initialLang={lang}>
           <AuthProvider>
             <LibraryProvider>

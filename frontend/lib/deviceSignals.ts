@@ -16,6 +16,30 @@
 // blocked, the headers are simply omitted.
 
 const STORAGE_KEY = "novelovia_device_fingerprint";
+const DEVTOOLS_KEY = "novelovia_devtools_suspected";
+
+/**
+ * Called by the scraper deterrent when DevTools is detected open
+ * on a public reading surface. Session-scoped: the next
+ * authenticated requests carry X-DevTools-Suspected so the backend
+ * records a 'devtools' signal for admin review (evidence only,
+ * never an automatic ban).
+ */
+export function markDevToolsSuspected(): void {
+  try {
+    window.sessionStorage.setItem(DEVTOOLS_KEY, "1");
+  } catch {
+    // Storage blocked: the console warning still showed.
+  }
+}
+
+export function isDevToolsSuspected(): boolean {
+  try {
+    return window.sessionStorage.getItem(DEVTOOLS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export interface FingerprintSignals {
   platform: string;
@@ -186,6 +210,7 @@ export async function getDeviceSignalHeaders(): Promise<
     const headers: Record<string, string> = {};
     if (fingerprint) headers["X-Device-Fingerprint"] = fingerprint;
     if (adblockSuspected) headers["X-Adblock-Suspected"] = "1";
+    if (isDevToolsSuspected()) headers["X-DevTools-Suspected"] = "1";
     return headers;
   } catch {
     return {};

@@ -386,9 +386,15 @@ func (s *server) recordRequestSignals(r *http.Request, u user) {
 	ua := r.UserAgent()
 	device := strings.TrimSpace(r.Header.Get("X-Device-Fingerprint"))
 	adblock := r.Header.Get("X-Adblock-Suspected") == "1"
+	devtools := r.Header.Get("X-DevTools-Suspected") == "1"
 	country := requestCountry(r)
 	vpn := vpnSuspected(r)
 	key := u.ID + "|" + signalHash("ip", ip) + "|" + signalHash("device", device)
+	if devtools {
+		// Distinct throttle key so the first DevTools signal is
+		// not swallowed by the ordinary 10-minute signal throttle.
+		key += "|devtools"
+	}
 	if !signalsSeen.shouldRecord(key) {
 		return
 	}
@@ -406,6 +412,20 @@ func (s *server) recordRequestSignals(r *http.Request, u user) {
 	}
 	if len(device) >= 16 && len(device) <= 128 {
 		s.recordSignal(ctx, u.ID, "device", device, country, vpn, adblock)
+	}
+	// DevTools-open deterrent signal (public reading surfaces
+	// only; Studio/admin exempt client-side). Evidence for admin
+	// review alongside other signals — never a ban by itself.
+	// Value is device-scoped so the shared-signal summary does
+	// not read as one giant cluster.
+	if devtools {
+		value := device
+		if value == "" {
+			value = ua
+		}
+		if value != "" {
+			s.recordSignal(ctx, u.ID, "devtools", value, country, vpn, adblock)
+		}
 	}
 	// Pen-name signal: normalized display name.
 	s.recordSignal(ctx, u.ID, "pen_name",

@@ -27,6 +27,7 @@ import {
   fetchHomeFeed,
   fetchParagraphComments,
   postComment,
+  reportBehaviorSignal,
   sendHeartbeat,
   unlockChapter,
   type ChapterComment,
@@ -47,6 +48,7 @@ import {
   stripMarkup,
 } from "@/lib/formatChapter";
 import { checkInToast } from "@/lib/checkInToast";
+import { copyAttribution, encodeWatermark } from "@/lib/watermark";
 import {
   classifyChapterError,
   throttleCooldownSeconds,
@@ -151,12 +153,58 @@ function preventChapterCopy(event: { preventDefault: () => void }) {
   event.preventDefault();
 }
 
-const chapterCopyProtectionProps = {
-  onCopy: preventChapterCopy,
-  onCut: preventChapterCopy,
-  onContextMenu: preventChapterCopy,
-  onDragStart: preventChapterCopy,
-};
+// Copy trap (2026-12-18): copy stays blocked as before, but if a
+// selection somehow reaches the clipboard (selection forced via
+// devtools, some mobile browsers), the clipboard payload gets a
+// Novelovia attribution + the invisible per-reader watermark
+// appended, so pasted text names its source. Repeated attempts
+// are counted and, past a threshold, recorded as an anti-abuse
+// behavior signal (evidence only, admin decides, no auto-ban).
+const BEHAVIOR_SIGNAL_THRESHOLD = 3;
+
+type BehaviorKind = "copy_attempt" | "context_menu";
+
+function makeChapterCopyProtectionProps(input: {
+  novelTitle: string;
+  novelSlug: string;
+  watermark?: string;
+  onAttempt: (kind: BehaviorKind) => void;
+}) {
+  return {
+    onCopy: (event: React.ClipboardEvent) => {
+      input.onAttempt("copy_attempt");
+      const selected = window.getSelection()?.toString() ?? "";
+      if (selected.trim().length > 0) {
+        event.clipboardData.setData(
+          "text/plain",
+          selected + copyAttribution(input),
+        );
+      }
+      event.preventDefault();
+    },
+    onCut: (event: React.ClipboardEvent) => {
+      input.onAttempt("copy_attempt");
+      event.preventDefault();
+    },
+    onContextMenu: (event: React.MouseEvent) => {
+      input.onAttempt("context_menu");
+      event.preventDefault();
+    },
+    onDragStart: preventChapterCopy,
+    // Keyboard selection/copy inside the chapter body: block
+    // Ctrl/Cmd+A/C/X so there is no keyboard loophole around
+    // select-none. Other shortcuts (find, navigation) untouched.
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        ["a", "c", "x"].includes(event.key.toLowerCase())
+      ) {
+        input.onAttempt("copy_attempt");
+        event.preventDefault();
+      }
+    },
+  };
+}
 
 function CommentIcon({ className = "h-[18px] w-[18px]" }: { className?: string }) {
   return (
@@ -487,6 +535,52 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   }
 
   const segmentRefs = useRef(new Map<number, HTMLElement>());
+  // Repeated copy/context-menu attempts in the reader become one
+  // anti-abuse behavior signal per kind per session (threshold
+  // first, so a stray right-click records nothing).
+  const behaviorAttemptsRef = useRef<Record<BehaviorKind, number>>({
+    copy_attempt: 0,
+    context_menu: 0,
+  });
+  const behaviorReportedRef = useRef<Record<BehaviorKind, boolean>>({
+    copy_attempt: false,
+    context_menu: false,
+  });
+  const noteBehaviorAttempt = useCallback(
+    (kind: BehaviorKind, chapterId?: string) => {
+      behaviorAttemptsRef.current[kind] += 1;
+      if (
+        behaviorAttemptsRef.current[kind] >= BEHAVIOR_SIGNAL_THRESHOLD &&
+        !behaviorReportedRef.current[kind]
+      ) {
+        behaviorReportedRef.current[kind] = true;
+        void reportBehaviorSignal(kind, chapterId).catch(() => undefined);
+      }
+    },
+    [],
+  );
+  // Keyboard loophole closure: Ctrl/Cmd+A/C/X anywhere in the
+  // reader (outside inputs/comment boxes) is blocked + counted,
+  // so select-none cannot be bypassed from the keyboard.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      if (!["a", "c", "x"].includes(event.key.toLowerCase())) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      noteBehaviorAttempt("copy_attempt");
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [noteBehaviorAttempt]);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const sessionsRef = useRef(new Map<string, ReadSession>());
   const loadingNextRef = useRef(false);
@@ -2253,7 +2347,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 </div>
               )}
               <h2
-                className="block w-full min-w-0 break-words px-1 text-center font-reader text-[clamp(1.5rem,6.5vw,2rem)] font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance dark:text-white"
+                className="block w-full min-w-0 select-none break-words px-1 text-center font-reader text-[clamp(1.5rem,6.5vw,2rem)] font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance [-webkit-touch-callout:none] dark:text-white"
               >
                 {formatChapterTitle(
                   content.chapter.chapterLabel,
@@ -2269,7 +2363,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             </div>
 
             <div
-              {...chapterCopyProtectionProps}
+              {...makeChapterCopyProtectionProps({
+                novelTitle: content.novel.title,
+                novelSlug: slug,
+                watermark: content.chapter.watermark,
+                onAttempt: (kind) =>
+                  noteBehaviorAttempt(kind, content.chapter.id),
+              })}
               className="mt-8 select-none space-y-5 break-words font-reader text-pretty text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10 sm:space-y-6"
               // Phone-first default (mobile-first audit): ~16.8px at
               // 320px, ~18.3px at 390px, capped 19.5px on desktop;
@@ -2305,11 +2405,26 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                       <FormattedParagraph
                         text={paragraph}
                         lang={lang}
+                        obfuscate
                         className="sm:pr-12"
                         indent={shouldIndentParagraph(
                           index === 0 ? null : paragraphs[index - 1],
                         )}
                       />
+                      {/* Invisible per-reader watermark (lib/watermark):
+                          zero-width token between paragraphs, aria-hidden
+                          so TTS/screen readers skip it; DOM-lifted text
+                          carries it for source tracing. */}
+                      {content.chapter.watermark &&
+                        (index % 6 === 5 ||
+                          index === paragraphs.length - 1) && (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute h-px w-px select-text overflow-hidden opacity-0"
+                          >
+                            {encodeWatermark(content.chapter.watermark)}
+                          </span>
+                        )}
                     </div>
                     {!segment.mock && (
                       <button
@@ -2340,7 +2455,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
             {content.chapter.authorNote?.trim() && (
               <aside
-                {...chapterCopyProtectionProps}
+                {...makeChapterCopyProtectionProps({
+                novelTitle: content.novel.title,
+                novelSlug: slug,
+                watermark: content.chapter.watermark,
+                onAttempt: (kind) =>
+                  noteBehaviorAttempt(kind, content.chapter.id),
+              })}
                 className="mt-12 select-none border-t border-ink/10 pt-6 [-webkit-touch-callout:none] dark:border-white/10"
               >
                 <p className="aks-stat-label">{t.wrAuthorNote}</p>

@@ -32,7 +32,7 @@ test("reader title is full-width above the chapter text on phones", () => {
   assert.ok(reader.includes('<header className="w-full min-w-0">'));
   assert.ok(
     reader.includes(
-      "block w-full min-w-0 break-words px-2 text-center font-reader",
+      "block w-full min-w-0 select-none break-words px-1 text-center font-reader",
     ),
     "novel title must be a full-width block",
   );
@@ -53,7 +53,7 @@ test("reader title is full-width above the chapter text on phones", () => {
     "squeezed truncate title row must not come back",
   );
   // Chapter heading + segment also state full width explicitly.
-  assert.ok(reader.includes("block w-full min-w-0 break-words px-1 text-center"));
+  assert.ok(reader.includes("block w-full min-w-0 select-none break-words px-1 text-center"));
   assert.ok(reader.includes('className="w-full min-w-0"\n            aria-label={formatChapterTitle('));
   // Preview page (reader-like) titles likewise.
   assert.ok(preview.includes("aks-kicker block w-full min-w-0 break-words text-center"));

@@ -801,6 +801,14 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		wordCount = countChapterWords(body)
 	}
 	chunks := chunkBody(body)
+	// Per-reader watermark token (watermark.go): embedded
+	// invisibly by the reader so leaked text traces back to this
+	// account + chapter. Author/staff preview gets none.
+	watermark := ""
+	if authorID != u.ID && !isAdmin(u) {
+		watermark = s.chapterWatermarkToken(u.ID, chapterID)
+		go s.recordChapterWatermark(u.ID, chapterID, watermark)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"novel": map[string]any{
 			"slug": slug, "title": novelTitle, "language": novelLanguage,
@@ -816,6 +824,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 			"access_granted": true,
 			"word_count":     wordCount, "published_at": publishedAt,
 			"author_note": authorNote, "chapter_label": chapterLabel,
+			"watermark": watermark,
 		},
 		"chunks":      chunks,
 		"chunk_count": len(chunks),

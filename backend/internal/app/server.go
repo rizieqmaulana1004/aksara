@@ -196,6 +196,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Post("/novels/{slug}/plagiarism-claims", s.createPlagiarismClaim)
 		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
 			Get("/me/plagiarism-claims", s.myPlagiarismClaims)
+		// Behavior deterrent signals (watermark.go): own account
+		// only, kind allowlist, tight rate limit so the endpoint
+		// cannot be used to flood the review queue.
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("behavior-signal", 10, time.Minute, userKey)).
+			Post("/me/behavior-signal", s.behaviorSignal)
 		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
 			Get("/novels/{slug}/audiobook", s.listNovelAudiobook)
 		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
@@ -839,6 +844,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/moderation/{type}/{id}/takedown", s.moderationTakedown)
 			r.Post("/admin/moderation/{type}/{id}/restore", s.moderationRestore)
 			r.Post("/admin/moderation/{type}/{id}/delete", s.moderationDelete)
+			r.Get("/admin/abuse/watermark/{token}", s.adminWatermarkLookup)
 			r.Get("/admin/abuse/queue", s.listAbuseQueue)
 			r.Get("/admin/abuse/stats", s.abuseStats)
 			r.Post("/admin/abuse/flags/{id}/action", s.abuseFlagAction)
