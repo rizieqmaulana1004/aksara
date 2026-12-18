@@ -183,7 +183,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       <section className="border-b border-ink/15 pb-8 text-ink dark:border-white/15 dark:text-white">
         {/* Reference layout: cover on top, title below it, then
             author left / Report right on one row. */}
-        <div className="mx-auto max-w-3xl lg:flex lg:max-w-none lg:items-start lg:gap-12">
+        <div className="mx-auto max-w-3xl lg:flex lg:max-w-none lg:items-stretch lg:gap-12">
           {/* Cover plain (no title overlay) and larger. */}
           <div className="relative mx-auto w-[208px] shrink-0 sm:w-[240px] lg:mx-0 lg:w-[280px]">
             <NovelCover
@@ -209,7 +209,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               {formatLikeRating(novel, lang) ?? formatDecimal(0, lang)}
             </span>
           </div>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 lg:flex lg:flex-col">
           <h1 className="mt-6 break-words text-center lg:mt-0 lg:text-left font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-balance sm:text-[44px]">
             {novel.title}
           </h1>
@@ -268,7 +268,10 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </dd>
             </div>
           </dl>
-          <div className="min-w-0">
+          {/* Desktop: this block sticks to the bottom of the info
+              column, which stretches to the cover height, so the
+              button row's base aligns with the cover's base. */}
+          <div className="min-w-0 lg:mt-auto lg:flex lg:flex-col lg:pt-8">
             {novel.isPublic === false && (
               <p role="status" className="mt-4 inline-flex rounded-md bg-ice-soft px-3 py-1.5 text-[13px] font-medium leading-5 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                 {lang === "id"
@@ -286,7 +289,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               <>
                 {/* Read button left, Baca Nanti beside it;
                     last-read chapter under the row. */}
-                <div className="mt-8 flex items-stretch gap-1.5 sm:gap-2.5">
+                <div className="mt-8 flex items-stretch gap-1.5 sm:gap-2.5 lg:mt-0">
                   <Link
                     href={`/novel/${novel.slug}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
                     className="aks-btn-primary flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap px-1.5 text-[12px] min-[400px]:px-4 min-[400px]:text-[15px] sm:flex-none sm:min-w-[260px] sm:px-6 sm:text-[16px]"
@@ -316,7 +319,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   />
                 </div>
                 {lastRead && (
-                  <p className="mt-3 text-center text-[13px] leading-snug min-[360px]:text-[14px] lg:text-left text-ink/75 dark:text-white/75">
+                  <p className="mt-3 text-center text-[13px] leading-snug min-[360px]:text-[14px] lg:order-first lg:mb-3 lg:mt-0 lg:text-left text-ink/75 dark:text-white/75">
                     <span className="aks-meta">{`${t.lastReadChapter}: `}</span>
                     <Link
                       href={`/novel/${novel.slug}/chapter/${lastRead.chapterNumber}`}
