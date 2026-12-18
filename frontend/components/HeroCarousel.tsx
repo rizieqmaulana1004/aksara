@@ -84,6 +84,7 @@ function NovelHeroLayout({
   // Same Baca path as the detail action bar: continue from last-read
   // chapter when the library knows one, else the first chapter.
   // Guests land on the chapter route's login gate, as everywhere.
+  // The hero label is always "Baca" (Rizieq), never "Lanjut Baca".
   const lastRead = entryFor(slug)?.lastRead ?? null;
   const bacaChapter = lastRead?.chapterNumber ?? readChapter;
   const artUrl = usableCoverUrl(coverUrl);
@@ -145,7 +146,7 @@ function NovelHeroLayout({
                 href={`/novel/${slug}/chapter/${bacaChapter}`}
                 className="aks-btn-primary whitespace-nowrap px-6"
               >
-                {`${lastRead ? t.continueReading : t.readNow} →`}
+                {`${t.readNow} →`}
               </Link>
             )}
             <Link
