@@ -199,6 +199,11 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
   assert.ok(!detail.includes("PlagiarismClaim"), "claim links removed from detail");
   assert.ok(detail.includes("/jelajahi?genre="), "genre chip filters Jelajahi");
   assert.ok(detail.includes("/jelajahi?tags="), "tag chips filter Jelajahi");
+  assert.ok(
+    detail.includes('className="mt-4 flex w-full flex-wrap gap-2"') &&
+      detail.includes("flex-auto items-center justify-center"),
+    "classification chips grow to fill each row full width, not bunched left",
+  );
   // Chapter list (Rizieq): no row numbers, 10/page phone, 20/page
   // desktop two columns column-major, pagination centered below.
   assert.ok(detail.includes("isDesktop ? 20 : 10"), "chapter page size 20 desktop / 10 phone");

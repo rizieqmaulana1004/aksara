@@ -36,6 +36,13 @@ const FACET_LABEL_KEY: Record<string, keyof Dict> = {
   update_frequency: "facetUpdateFrequency",
 };
 
+// Classification chips spread full width (Rizieq, 2026-12-18):
+// flex-auto lets each chip grow so every row fills to the right
+// edge instead of bunching left with an empty right side. Text
+// stays centered and wraps inside long chips, never truncated.
+const CLASSIFICATION_CHIP =
+  "inline-flex min-h-[40px] flex-auto items-center justify-center rounded-full px-4 py-2 text-center text-sm font-semibold leading-snug transition";
+
 function StarIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -392,23 +399,23 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           facet tags use ?tags=<slug> (parseBrowseFilters). */}
       <section aria-label={t.classification} className="mt-12 min-w-0 lg:mt-10">
         <h2 className="aks-section-title">{t.classification}</h2>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Link href={`/jelajahi?genre=${encodeURIComponent(novel.genre)}`} className="inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 text-sm font-semibold text-white transition hover:bg-ice-deep">
+        <div className="mt-4 flex w-full flex-wrap gap-2">
+          <Link href={`/jelajahi?genre=${encodeURIComponent(novel.genre)}`} className={`${CLASSIFICATION_CHIP} bg-ice text-white hover:bg-ice-deep`}>
             {genreLabel(t, novel.genre)}
           </Link>
-          <Link href={`/jelajahi?status=${encodeURIComponent(novel.status)}`} className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-4 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright">
+          <Link href={`/jelajahi?status=${encodeURIComponent(novel.status)}`} className={`${CLASSIFICATION_CHIP} bg-ice-soft text-ice-deep hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright`}>
             {novelStatusLabel(t, novel.status)}
           </Link>
-          <Link href={`/jelajahi?language=${novel.language}`} className="inline-flex min-h-[40px] items-center rounded-full bg-ink/[0.06] px-4 text-sm font-semibold text-ink/80 transition hover:bg-ink/10 dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-white/[0.14]">
+          <Link href={`/jelajahi?language=${novel.language}`} className={`${CLASSIFICATION_CHIP} bg-ink/[0.06] text-ink/80 hover:bg-ink/10 dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-white/[0.14]`}>
             {novel.language === "en" ? t.languageEn : t.languageId}
           </Link>
           {novel.country && (
-            <Link href={`/jelajahi?country=${encodeURIComponent(novel.country)}`} className="inline-flex min-h-[40px] items-center rounded-full bg-ink/[0.06] px-4 text-sm font-semibold text-ink/80 transition hover:bg-ink/10 dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-white/[0.14]">
+            <Link href={`/jelajahi?country=${encodeURIComponent(novel.country)}`} className={`${CLASSIFICATION_CHIP} bg-ink/[0.06] text-ink/80 hover:bg-ink/10 dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-white/[0.14]`}>
               {countryName(novel.country, lang)}
             </Link>
           )}
           {isAdultNovel(novel) && (
-            <span className="inline-flex min-h-[40px] items-center rounded-full bg-danger px-4 text-sm font-bold text-white">18+</span>
+            <span className={`${CLASSIFICATION_CHIP} bg-danger font-bold text-white`}>18+</span>
           )}
           {[
             ...FACET_ORDER,
@@ -423,7 +430,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   key={`${facet}-${tag.slug}`}
                   href={`/jelajahi?tags=${encodeURIComponent(tag.slug)}`}
                   title={FACET_LABEL_KEY[facet] ? String(t[FACET_LABEL_KEY[facet]]) : facet.replace(/_/g, " ")}
-                  className="inline-flex min-h-[40px] items-center rounded-full bg-ink/[0.06] px-4 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+                  className={`${CLASSIFICATION_CHIP} bg-ink/[0.06] text-ink/80 hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-ice/15 dark:hover:text-ice-bright`}
                 >
                   {tagLabel(tag, lang)}
                 </Link>
