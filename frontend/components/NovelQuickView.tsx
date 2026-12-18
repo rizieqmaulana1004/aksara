@@ -139,7 +139,7 @@ export function NovelCard({
                 </span>
                 <span className="mt-1.5 flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-[10px] font-semibold uppercase leading-snug tracking-[0.06em] text-white/75">
-                    {novel.author.displayName}
+                    {`${novel.author.displayName} `}
                   </span>
                   <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums text-white/85">
                     <EyeIcon />
