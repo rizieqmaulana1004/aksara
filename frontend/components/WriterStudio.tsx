@@ -2177,7 +2177,10 @@ export function WriterStudio({
             </PendingLink>
           </div>
 
-          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-8 scroll-mt-24">
+          {/* Desktop: 1 baris 2 section (Rizieq, 2026-12-19),
+              urutan Beranda tetap. HP satu kolom seperti semula. */}
+          <div className="lg:mt-8 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10">
+          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-8 min-w-0 scroll-mt-24 lg:mt-0">
             <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} onMore={() => go("works", "manage")} />
             <WorksTable
               novels={novels}
@@ -2189,7 +2192,7 @@ export function WriterStudio({
             />
           </section>
 
-          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-10 scroll-mt-24">
+          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0">
             <SectionHead title={t.wr2ReaderAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "reader-analysis")} />
             <AnalysisList
               rows={readerAnalysisRows}
@@ -2205,7 +2208,7 @@ export function WriterStudio({
             />
           </section>
 
-          <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-10 scroll-mt-24">
+          <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0">
             <SectionHead
               title={t.wr2ReaderStats}
               moreLabel={t.wr2SeeAll}
@@ -2228,7 +2231,7 @@ export function WriterStudio({
             />
           </section>
 
-          <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-10 scroll-mt-24">
+          <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0">
             <SectionHead title={t.wr2IncomeAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "analysis")} />
             <AnalysisList
               rows={incomeAnalysisRows}
@@ -2244,7 +2247,7 @@ export function WriterStudio({
             />
           </section>
 
-          <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-10 scroll-mt-24">
+          <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0 lg:col-span-2">
             <SectionHead
               title={t.wr2IncomeStats}
               moreLabel={t.wr2SeeAll}
@@ -2267,7 +2270,7 @@ export function WriterStudio({
               )}
             />
           </section>
-
+          </div>
         </div>
       )}
 

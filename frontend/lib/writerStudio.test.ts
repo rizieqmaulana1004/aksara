@@ -162,6 +162,29 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
     order.every((pos, i) => pos >= 0 && (i === 0 || pos > order[i - 1])),
     "beranda section order",
   );
+  // Desktop Beranda: 1 baris 2 section (Rizieq, 2026-12-19) —
+  // grid hanya lg+, HP satu kolom dengan margin semula.
+  const home = writer.slice(
+    writer.indexOf('{tab === "home"'),
+    writer.indexOf('{tab === "works"'),
+  );
+  assert.ok(
+    home.includes("lg:mt-8 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10"),
+    "beranda desktop grid 2 kolom",
+  );
+  assert.ok(
+    home.includes('aria-label={t.wr2ManageWorks} className="mt-8 min-w-0 scroll-mt-24 lg:mt-0"'),
+    "kelola karya HP mt-8, desktop grid",
+  );
+  assert.equal(
+    (home.match(/mt-10 min-w-0 scroll-mt-24 lg:mt-0/g) ?? []).length,
+    4,
+    "empat section HP mt-10, desktop grid",
+  );
+  assert.ok(
+    home.includes("lg:mt-0 lg:col-span-2"),
+    "statistik pendapatan baris berikutnya penuh",
+  );
   assert.ok(writer.includes("ModalShell"), "manage modal");
   assert.ok(writer.includes("uploadNovelCover"), "cover upload");
   assert.ok(writer.includes("removeNovelCover"), "cover remove");
