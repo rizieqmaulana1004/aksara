@@ -315,7 +315,7 @@ function sameMarks(a: Marks, b: Marks): boolean {
 function emitRun(run: Run): string {
   const core =
     run.kind === "bible"
-      ? `[[bible:${run.id}|${run.name.replace(/[|\]]/g, "")}]]`
+      ? `[[bible:${run.id}|${run.name.replace(/\|/g, "").replace(/\]\]/g, "] ]")}]]`
       : run.text;
   if (!core.trim() && run.kind === "text") return core;
   let out = core;

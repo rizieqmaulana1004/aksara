@@ -159,7 +159,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
           <PendingLink href="/studio/novels" className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
             {t.studioOpenWriter}
           </PendingLink>
-          {novel && (
+          {novel && novel.isPublic && (
             <PendingLink
               href={`/novel/${encodeURIComponent(novel.slug)}`}
               className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"

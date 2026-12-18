@@ -51,7 +51,7 @@ function namePattern(name: string): RegExp | null {
   );
 }
 
-const BIBLE_TOKEN_RE = /\[\[bible:([^|\]]+)\|([^\]]*)\]\]/g;
+const BIBLE_TOKEN_RE = /\[\[bible:([^|\]]+)\|((?:[^\]]|\](?!\]))*)\]\]/g;
 
 /**
  * Scan chapter bodies for each character: a [[bible:ID|Name]] token

@@ -103,7 +103,7 @@ export interface WordDiff {
 }
 
 const DIFF_TOKEN_RE =
-  /\[\[bible:[^\]|]+\|[^\]]*\]\]|\p{L}+(?:['’-]\p{L}+)*|\p{N}+(?:[.,]\p{N}+)?|\s+|./gsu;
+  /\[\[bible:[^\]|]+\|(?:[^\]]|\](?!\]))*\]\]|\p{L}+(?:['’-]\p{L}+)*|\p{N}+(?:[.,]\p{N}+)?|\s+|./gsu;
 
 /** Tokenize for diffing; token texts concatenate back to `text`. */
 export function tokenizeForDiff(text: string): DiffToken[] {
@@ -910,7 +910,7 @@ export interface ManuscriptSearchOptions {
   contextChars?: number;
 }
 
-const BIBLE_TOKEN_RE = /\[\[bible:[^\]|]+\|([^\]]*)\]\]/g;
+const BIBLE_TOKEN_RE = /\[\[bible:[^\]|]+\|((?:[^\]]|\](?!\]))*)\]\]/g;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

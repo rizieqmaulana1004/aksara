@@ -93,7 +93,7 @@ export interface SuggestionParagraph {
 
 const stripInlineMarkup = (value: string) =>
   value
-    .replace(/\[\[bible:[^\]|]+\|([^\]]+)\]\]/g, "$1")
+    .replace(/\[\[bible:[^\]|]+\|((?:[^\]]|\](?!\]))+)\]\]/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")
     .trim();
