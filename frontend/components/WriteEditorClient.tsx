@@ -261,6 +261,7 @@ import {
   statusRowHtml,
 } from "@/lib/writeEditor";
 import { statusBarPercent } from "@/lib/statusSheet";
+import { blankClickSlot, isEscapeBlockKind } from "@/lib/editorEscape";
 import {
   serializeTextBox,
   textBoxTemplate,
@@ -468,6 +469,15 @@ function AlignIcon({ align }: { align: TextAlign }) {
 
 const ICON = {
   quote: <path d="M10 8c-3 1-5 3.5-5 7v1h5v-6H7.5C8 9 9 8.5 10 8.2zM21 8c-3 1-5 3.5-5 7v1h5v-6h-2.5c.5-1 1.5-1.5 2.5-1.8z" />,
+  // Speech bubble with dialogue lines — replaces the ❝ glyph,
+  // which rendered tiny and high next to the other toolbar icons
+  // (Rizieq, 2026-12-18).
+  dialogue: (
+    <>
+      <path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z" />
+      <path d="M8.5 10.5h7M8.5 13.5h4.5" />
+    </>
+  ),
   undo: <path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-3" />,
   redo: <path d="m15 14 5-5-5-5M20 9h-9a7 7 0 0 0 0 14h3" />,
   bible: <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />,
@@ -4254,6 +4264,71 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     return p;
   }, [currentBlock, placeCaret, restoreSelection]);
 
+  // Escape paragraphs around boxes/dividers (lib/editorEscape.ts,
+  // Rizieq 2026-12-18): a box at the edge or two boxes side by side
+  // left nowhere to click for normal narration — the caret stayed
+  // trapped inside the box. Empty paragraphs in those slots are
+  // editor-only; the serializer drops them while they stay empty,
+  // so the stored body never accumulates blank lines.
+  const makeEscapeParagraph = useCallback((): HTMLElement => {
+    const p = document.createElement("p");
+    p.dataset.kind = "paragraph";
+    p.innerHTML = "<br>";
+    return p;
+  }, []);
+
+  const ensureEscapeAround = useCallback(
+    (block: HTMLElement) => {
+      const prev = block.previousElementSibling;
+      if (!(prev instanceof HTMLElement) || isEscapeBlockKind(prev.dataset.kind)) {
+        block.before(makeEscapeParagraph());
+      }
+      const next = block.nextElementSibling;
+      if (!(next instanceof HTMLElement) || isEscapeBlockKind(next.dataset.kind)) {
+        block.after(makeEscapeParagraph());
+      }
+    },
+    [makeEscapeParagraph],
+  );
+
+  /** Paragraph right after a box, created when missing; caret in it. */
+  const exitBoxToParagraph = useCallback(
+    (box: HTMLElement) => {
+      let next = box.nextElementSibling;
+      if (!(next instanceof HTMLElement) || isEscapeBlockKind(next.dataset.kind)) {
+        next = makeEscapeParagraph();
+        box.after(next);
+      }
+      placeCaret(next as HTMLElement, 0);
+    },
+    [makeEscapeParagraph, placeCaret],
+  );
+
+  // Backspace/Delete at a paragraph edge next to a box/divider must
+  // not merge narration into the box or eat the box (surprising
+  // data loss); the boundary is simply solid. Returns true when
+  // the delete was swallowed.
+  const guardBoxBoundaryDelete = useCallback(
+    (forward: boolean): boolean => {
+      const sel = window.getSelection();
+      if (!sel?.isCollapsed) return false;
+      const block = currentBlock();
+      if (!block || block.classList.contains("nv-box")) return false;
+      const length = (block.textContent ?? "").length;
+      const offset = caretOffsetInBlock(block);
+      if (!forward && offset === 0) {
+        const prev = block.previousElementSibling;
+        return prev instanceof HTMLElement && isEscapeBlockKind(prev.dataset.kind);
+      }
+      if (forward && offset >= length) {
+        const next = block.nextElementSibling;
+        return next instanceof HTMLElement && isEscapeBlockKind(next.dataset.kind);
+      }
+      return false;
+    },
+    [caretOffsetInBlock, currentBlock],
+  );
+
   const convertBlock = useCallback(
     (block: HTMLElement, kind: BlockKind): HTMLElement => {
       if (block.dataset.kind === kind) return block;
@@ -4878,13 +4953,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       } else {
         block.after(box);
       }
-      const next = box.nextElementSibling;
-      if (!(next instanceof HTMLElement) || next.dataset.kind === "divider") {
-        const p = document.createElement("p");
-        p.dataset.kind = "paragraph";
-        p.innerHTML = "<br>";
-        box.after(p);
-      }
+      // Normal narration must stay clickable before/after the box.
+      ensureEscapeAround(box);
       const first = box.querySelector<HTMLElement>(
         ".nv-status-name, .nv-box-name, .nv-box-title",
       );
@@ -4898,7 +4968,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       markDirty();
     },
-    [ensureBlock, lang, markDirty],
+    [ensureBlock, ensureEscapeAround, lang, markDirty],
   );
 
   const focusBoxField = useCallback((el: HTMLElement | null) => {
@@ -5073,6 +5143,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     const statusRow = anchor.closest<HTMLElement>(".nv-status-row");
     if (statusRow) {
+      // Enter on an empty last stat row leaves the box for normal
+      // narration below (the empty row is dropped, never stored).
+      const rows = block.querySelectorAll<HTMLElement>(".nv-status-row");
+      const label = (
+        statusRow.querySelector(".nv-status-label")?.textContent ?? ""
+      ).trim();
+      if (!label && statusRow === rows[rows.length - 1]) {
+        if (rows.length > 1) statusRow.remove();
+        exitBoxToParagraph(block);
+        markDirty();
+        return true;
+      }
       if (anchor.closest(".nv-status-label")) {
         focusBoxField(statusRow.querySelector<HTMLElement>(".nv-status-value"));
       } else {
@@ -5091,11 +5173,28 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     const row = anchor.closest<HTMLElement>(".nv-chat-row, .nv-box-line-row");
     if (row) {
+      // Enter on an empty last bubble/line leaves the box for
+      // normal narration below instead of adding rows forever.
+      const rows = block.querySelectorAll<HTMLElement>(
+        ".nv-chat-row, .nv-box-line-row",
+      );
+      const rowText = Array.from(
+        row.querySelectorAll(".nv-box-name, .nv-chat-bubble, .nv-box-line"),
+      )
+        .map((el) => el.textContent ?? "")
+        .join("")
+        .trim();
+      if (rowText.length === 0 && row === rows[rows.length - 1]) {
+        if (rows.length > 1) row.remove();
+        exitBoxToParagraph(block);
+        markDirty();
+        return true;
+      }
       addBoxRow(block, row);
       return true;
     }
     return false;
-  }, [addBoxRow, currentBlock, focusBoxField]);
+  }, [addBoxRow, currentBlock, exitBoxToParagraph, focusBoxField, markDirty]);
 
   // Quick templates (lib/microHelpers.ts) from the / menu: inline
   // ones type at the caret; multi-line ones become blocks.
@@ -5937,7 +6036,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
       if (native.inputType === "deleteContentBackward") {
+        if (guardBoxBoundaryDelete(false)) {
+          e.preventDefault();
+          return;
+        }
         handleAutoPair("Backspace", () => e.preventDefault());
+        return;
+      }
+      if (native.inputType === "deleteContentForward") {
+        if (guardBoxBoundaryDelete(true)) e.preventDefault();
         return;
       }
       if (native.inputType === "insertParagraph") {
@@ -5971,7 +6078,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
     },
-    [caretOffsetInBlock, currentBlock, handleAutoPair, handleBoxEnter, insertDivider, markDirty, placeCaret],
+    [caretOffsetInBlock, currentBlock, guardBoxBoundaryDelete, handleAutoPair, handleBoxEnter, insertDivider, markDirty, placeCaret],
   );
 
   const setTypewriterPause = useCallback((event: TypewriterPauseEvent) => {
@@ -6370,6 +6477,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
 
+      // Backspace/Delete at a box boundary never merges narration
+      // into the box or eats the box.
+      if (
+        (e.key === "Backspace" || e.key === "Delete") &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        guardBoxBoundaryDelete(e.key === "Delete")
+      ) {
+        e.preventDefault();
+        return;
+      }
+
       // Auto-pair brackets/quotes (lib/autoPair.ts). Desktop path;
       // mobile keyboards reach the same handler via beforeinput.
       if (
@@ -6452,6 +6572,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       duplicateBlock,
       exec,
       executeCommand,
+      guardBoxBoundaryDelete,
       handleBoxEnter,
       menuCommands,
       insertDivider,
@@ -6519,6 +6640,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             anchor.after(next);
             anchor = next;
           }
+          ensureEscapeAround(el);
           placeCaret(anchor, (anchor.textContent ?? "").length);
           markDirty();
           return;
@@ -6538,7 +6660,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       markDirty();
     },
-    [currentBlock, lang, markDirty, placeCaret],
+    [currentBlock, ensureEscapeAround, lang, markDirty, placeCaret],
   );
 
   // Selection tracking: rail active states + saved range for inserts.
@@ -6550,7 +6672,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         const editor = editorRef.current;
         const sel = window.getSelection();
         if (!editor || !sel?.rangeCount || !sel.anchorNode) return;
-        if (!editor.contains(sel.anchorNode)) return;
+        if (!editor.contains(sel.anchorNode)) {
+          // Caret left the editor: no box stays "active" (its
+          // colour/model bar must not linger).
+          editor.querySelectorAll<HTMLElement>(".nv-box").forEach((box) => {
+            if (box.dataset.active !== "false") box.dataset.active = "false";
+          });
+          return;
+        }
         savedRangeRef.current = sel.getRangeAt(0).cloneRange();
         const block = currentBlock();
         // The active text box shows its colour/model style bar.
@@ -7902,7 +8031,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             )}
             {railButton(t.wrDivider, <span aria-hidden="true" className="text-[18px] leading-none">❦</span>, insertDivider)}
             {railDivider}
-            {railButton(`${t.wrDialogButton} (${t.dialogAtStartShort})`, <span aria-hidden="true" className="font-reader text-lg font-semibold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
+            {railButton(`${t.wrDialogButton} (${t.dialogAtStartShort})`, <RailIcon path={ICON.dialogue} />, openDialogueHelper, dialogueMenu !== null)}
             {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen, false, "data-box-menu")}
             {railButton(`${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`, <AlignIcon align={marks.align} />, cycleAlign, marks.align !== defaultAlignForKind(marks.kind))}
             {railDivider}
@@ -7950,8 +8079,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               onClick={openDialogueHelper}
               className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-calm px-1 text-[11px] font-semibold text-white transition active:scale-95 dark:bg-ice-calmDark"
             >
-              <span aria-hidden="true" className="font-reader text-lg leading-none">❝</span>
-              {t.wrDialogButton}
+              <RailIcon path={ICON.dialogue} />
+              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{t.wrDialogButton}</span>
             </button>
             {(
               [
@@ -8553,6 +8682,45 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 // Keep the caret where it is when tapping box buttons.
                 if ((e.target as HTMLElement).closest("[data-box-action]")) {
                   e.preventDefault();
+                  return;
+                }
+                // Click/tap on blank editor area outside any block
+                // (below/above the text, gaps between blocks): the
+                // browser would drop the caret inside the nearest
+                // box, trapping narration there. Put it in the
+                // normal paragraph at that slot instead, creating
+                // the escape paragraph when the slot borders a
+                // box/divider (Rizieq, 2026-12-18).
+                if (e.target !== e.currentTarget) return;
+                const editor = e.currentTarget;
+                const blocks = Array.from(editor.children).filter(
+                  (el): el is HTMLElement => el instanceof HTMLElement,
+                );
+                if (blocks.length === 0) return;
+                const slot = blankClickSlot(
+                  blocks.map((el) => {
+                    const rect = el.getBoundingClientRect();
+                    return { top: rect.top, bottom: rect.bottom };
+                  }),
+                  e.clientY,
+                );
+                const before = slot > 0 ? blocks[slot - 1] : undefined;
+                const after = slot < blocks.length ? blocks[slot] : undefined;
+                const bordersBox =
+                  isEscapeBlockKind(before?.dataset.kind) ||
+                  isEscapeBlockKind(after?.dataset.kind);
+                if (!bordersBox && before && after) return; // plain gap: native caret is fine
+                e.preventDefault();
+                editor.focus();
+                if (after && !isEscapeBlockKind(after.dataset.kind)) {
+                  placeCaret(after, 0);
+                } else if (before && !isEscapeBlockKind(before.dataset.kind)) {
+                  placeCaret(before, (before.textContent ?? "").length);
+                } else {
+                  const p = makeEscapeParagraph();
+                  if (after) after.before(p);
+                  else editor.appendChild(p);
+                  placeCaret(p, 0);
                 }
               }}
               onClick={(e) => {

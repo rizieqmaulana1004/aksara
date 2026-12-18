@@ -53,6 +53,7 @@ import {
   isTextAlign,
   type TextAlign,
 } from "./alignment";
+import { escapeParagraphSlots } from "./editorEscape";
 
 export function escapeHtml(text: string): string {
   return text
@@ -299,12 +300,22 @@ export function blockToHtml(line: string, lang: "id" | "en" = "id"): string {
 /**
  * Stored body → editor HTML. Blank lines are dropped (the backend
  * ignores them too, so paragraph indexes are unchanged). An empty body
- * yields one empty paragraph block to type into.
+ * yields one empty paragraph block to type into. Escape paragraphs
+ * (lib/editorEscape.ts) are added around boxes/dividers at the
+ * edges or side by side so narration can always be clicked into;
+ * the serializer drops them again while they stay empty.
  */
 export function bodyToHtml(body: string, lang: "id" | "en" = "id"): string {
   const lines = body.split("\n").filter((line) => line.trim().length > 0);
   if (lines.length === 0) return EMPTY_BLOCK_HTML;
-  return lines.map((line) => blockToHtml(line, lang)).join("");
+  const slots = escapeParagraphSlots(lines.map((line) => parseBlock(line).kind));
+  let html = "";
+  lines.forEach((line, i) => {
+    if (slots[i]) html += EMPTY_BLOCK_HTML;
+    html += blockToHtml(line, lang);
+  });
+  if (slots[lines.length]) html += EMPTY_BLOCK_HTML;
+  return html;
 }
 
 // ---------------------------------------------------------------------------
