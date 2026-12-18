@@ -481,47 +481,74 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           </div>
         ) : (
           <>
-          <ul className="mt-4 grid border-t border-ink/10 dark:border-white/10 lg:grid-flow-col lg:grid-cols-2 lg:grid-rows-10 lg:gap-x-14">
-            {visibleChapters.map((chapter) => (
-              <li key={chapter.id} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
-                <Link
-                  href={`/novel/${novel.slug}/chapter/${chapter.number}`}
-                  className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-2 py-3 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                      {`${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)} `}
-                    </span>
-                    {(chapter.wordCount > 0 || chapter.publishedAt) && (
-                      <span className="aks-meta mt-0.5 block tabular-nums">
-                        {`${chapter.wordCount > 0 ? `${formatCount(chapter.wordCount, lang)} ${t.words}` : ""}${chapter.wordCount > 0 && chapter.publishedAt ? " · " : ""}${chapter.publishedAt ? relativeTime(chapter.publishedAt, lang) : ""}`}
-                      </span>
-                    )}
-                  </span>
-                  {chapter.isLocked ? (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-ice-deep dark:text-ice-bright">
-                      <LockIcon />
-                      {/* Phones: icon + price only — the full
-                          "Terkunci · 10 koin" squeezed the chapter
-                          title into a narrow truncated column. */}
-                      <span className="hidden min-[480px]:inline">{`${t.locked} · `}</span>
-                      {`${chapter.unlockCostCoins} ${t.coins}`}
-                    </span>
-                  ) : (
-                    <span className="aks-badge shrink-0 bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
-                      {t.free}
-                    </span>
-                  )}
-                  <span
-                    aria-hidden="true"
-                    className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright"
+          {/* Fixed-layout chapter table (Rizieq, 2026-12-18): fixed
+              columns — chapter title+meta, free/locked status, arrow —
+              same widths every row and page. Desktop: two tables side
+              by side (first 10 left, next 10 right); phone: one table
+              of 10. */}
+          <div className="mt-4 grid lg:grid-cols-2 lg:gap-x-14">
+            {[visibleChapters.slice(0, 10), visibleChapters.slice(10, 20)].map(
+              (half, halfIndex) =>
+                half.length === 0 ? null : (
+                  <table
+                    key={halfIndex}
+                    className={`w-full table-fixed border-t border-ink/10 dark:border-white/10 ${halfIndex === 1 ? "hidden lg:table" : ""}`}
                   >
-                    {" →"}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+                    <colgroup>
+                      <col />
+                      <col className="w-[84px] min-[480px]:w-[132px]" />
+                      <col className="w-7" />
+                    </colgroup>
+                    <tbody>
+                      {half.map((chapter) => (
+                        <tr
+                          key={chapter.id}
+                          onClick={() =>
+                            router.push(`/novel/${novel.slug}/chapter/${chapter.number}`)
+                          }
+                          className="group cursor-pointer border-b border-ink/[0.07] transition-colors hover:bg-ink/[0.03] dark:border-white/[0.07] dark:hover:bg-white/[0.04]"
+                        >
+                          <td className="px-2 py-3">
+                            <Link
+                              href={`/novel/${novel.slug}/chapter/${chapter.number}`}
+                              className="block truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright"
+                            >
+                              {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
+                            </Link>
+                            {(chapter.wordCount > 0 || chapter.publishedAt) && (
+                              <span className="aks-meta mt-0.5 block truncate tabular-nums">
+                                {`${chapter.wordCount > 0 ? `${formatCount(chapter.wordCount, lang)} ${t.words}` : ""}${chapter.wordCount > 0 && chapter.publishedAt ? " · " : ""}${chapter.publishedAt ? relativeTime(chapter.publishedAt, lang) : ""}`}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-1 py-3 text-right">
+                            {chapter.isLocked ? (
+                              <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap text-xs font-semibold text-ice-deep dark:text-ice-bright">
+                                <LockIcon />
+                                <span className="hidden min-[480px]:inline">{`${t.locked} · `}</span>
+                                {`${chapter.unlockCostCoins} ${t.coins}`}
+                              </span>
+                            ) : (
+                              <span className="aks-badge bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
+                                {t.free}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 pr-2 text-right">
+                            <span
+                              aria-hidden="true"
+                              className="inline-block font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright"
+                            >
+                              {"\u2192"}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ),
+            )}
+          </div>
           {chapterPages > 1 && (
             <nav
               aria-label={t.chapterList}

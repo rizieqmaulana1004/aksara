@@ -210,8 +210,8 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
   // Chapter list (Rizieq): no row numbers, 10/page phone, 20/page
   // desktop two columns column-major, pagination centered below.
   assert.ok(detail.includes("isDesktop ? 20 : 10"), "chapter page size 20 desktop / 10 phone");
-  assert.ok(detail.includes("lg:grid-flow-col") && detail.includes("lg:grid-rows-10"), "desktop chapters 10 left then 10 right");
-  assert.ok(detail.includes("visibleChapters.map"), "chapter list renders the page slice");
+  assert.ok(detail.includes("visibleChapters.slice(0, 10)") && detail.includes("visibleChapters.slice(10, 20)"), "desktop chapters 10 left then 10 right");
+  assert.ok(detail.includes("table-fixed") && detail.includes("<colgroup>"), "chapter list is a fixed-layout table with fixed columns");
   assert.ok(detail.includes("justify-center") && detail.includes("paginationWindow"), "chapter pagination centered at bottom");
   assert.ok(!detail.includes("w-10 shrink-0 text-center font-reader"), "no chapter row numbers");
 });
