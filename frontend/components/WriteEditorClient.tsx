@@ -1126,7 +1126,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [rightPanel, setRightPanel] = useState<RightPanel>(null);
   const [focusMode, setFocusMode] = useState(false);
   const keyboardInset = useKeyboardInset();
-  const [smartQuotes, setSmartQuotes] = useState(false);
+  // Smart quotes default ON (Rizieq); a saved preference —
+  // including turning it off — always wins.
+  const [smartQuotes, setSmartQuotes] = useState(true);
   // Writing comfort (lib/comfortSettings.ts), split-view pin
   // (lib/resumePosition.ts PinSelection), quick jump (Ctrl/Cmd+P),
   // and the active block for focus-mode paragraph dimming.
@@ -2149,10 +2151,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const raw = localStorage.getItem(PREFS_KEY);
       if (raw) {
         const prefs = JSON.parse(raw) as { smartQuotes?: boolean };
-        setSmartQuotes(Boolean(prefs.smartQuotes));
+        if (typeof prefs.smartQuotes === "boolean") {
+          setSmartQuotes(prefs.smartQuotes);
+        }
       }
     } catch {
-      // Defaults stay off.
+      // Default stays on.
     }
     // Tags (<strong>/<em>/<u>) instead of styled spans; <p> blocks.
     try {

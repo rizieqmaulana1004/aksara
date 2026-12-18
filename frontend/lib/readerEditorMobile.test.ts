@@ -202,6 +202,16 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
     comfortAt > -1 && smartAt > comfortAt,
     "smart quotes toggle inside comfort panel",
   );
+  // Smart quotes default ON; only a saved boolean preference
+  // (including off) overrides it.
+  assert.ok(
+    editor.includes("const [smartQuotes, setSmartQuotes] = useState(true);"),
+    "smart quotes default on",
+  );
+  assert.ok(
+    editor.includes('if (typeof prefs.smartQuotes === "boolean")'),
+    "saved smart-quotes choice respected, empty prefs keep default",
+  );
   assert.ok(
     editor.includes("checked={focusMode}") &&
       editor.includes("{t.wrFocusDesc}"),
