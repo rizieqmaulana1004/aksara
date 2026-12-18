@@ -46,6 +46,9 @@ interface NovelCoverProps {
   reserveTopRight?: boolean;
   /** Formatted reader count, shown as a pill beside the author (card). */
   readsLabel?: string;
+  /** Card corner stats overlay the foot corners: hide the imprint
+   *  foot row so like/readers never sit on top of it. */
+  hideFoot?: boolean;
 }
 
 interface CoverVariant {
@@ -190,6 +193,7 @@ export function NovelCover({
   reserveTopLeft = false,
   reserveTopRight = false,
   readsLabel,
+  hideFoot = false,
 }: NovelCoverProps) {
   const variant = variantFor(title);
   const artUrl = usableCoverUrl(coverUrl);
@@ -254,8 +258,8 @@ export function NovelCover({
                   and the title clipped mid-line (audit 2026-12-16). */}
               <span
                 className={`aks-cover-author line-clamp-2 min-h-[2.6em] w-full break-words text-[length:clamp(8px,6.5cqw,11px)] font-semibold uppercase leading-snug tracking-[0.04em] ${
-                  reserveTopLeft ? "pl-10" : ""
-                } ${reserveTopRight ? "pr-14" : ""} ${variant.meta}`}
+                  reserveTopLeft ? "pl-7" : ""
+                } ${reserveTopRight ? "pr-10" : ""} ${variant.meta}`}
               >
                 {author ?? ""}
               </span>
@@ -288,7 +292,7 @@ export function NovelCover({
                 )}
               </span>
               {/* Foot: imprint left, reader count right. */}
-              <span className="aks-cover-foot flex min-h-[1.25rem] w-full items-center justify-between gap-2">
+              <span className={`aks-cover-foot flex min-h-[1.25rem] w-full items-center justify-between gap-2 ${hideFoot ? "invisible" : ""}`}>
                 <span
                   aria-hidden="true"
                   className={`aks-cover-imprint shrink-0 text-[length:clamp(7px,5.5cqw,9px)] font-semibold uppercase tracking-[0.1em] ${variant.meta}`}
