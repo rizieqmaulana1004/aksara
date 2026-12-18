@@ -215,7 +215,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           </h1>
           {/* oleh <pen name> left, Report right corner. */}
           <div className="mt-2 flex items-center justify-between gap-3">
-            <p className="min-w-0 text-[15px] text-ink/70 dark:text-white/70">
+            <p className="min-w-0 truncate text-[15px] text-ink/70 dark:text-white/70">
               {`${t.by} `}
               {novel.author.id ? (
                 <Link
@@ -286,17 +286,23 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               <>
                 {/* Read button left, Baca Nanti beside it;
                     last-read chapter under the row. */}
-                <div className="mt-6 flex flex-wrap items-stretch gap-2.5">
+                <div className="mt-6 flex items-stretch gap-2 sm:gap-2.5">
                   <Link
                     href={`/novel/${novel.slug}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
-                    className="aks-btn-primary flex min-h-[52px] flex-1 items-center justify-center px-6 text-[16px] sm:flex-none sm:min-w-[260px]"
+                    className="aks-btn-primary flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap px-2.5 text-[13px] min-[360px]:px-4 min-[360px]:text-[15px] sm:flex-none sm:min-w-[260px] sm:px-6 sm:text-[16px]"
                   >
                     {`${lastRead ? t.continueReadingLong : t.startReading} →`}
                   </Link>
-                  <LibraryToggleButton novel={novel} readLater className="min-h-[52px] px-6 text-[15px]" />
+                  <div className="min-w-0 flex-1 sm:flex-none [&>span]:flex [&>span]:w-full [&_a]:w-full [&_button]:w-full sm:[&_a]:w-auto sm:[&_button]:w-auto [&_svg]:h-4 [&_svg]:w-4 min-[360px]:[&_svg]:h-5 min-[360px]:[&_svg]:w-5">
+                    <LibraryToggleButton
+                      novel={novel}
+                      readLater
+                      className="h-[52px] gap-1.5 whitespace-nowrap px-2.5 text-[13px] min-[360px]:gap-2 min-[360px]:px-4 min-[360px]:text-[15px] sm:px-6"
+                    />
+                  </div>
                 </div>
                 {lastRead && (
-                  <p className="mt-3 text-center text-[14px] lg:text-left text-ink/75 dark:text-white/75">
+                  <p className="mt-3 text-center text-[13px] leading-snug min-[360px]:text-[14px] lg:text-left text-ink/75 dark:text-white/75">
                     <span className="aks-meta">{`${t.lastReadChapter}: `}</span>
                     <Link
                       href={`/novel/${novel.slug}/chapter/${lastRead.chapterNumber}`}
