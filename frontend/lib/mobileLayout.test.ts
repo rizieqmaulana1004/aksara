@@ -179,7 +179,8 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
   assert.ok(detail.includes("bare"), "detail cover has no title overlay");
   assert.ok(detail.includes("t.startReading"), "big Mulai Baca button");
   assert.ok(detail.includes("t.continueReadingLong"), "Lanjutkan Baca when already reading");
-  assert.ok(detail.includes("iconOnly"), "social icon row like/comment/share/library");
+  assert.ok(detail.includes("ShareNovelButton") && detail.includes("iconOnly"), "share icon button in the read row");
+  assert.ok(!detail.includes("<LikeButton") && !detail.includes("CommentIcon"), "no like/comment buttons on detail");
   assert.ok(detail.includes("withIcon"), "report carries the red ! icon");
   assert.ok(detail.includes("{t.by}"), "oleh + pen name left, report right");
   assert.ok(detail.includes("absolute right-2 top-2") && detail.includes("bg-ice-calm"), "rating badge top-right of detail cover");
@@ -190,7 +191,7 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
     "read button label never wraps, arrow stays on the line",
   );
   assert.ok(
-    detail.includes('h-[52px] gap-1.5 whitespace-nowrap'),
+    detail.includes('h-[52px] gap-1 whitespace-nowrap'),
     "Baca Nanti same height, label never wraps",
   );
   assert.ok(!detail.includes("PlagiarismClaim"), "claim links removed from detail");

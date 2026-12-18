@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { HeartIcon, LikeButton, formatLikeRating } from "@/components/LikeButton";
+import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { useLibrary } from "@/lib/library";
 import { ShareNovelButton } from "@/components/ShareNovel";
@@ -62,13 +62,6 @@ function BookIcon({ className = "h-5 w-5" }: { className?: string }) {
   );
 }
 
-function CommentIcon({ className = "h-5 w-5" }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8z" />
-    </svg>
-  );
-}
 
 function LockIcon() {
   return (
@@ -286,20 +279,34 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               <>
                 {/* Read button left, Baca Nanti beside it;
                     last-read chapter under the row. */}
-                <div className="mt-6 flex items-stretch gap-2 sm:gap-2.5">
+                <div className="mt-6 flex items-stretch gap-1.5 sm:gap-2.5">
                   <Link
                     href={`/novel/${novel.slug}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
-                    className="aks-btn-primary flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap px-2.5 text-[13px] min-[360px]:px-4 min-[360px]:text-[15px] sm:flex-none sm:min-w-[260px] sm:px-6 sm:text-[16px]"
+                    className="aks-btn-primary flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap px-1.5 text-[12px] min-[400px]:px-4 min-[400px]:text-[15px] sm:flex-none sm:min-w-[260px] sm:px-6 sm:text-[16px]"
                   >
-                    {`${lastRead ? t.continueReadingLong : t.startReading} →`}
+                    {lastRead ? t.continueReadingLong : t.startReading}<span aria-hidden="true" className="hidden min-[400px]:inline">{" →"}</span>
                   </Link>
-                  <div className="min-w-0 flex-1 sm:flex-none [&>span]:flex [&>span]:w-full [&_a]:w-full [&_button]:w-full sm:[&_a]:w-auto sm:[&_button]:w-auto [&_svg]:h-4 [&_svg]:w-4 min-[360px]:[&_svg]:h-5 min-[360px]:[&_svg]:w-5">
+                  <div className="min-w-0 flex-1 sm:flex-none [&>span]:flex [&>span]:w-full [&_a]:w-full [&_button]:w-full sm:[&_a]:w-auto sm:[&_button]:w-auto [&_svg]:hidden min-[400px]:[&_svg]:block min-[400px]:[&_svg]:h-5 min-[400px]:[&_svg]:w-5">
                     <LibraryToggleButton
                       novel={novel}
                       readLater
-                      className="h-[52px] gap-1.5 whitespace-nowrap px-2.5 text-[13px] min-[360px]:gap-2 min-[360px]:px-4 min-[360px]:text-[15px] sm:px-6"
+                      className="h-[52px] gap-1 whitespace-nowrap px-1.5 text-[12px] min-[400px]:gap-2 min-[400px]:px-4 min-[400px]:text-[15px] sm:px-6"
                     />
                   </div>
+                  <ShareNovelButton
+                    iconOnly
+                    className="inline-flex h-[52px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-ink/15 text-ink/70 transition hover:border-ice hover:text-ice-deep dark:border-white/15 dark:text-white/70 dark:hover:text-ice-bright"
+                    novel={{
+                      slug: novel.slug,
+                      title: novel.title,
+                      authorName: novel.author.displayName,
+                      genreLabel: genreLabel(t, novel.genre),
+                      synopsis: novel.synopsis,
+                      coverUrl: novel.coverUrl,
+                      coverTone: novel.coverTone,
+                      shareCard: novel.shareCard,
+                    }}
+                  />
                 </div>
                 {lastRead && (
                   <p className="mt-3 text-center text-[13px] leading-snug min-[360px]:text-[14px] lg:text-left text-ink/75 dark:text-white/75">
@@ -317,37 +324,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 )}
               </>
             )}
-            {/* Social icon row: like, comment, share. */}
-            <div className="mt-4 flex items-center justify-around border-y border-ink/10 py-1 dark:border-white/10 sm:justify-start sm:gap-2">
-              <LikeButton
-                slug={novel.slug}
-                initialLikes={novel.likesCount}
-                initialLiked={novel.likedByMe}
-                iconOnly
-              />
-              <Link
-                href={`/novel/${novel.slug}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
-                aria-label={t.commentsTitle}
-                title={t.commentsTitle}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
-              >
-                <CommentIcon />
-              </Link>
-              <ShareNovelButton
-                iconOnly
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
-                novel={{
-                  slug: novel.slug,
-                  title: novel.title,
-                  authorName: novel.author.displayName,
-                  genreLabel: genreLabel(t, novel.genre),
-                  synopsis: novel.synopsis,
-                  coverUrl: novel.coverUrl,
-                  coverTone: novel.coverTone,
-                  shareCard: novel.shareCard,
-                }}
-              />
-            </div>
           </div>
           </div>
         </div>
