@@ -200,6 +200,12 @@ import {
   nextAlign,
   type TextAlign,
 } from "@/lib/alignment";
+import {
+  INLINE_FORMAT_LABELS,
+  inlineFormatCycleCommands,
+  inlineFormatMode,
+  nextInlineFormatMode,
+} from "@/lib/inlineFormat";
 import { SuggestionModePanel } from "@/components/SuggestionModePanel";
 import type { GeneratedName } from "@/lib/nameGenerator";
 import { AuthorInsightsPanel } from "@/components/AuthorInsightsPanel";
@@ -4567,6 +4573,46 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [focusEditor, markDirty, placeCaret, restoreSelection, serializeBody, updateStats],
   );
 
+  // One cycling format button (Rizieq, 2026-12-18): normal →
+  // tebal → miring → garis bawah → normal. Reads the live marks
+  // at the caret/selection, toggles to exactly the next mode
+  // (the other two go off), and updates the button immediately —
+  // execCommand alone does not always fire selectionchange for a
+  // collapsed caret, so the icon would lag a click behind.
+  const cycleInlineFormat = useCallback(() => {
+    if (!restoreSelection()) return;
+    let current = { bold: false, italic: false, underline: false };
+    try {
+      current = {
+        bold: document.queryCommandState("bold"),
+        italic: document.queryCommandState("italic"),
+        underline: document.queryCommandState("underline"),
+      };
+    } catch {
+      // queryCommandState unsupported: fall back to shown marks.
+      current = {
+        bold: marks.bold,
+        italic: marks.italic,
+        underline: marks.underline,
+      };
+    }
+    for (const command of inlineFormatCycleCommands(current)) {
+      try {
+        document.execCommand(command);
+      } catch {
+        // Unsupported command: ignore.
+      }
+    }
+    const next = nextInlineFormatMode(inlineFormatMode(current));
+    setMarks((prev) => ({
+      ...prev,
+      bold: next === "bold",
+      italic: next === "italic",
+      underline: next === "underline",
+    }));
+    markDirty();
+  }, [markDirty, marks.bold, marks.italic, marks.underline, restoreSelection]);
+
   const moveBlock = useCallback(
     (direction: -1 | 1) => {
       const block = ensureBlock();
@@ -7199,6 +7245,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     label.trim().toLowerCase(),
   );
 
+  // Cycling format button state: icon+label follow the active
+  // mode (Normal/Tebal/Miring/Garis bawah), one click advances.
+  const formatMode = inlineFormatMode(marks);
+  const formatModeLabel = INLINE_FORMAT_LABELS[formatMode][lang];
+  const formatCycleHint =
+    lang === "id"
+      ? "klik untuk ganti format: Tebal → Miring → Garis bawah → Normal"
+      : "click to cycle format: Bold → Italic → Underline → Normal";
+  const formatModeIcon =
+    formatMode === "bold" ? (
+      <span aria-hidden="true" className="text-[17px] font-semibold leading-none">B</span>
+    ) : formatMode === "italic" ? (
+      <span aria-hidden="true" className="font-reader text-[18px] italic leading-none">I</span>
+    ) : formatMode === "underline" ? (
+      <span aria-hidden="true" className="text-[17px] leading-none underline decoration-2 underline-offset-4">U</span>
+    ) : (
+      <span aria-hidden="true" className="text-[17px] leading-none">A</span>
+    );
+
   const railButton = (
     labelText: string,
     content: ReactNode,
@@ -8347,9 +8412,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </>
             ) : (
               <>
-            {railButton(`${t.wrBold} (\`${lang === "id" ? "tebal" : "bold"})`, <span className="text-[17px] font-semibold leading-none">B</span>, () => exec("bold"), marks.bold)}
-            {railButton(`${t.wrItalic} (\`${lang === "id" ? "miring" : "italic"})`, <span className="font-reader text-[18px] italic leading-none">I</span>, () => exec("italic"), marks.italic)}
-            {railButton(`${t.wrUnderline} (\`${t.cmdAliasUnderline})`, <span className="text-[17px] leading-none underline decoration-2 underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
+            {railButton(`${formatModeLabel} — ${formatCycleHint}`, formatModeIcon, cycleInlineFormat, formatMode !== "none")}
             {railButton(`${t.wrStrike} (\`${t.cmdAliasStrike})`, <span className="text-[17px] leading-none line-through decoration-2">S</span>, () => exec("strikeThrough"), marks.strike)}
             {railDivider}
             {railButton(t.wrHeading, <span className="font-display text-[18px] font-semibold leading-none">§</span>, () =>
@@ -8478,27 +8541,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.box} />
               <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Kotak" : "Box"}</span>
             </button>
+            {/* One cycling format button (normal → tebal → miring
+                → garis bawah → normal); spans two columns so the
+                5-column bar stays full and "Garis bawah" fits. */}
             <button
               type="button"
-              aria-label={t.wrBold}
-              aria-pressed={marks.bold}
+              aria-label={`${formatModeLabel} — ${formatCycleHint}`}
+              title={`${formatModeLabel} — ${formatCycleHint}`}
+              aria-pressed={formatMode !== "none"}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => exec("bold")}
-              className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl text-lg font-semibold transition active:scale-95 ${marks.bold ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              onClick={cycleInlineFormat}
+              className={`col-span-2 flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${formatMode !== "none" ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
-              <span aria-hidden="true" className="text-lg font-semibold leading-none">B</span>
-              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Tebal" : "Bold"}</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t.wrItalic}
-              aria-pressed={marks.italic}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => exec("italic")}
-              className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl font-reader text-lg italic transition active:scale-95 ${marks.italic ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
-            >
-              <span aria-hidden="true" className="font-reader text-lg italic leading-none">I</span>
-              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Miring" : "Italic"}</span>
+              {formatModeIcon}
+              <span aria-hidden="true" className="whitespace-nowrap text-[11px] font-semibold leading-none">{formatModeLabel}</span>
             </button>
             <button
               type="button"
