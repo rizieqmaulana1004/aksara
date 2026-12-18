@@ -202,22 +202,22 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   : "The author has not published a chapter for this novel yet."}
               </p>
             ) : (
-            <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-4 border-t border-ink/10 pt-5 dark:border-white/10 sm:mt-6 sm:gap-x-10">
-              <div>
-                <dt className="aks-stat-label">
+            <dl className="mt-2 grid grid-cols-4 gap-x-3 border-t border-ink/10 pt-5 dark:border-white/10 sm:mt-6 sm:flex sm:gap-x-10">
+              <div className="min-w-0">
+                <dt className="aks-stat-label whitespace-nowrap">
                   {t.mpRating}
                 </dt>
                 <dd className="aks-stat-num mt-1 flex items-center gap-1.5 text-ice-deep dark:text-ice-bright">
                   <StarIcon className="h-5 w-5 shrink-0" />
                   {formatLikeRating(novel) ?? (
-                    <span className="text-base font-semibold text-ink/55 dark:text-white/55">
+                    <span className="text-[13px] font-semibold leading-tight text-ink/55 dark:text-white/55">
                       {t.mpNoRating}
                     </span>
                   )}
                 </dd>
               </div>
-              <div>
-                <dt className="aks-stat-label">
+              <div className="min-w-0">
+                <dt className="aks-stat-label whitespace-nowrap">
                   {t.likesLabel}
                 </dt>
                 <dd className="aks-stat-num mt-1 flex items-center gap-1.5">
@@ -225,16 +225,16 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   {formatCount(novel.likesCount, lang)}
                 </dd>
               </div>
-              <div>
-                <dt className="aks-stat-label">
+              <div className="min-w-0">
+                <dt className="aks-stat-label whitespace-nowrap">
                   {t.readersLabel}
                 </dt>
                 <dd className="aks-stat-num mt-1">
                   {formatCount(novel.readsCount, lang)}
                 </dd>
               </div>
-              <div>
-                <dt className="aks-stat-label">
+              <div className="min-w-0">
+                <dt className="aks-stat-label whitespace-nowrap">
                   {t.chapters}
                 </dt>
                 <dd className="aks-stat-num mt-1">{novel.totalChapters}</dd>
@@ -263,10 +263,11 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               novel={novel}
               firstChapter={chapters[0]?.number ?? null}
               onDetailPage
-              className="mt-7"
+              className="mt-6"
             />
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-ink/10 pt-2 dark:border-white/10">
               <ShareNovelButton
+                className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright"
                 novel={{
                   slug: novel.slug,
                   title: novel.title,

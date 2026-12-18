@@ -78,3 +78,17 @@ test("chapter count label consistent and mention chips heal from bible entries",
   assert.ok(editor.includes("Heal mention chips"));
   assert.ok(editor.includes('querySelectorAll<HTMLElement>(".nv-bible-token[data-bible-id]")'));
 });
+
+test("every novel cover shows rating, reads, and likes", () => {
+  const card = read("components/NovelCard.tsx");
+  assert.ok(card.includes("formatCount(novel.readsCount, lang)"));
+  assert.ok(card.includes("formatCount(novel.likesCount, lang)"));
+  assert.ok(card.includes("HeartIcon"));
+  assert.ok(!card.includes("absolute right-2 top-2"), "rating pill moved into stats row");
+});
+
+test("novel detail stats align in four columns on mobile", () => {
+  const detail = read("components/NovelDetailClient.tsx");
+  assert.ok(detail.includes("grid grid-cols-4 gap-x-3"));
+  assert.ok(detail.includes("aks-stat-label whitespace-nowrap"));
+});
