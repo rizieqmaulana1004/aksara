@@ -49,6 +49,9 @@ interface NovelCoverProps {
   /** Card corner stats overlay the foot corners: hide the imprint
    *  foot row so like/readers never sit on top of it. */
   hideFoot?: boolean;
+  /** Hero backdrop: typographic ground/frame only, no cover text —
+   *  the hero slide sets its own title over it. */
+  backdrop?: boolean;
 }
 
 interface CoverVariant {
@@ -194,13 +197,18 @@ export function NovelCover({
   reserveTopRight = false,
   readsLabel,
   hideFoot = false,
+  backdrop = false,
 }: NovelCoverProps) {
   const variant = variantFor(title);
   const artUrl = usableCoverUrl(coverUrl);
 
   return (
     <span
-      className={`aks-cover group/cover relative block overflow-hidden rounded-r-md rounded-l-[3px] shadow-cover ring-1 ring-black/10 transition-shadow duration-300 group-hover:shadow-lift dark:ring-white/10 ${className}`}
+      className={`aks-cover group/cover relative block overflow-hidden ${
+        backdrop
+          ? ""
+          : "rounded-r-md rounded-l-[3px] shadow-cover ring-1 ring-black/10 transition-shadow duration-300 group-hover:shadow-lift dark:ring-white/10"
+      } ${className}`}
     >
       {artUrl ? (
         // Plain <img>: cover_url host is unknown ahead of time, so next/image
@@ -229,7 +237,7 @@ export function NovelCover({
             aria-hidden="true"
             className={`pointer-events-none absolute bottom-[4.5%] left-[10%] right-[5%] top-[4.5%] border ${variant.frame}`}
           />
-          {compact ? (
+          {backdrop ? null : compact ? (
             // Miniature of the same centered setting, title only
             // (see compactTitleSizeClass): whole words, no
             // overflow-wrap:anywhere, wider text column.
@@ -312,14 +320,16 @@ export function NovelCover({
       )}
 
       {/* Thin flat spine strip */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-[5%] border-r border-white/10 bg-black/15"
-      />
+      {!backdrop && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 w-[5%] border-r border-white/10 bg-black/15"
+        />
+      )}
 
       {/* Real art only: placeholder already carries its own typography,
           so no dark band is stacked on top of it. */}
-      {artUrl && !bare && (
+      {artUrl && !bare && !backdrop && (
         <span className="absolute inset-x-0 bottom-0 block bg-graphite/70 py-3 pl-[12%] pr-3 text-left">
           <span className="line-clamp-2 break-words font-reader text-[length:clamp(12px,10cqw,16px)] font-bold leading-snug text-white">
             {title}

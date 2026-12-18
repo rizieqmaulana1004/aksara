@@ -149,12 +149,19 @@ test("shared button system and audited surfaces keep >=44px targets", () => {
   }
 });
 
-test("hero/detail phones: cover beside title, stats not truncated", () => {
+test("hero novel slide: full-bleed cover, single Detail button", () => {
   const hero = read("components/HeroCarousel.tsx");
-  assert.ok(hero.includes("grid-cols-[96px_minmax(0,1fr)]"));
   assert.ok(hero.includes("h-[500px]"), "hero slides share one fixed frame height");
-  assert.ok(hero.includes("grid-cols-4"), "hero stats one row of four on phones");
-  assert.ok(!hero.includes('<span className="truncate">{stat.value}</span>'));
+  assert.ok(
+    hero.includes("object-cover object-[center_30%]"),
+    "novel cover fills the hero frame as background",
+  );
+  assert.ok(hero.includes("bg-graphite/65"), "flat scrim keeps hero text readable");
+  assert.ok(hero.includes("t.viewDetail"), "novel hero has a Detail button");
+  assert.ok(
+    !hero.includes("NovelActionBar"),
+    "no Baca/library/like/menu actions on the novel hero slide",
+  );
   const detail = read("components/NovelDetailClient.tsx");
   assert.ok(detail.includes("grid-cols-[104px_minmax(0,1fr)]"));
 });
@@ -166,13 +173,12 @@ test("zero rating means no rating, never 0,0", () => {
   assert.equal(likeRatingOf({ likeRating: null, ratingPercent: 92 }), 4.6);
 });
 
-test("cover type scales with cover width; hero labels cannot split", () => {
+test("cover type scales with cover width; hero chip present", () => {
   const cover = read("components/NovelCover.tsx");
   assert.ok(cover.includes("cqw"), "cover title must be container-relative");
   assert.ok(!/tracking-\[0\.0[7-9]em\]/.test(cover), "cover meta tracking splits");
   const hero = read("components/HeroCarousel.tsx");
-  assert.ok(hero.includes('whitespace-nowrap">{`${t.heroKicker} `}'));
-  assert.ok(hero.includes('aks-stat-label whitespace-nowrap'));
+  assert.ok(hero.includes("t.heroKicker"), "editor's-pick chip on novel hero");
   // Filter result count ("22 novel") never truncates; sort shrinks.
   const filter = read("components/FilterBar.tsx");
   assert.ok(filter.includes("shrink-0 whitespace-nowrap tabular-nums"));

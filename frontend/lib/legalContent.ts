@@ -170,7 +170,7 @@ const privacyId: LegalDocument = {
     {
       heading: "2. Untuk apa data dipakai",
       paragraphs: [
-        "Menjalankan layanan (akun, katalog, halaman baca, Studio, Pasar Kerja, escrow), mencegah penipuan dan penyalahgunaan koin, moderasi laporan, notifikasi yang kamu pilih, statistik untuk penulis dan kreator, serta memenuhi kewajiban hukum. Kami tidak menjual data pribadi dan tidak memakai isi bab terkunci untuk iklan.",
+        "Menjalankan layanan (akun, katalog, halaman baca, Studio, Pekerjaan, escrow), mencegah penipuan dan penyalahgunaan koin, moderasi laporan, notifikasi yang kamu pilih, statistik untuk penulis dan kreator, serta memenuhi kewajiban hukum. Kami tidak menjual data pribadi dan tidak memakai isi bab terkunci untuk iklan.",
       ],
     },
     {
@@ -284,7 +284,7 @@ const dmcaId: LegalDocument = {
     {
       heading: "4. Fanfic dan terjemahan",
       paragraphs: [
-        "Fanfic hanya boleh diterbitkan dalam lisensi yang dibuka penulis asli di Novelovia atau izin lain yang sah. Terjemahan adalah karya turunan: menerjemahkan novel orang lain tanpa izin penulis/pemegang hak dilarang, termasuk lewat kontrak Pasar Kerja.",
+        "Fanfic hanya boleh diterbitkan dalam lisensi yang dibuka penulis asli di Novelovia atau izin lain yang sah. Terjemahan adalah karya turunan: menerjemahkan novel orang lain tanpa izin penulis/pemegang hak dilarang, termasuk lewat kontrak Pekerjaan.",
       ],
     },
   ],
@@ -343,7 +343,7 @@ const communityId: LegalDocument = {
     {
       heading: "3. Kejujuran karya dan transaksi",
       paragraphs: [
-        "Jangan plagiat, jangan unggah karya orang lain, dan jangan mengklaim terjemahan/cover/suara orang lain sebagai karyamu. Di Pasar Kerja: tepati tenggat, jangan meminta pembayaran di luar escrow, dan jangan membuat akun ganda untuk memanipulasi tawaran, rating, atau koin.",
+        "Jangan plagiat, jangan unggah karya orang lain, dan jangan mengklaim terjemahan/cover/suara orang lain sebagai karyamu. Di Pekerjaan: tepati tenggat, jangan meminta pembayaran di luar escrow, dan jangan membuat akun ganda untuk memanipulasi tawaran, rating, atau koin.",
       ],
     },
     {

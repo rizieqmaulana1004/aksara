@@ -62,7 +62,8 @@ test("pekerjaan: renamed, navbar icons per active tab, cards with detail modal a
   const dict = read("lib/dictionaries.ts");
   assert.ok(dict.includes('navMarketplace: "Pekerjaan"'));
   assert.ok(dict.includes('navMarketplace: "Jobs"'));
-  assert.ok(!dict.includes("Pasar Kerja"), "no old name in dictionary");
+  assert.ok(!dict.toLowerCase().includes("pasar kerja"), "no old name in dictionary");
+  assert.ok(!read("lib/legalContent.ts").toLowerCase().includes("pasar kerja"), "no old name in legal copy");
   const shell = read("components/AppShell.tsx");
   assert.ok(shell.includes('shortLabel: "Job"'), "bottom nav Job");
   const market = read("components/MarketplaceClient.tsx");

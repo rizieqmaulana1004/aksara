@@ -18,13 +18,14 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 import { AdultBadge } from "@/components/AdultBadge";
-import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
-import { NovelActionBar } from "@/components/NovelActionBar";
+import { formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
 import type { PromoSlide } from "@/lib/heroSlides";
+import { usableCoverUrl } from "@/lib/coverArt";
 import { isAdultNovel, type Novel } from "@/lib/mock";
 
 export type HeroSlide =
@@ -44,85 +45,144 @@ const AUTO_ADVANCE_MS = 9000;
 const INTERACTION_PAUSE_MS = 20000;
 const SWIPE_THRESHOLD_PX = 48;
 
-function NovelSlide({ novel }: { novel: Novel }) {
-  const { t, lang } = useI18n();
-  const stats = [
-    {
-      label: t.mpRating,
-      value: formatLikeRating(novel, lang) ?? t.mpNoRating,
-      icon: <StarIcon className="h-[18px] w-[18px] shrink-0 text-ice-deep dark:text-ice-bright" />,
-    },
-    {
-      label: t.likesLabel,
-      value: formatCount(novel.likesCount, lang),
-      icon: <HeartIcon filled className="h-[18px] w-[18px] shrink-0 text-ice-deep dark:text-ice-bright" />,
-    },
-    { label: t.readersLabel, value: formatCount(novel.readsCount, lang), icon: null },
-    { label: t.chapters, value: formatCount(novel.totalChapters, lang), icon: null },
-  ];
+/**
+ * Novel hero slide (Rizieq, 2026-12-18): the cover is the full-bleed
+ * background, anime-site style — label chips, big title, two-line
+ * synopsis, one compact meta line, and a single Detail button.
+ * No Baca / library / like / menu actions here. A flat graphite
+ * scrim (no gradient) keeps white text readable on light and dark
+ * covers alike; typographic covers render their ground/frame as
+ * the backdrop so the frame is never empty.
+ */
+function NovelHeroLayout({
+  slug,
+  title,
+  coverUrl,
+  coverAuthor,
+  coverGenre,
+  adult = false,
+  chips,
+  synopsis,
+  meta,
+}: {
+  slug: string;
+  title: string;
+  coverUrl: string | null;
+  coverAuthor?: string;
+  coverGenre?: string;
+  adult?: boolean;
+  chips: string[];
+  synopsis?: string;
+  meta: ReactNode;
+}) {
+  const { t } = useI18n();
+  const artUrl = usableCoverUrl(coverUrl);
   return (
-    <div className="relative grid h-full w-full flex-1 grid-cols-[96px_minmax(0,1fr)] content-center items-start gap-x-4 gap-y-4 overflow-hidden bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
-      <Link
-        href={`/novel/${novel.slug}`}
-        className="group relative w-full shrink-0 self-start sm:row-span-2 sm:self-center"
-      >
+    <div className="relative h-full w-full flex-1 overflow-hidden bg-graphite">
+      {artUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={artUrl}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover object-[center_30%]"
+          draggable={false}
+        />
+      ) : (
         <NovelCover
-          title={novel.title}
-          author={novel.author.displayName}
-          genre={genreLabel(t, novel.genre)}
-          coverUrl={novel.coverUrl}
-          coverTone={novel.coverTone}
-          reserveTopLeft={isAdultNovel(novel)}
-          className="aspect-[3/4] w-full"
+          title={title}
+          author={coverAuthor}
+          genre={coverGenre}
+          coverUrl={null}
+          coverTone=""
+          backdrop
+          className="absolute inset-0 h-full w-full"
         />
-        {isAdultNovel(novel) && (
-          <AdultBadge className="absolute left-2 top-2" />
-        )}
-      </Link>
-      <div className="relative min-w-0 flex-1">
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-deep dark:text-ice-bright">
-          <span className="shrink-0 whitespace-nowrap">{`${t.heroKicker} `}</span>
-          <span aria-hidden="true" className="hidden h-px w-8 self-center bg-ink/20 dark:bg-white/25 sm:block" />
-          <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
-            {`${genreLabel(t, novel.genre)} · ${novel.language === "en" ? t.languageEn : t.languageId} · ${novelStatusLabel(t, novel.status)}`}
-          </span>
-        </p>
-        <h2 className="mt-3 break-words font-reader text-[22px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
-          {novel.title}
-        </h2>
-        <p className="mt-2.5 text-[15px] text-ink/70 dark:text-white/70">
-          <span className="font-semibold text-ink dark:text-white">{`${t.by} ${novel.author.displayName}`}</span>
-        </p>
-      </div>
-      <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
-        <p className="line-clamp-2 max-w-2xl break-words pr-2 font-reader text-[15px] leading-[1.6] sm:text-[17px] sm:leading-[1.65] text-ink/80 dark:text-white/80">
-          {novel.synopsis}
-        </p>
-        <dl className="mt-4 grid max-w-2xl grid-cols-4 gap-x-3 border-t border-ink/10 pt-3 dark:border-white/10 sm:mt-5 sm:flex sm:flex-wrap sm:gap-x-8 sm:pt-4">
-          {stats.map((stat) => (
-            <div key={stat.label} className="min-w-0">
-              <dt className="aks-stat-label whitespace-nowrap">
-                {stat.label}
-              </dt>
-              <dd className="aks-stat-num mt-1 flex items-center gap-1 text-[16px] sm:gap-1.5 sm:text-[19px]">
-                {stat.icon}
-                <span className="break-words">{stat.value}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {/* Same NovelActionBar as the detail page, hero variant:
-            Lihat Detail is a visible button and ⋯ opens upward —
-            the carousel viewport clips anything below the row
-            (Maulana 2026-12-16). */}
-        <NovelActionBar
-          novel={novel}
-          showDetailButton
-          menuPlacement="up"
-          className="mt-4 sm:mt-6"
-        />
+      )}
+      {/* Flat readability scrim: graphite at 65% over even a white
+          cover leaves white text at ~5.9:1 contrast. */}
+      <div aria-hidden="true" className="absolute inset-0 bg-graphite/65" />
+      <div className="relative flex h-full flex-col justify-end p-5 text-white sm:p-8 lg:p-10">
+        <div className="max-w-2xl">
+          <p className="flex flex-wrap items-center gap-2">
+            {chips.map((chip, i) => (
+              <span
+                key={chip}
+                className={
+                  i === 0
+                    ? "rounded bg-ice-calm px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-white"
+                    : "rounded border border-white/40 px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-white/90"
+                }
+              >
+                {chip}
+              </span>
+            ))}
+            {adult && <AdultBadge />}
+          </p>
+          <h2 className="mt-3 line-clamp-3 break-words font-reader text-[30px] font-bold leading-[1.12] tracking-[-0.01em] text-balance sm:line-clamp-2 sm:text-[44px] lg:text-[52px]">
+            {title}
+          </h2>
+          {synopsis && (
+            <p className="mt-3 line-clamp-2 max-w-xl break-words font-reader text-[15px] leading-[1.6] text-white/85 sm:text-[17px]">
+              {synopsis}
+            </p>
+          )}
+          <p className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/80">
+            {meta}
+          </p>
+          <Link
+            href={`/novel/${slug}`}
+            className="aks-btn-primary mt-5 px-6"
+          >
+            {t.viewDetail}
+          </Link>
+        </div>
       </div>
     </div>
+  );
+}
+
+function NovelSlide({ novel }: { novel: Novel }) {
+  const { t, lang } = useI18n();
+  const rating = formatLikeRating(novel, lang);
+  return (
+    <NovelHeroLayout
+      slug={novel.slug}
+      title={novel.title}
+      coverUrl={novel.coverUrl}
+      coverAuthor={novel.author.displayName}
+      coverGenre={genreLabel(t, novel.genre)}
+      adult={isAdultNovel(novel)}
+      chips={[
+        t.heroKicker,
+        genreLabel(t, novel.genre),
+        novelStatusLabel(t, novel.status),
+      ]}
+      synopsis={novel.synopsis}
+      meta={
+        <>
+          <span className="font-semibold text-white">
+            {`${t.by} ${novel.author.displayName}`}
+          </span>
+          {rating && (
+            <>
+              <span aria-hidden="true">{" · "}</span>
+              <span className="inline-flex items-center gap-1">
+                <StarIcon className="h-4 w-4 shrink-0 text-warning-bright" />
+                {rating}
+              </span>
+            </>
+          )}
+          <span aria-hidden="true">{" · "}</span>
+          <span>
+            {`${formatCount(novel.readsCount, lang)} ${t.readersLabel.toLowerCase()}`}
+          </span>
+          <span aria-hidden="true">{" · "}</span>
+          <span>
+            {`${formatCount(novel.totalChapters, lang)} ${t.chapters.toLowerCase()}`}
+          </span>
+        </>
+      }
+    />
   );
 }
 
@@ -182,53 +242,29 @@ function BannerSlideView({ slide }: { slide: PromoSlide }) {
   );
 }
 
-/** kind='novel': admin-recommended novel — cover, title, author,
- * synopsis from the joined novel; slide text can override headline. */
+/** kind='novel': admin-recommended novel — same full-bleed cover
+ * layout as the editor's-pick slide; slide kicker/body can override
+ * the label and synopsis. Only the Detail button, like every novel
+ * hero slide. */
 function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
   const { lang } = useI18n();
   const novel = slide.novel;
   if (!novel) return null;
   return (
-    <div className="relative grid h-full w-full flex-1 grid-cols-[96px_minmax(0,1fr)] content-center items-start gap-x-4 gap-y-4 overflow-hidden bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
-      <Link href={`/novel/${novel.slug}`} className="relative w-full shrink-0 self-start sm:row-span-2 sm:self-center">
-        <NovelCover
-          title={novel.title}
-          author={novel.author}
-          genre={novel.genre}
-          coverUrl={novel.coverUrl}
-          coverTone=""
-          className="aspect-[3/4] w-full"
-        />
-      </Link>
-      <div className="relative min-w-0 flex-1">
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-deep dark:text-ice-bright">
-          <span className="shrink-0 whitespace-nowrap">{slide.kicker[lang]}</span>
-          {novel.genre && (
-            <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
-              {novel.genre}
-            </span>
-          )}
-        </p>
-        <h2 className="mt-3 break-words font-reader text-[22px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
-          <Link href={`/novel/${novel.slug}`}>{novel.title}</Link>
-        </h2>
-        {novel.author && (
-          <p className="mt-2.5 text-[15px] font-semibold text-ink dark:text-white">
-            {novel.author}
-          </p>
-        )}
-      </div>
-      <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
-        {(slide.body[lang] || novel.synopsis) && (
-          <p className="line-clamp-2 max-w-2xl break-words pr-2 font-reader text-[15px] leading-[1.6] sm:line-clamp-3 sm:text-[17px] sm:leading-[1.65] text-ink/80 dark:text-white/80">
-            {slide.body[lang] || novel.synopsis}
-          </p>
-        )}
-        <SlideCtas
-          slide={{ ...slide, ctaHref: slide.ctaHref === "/" ? `/novel/${novel.slug}` : slide.ctaHref }}
-        />
-      </div>
-    </div>
+    <NovelHeroLayout
+      slug={novel.slug}
+      title={novel.title}
+      coverUrl={novel.coverUrl}
+      coverAuthor={novel.author}
+      coverGenre={novel.genre}
+      chips={[slide.kicker[lang], ...(novel.genre ? [novel.genre] : [])]}
+      synopsis={slide.body[lang] || novel.synopsis}
+      meta={
+        novel.author ? (
+          <span className="font-semibold text-white">{novel.author}</span>
+        ) : null
+      }
+    />
   );
 }
 
@@ -346,7 +382,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
  * homepage carousel without rotation/swipe. */
 export function HeroSlidePreview({ slide }: { slide: PromoSlide }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-ink/10 bg-white text-ink dark:border-white/10 dark:bg-graphite dark:text-white">
+    <div className="h-[500px] overflow-hidden rounded-lg border border-ink/10 bg-white text-ink dark:border-white/10 dark:bg-graphite dark:text-white sm:h-[430px] lg:h-[450px]">
       <PromoSlideView slide={slide} />
     </div>
   );
