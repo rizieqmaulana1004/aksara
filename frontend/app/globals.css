@@ -878,8 +878,11 @@
   .nv-editor .nv-status-head {
     @apply flex flex-wrap items-baseline gap-x-3 gap-y-1;
   }
-  .nv-editor .nv-status-name {
-    @apply px-0 font-display text-lg font-extrabold text-navy dark:text-white;
+  /* Character name is the headline of the status card: biggest text,
+     class/title below it stays smaller. Scoped under .nv-box-status so
+     the chat sender-name rule (.nv-box-name, text-xs) cannot shrink it. */
+  .nv-editor .nv-box-status .nv-status-name {
+    @apply px-0 font-display text-xl font-extrabold leading-tight text-navy dark:text-white;
   }
   .nv-editor .nv-status-level {
     @apply rounded-full bg-ice px-2.5 py-0.5 text-xs font-extrabold text-navy-deeper;
@@ -888,7 +891,7 @@
     @apply hidden;
   }
   .nv-editor .nv-box-status .nv-box-title {
-    @apply mb-3 text-left font-sans text-sm font-bold normal-case tracking-normal text-ice-deep dark:text-ice-bright;
+    @apply mb-3 text-left font-sans text-[13px] font-semibold normal-case tracking-normal text-ice-deep dark:text-ice-bright;
   }
   .nv-editor .nv-status-row {
     @apply relative mb-2 flex items-center gap-2.5;

@@ -523,7 +523,7 @@ export function TextBoxCard({
         className={`nv-box nv-box-status max-w-full min-w-0 break-words rounded-2xl border-2 border-ice bg-ice-soft/60 px-4 py-4 font-sans dark:bg-ice/10 sm:px-6 ${alignCls} ${className}`}
       >
         <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 ${align === "center" ? "justify-center" : align === "right" ? "justify-end" : "justify-between"}`}>
-          <p className="nv-status-name font-display text-lg font-extrabold text-navy dark:text-white">
+          <p className="nv-status-name font-display text-xl font-extrabold leading-tight text-navy dark:text-white">
             {data.name || BOX_LABELS.status[lang]}
             {data.levelLabel && (
               <span className="nv-status-level ml-2 rounded-full bg-ice px-2.5 py-0.5 align-middle text-xs font-extrabold text-navy-deeper">
@@ -532,7 +532,7 @@ export function TextBoxCard({
             )}
           </p>
           {data.title && (
-            <p className="nv-box-title text-sm font-bold text-ice-deep dark:text-ice-bright">
+            <p className="nv-box-title text-[13px] font-semibold text-ice-deep dark:text-ice-bright">
               {data.title}
             </p>
           )}
