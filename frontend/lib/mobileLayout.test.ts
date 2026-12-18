@@ -159,6 +159,11 @@ test("hero novel slide: full-bleed cover, single Detail button", () => {
   assert.ok(hero.includes("bg-graphite/65"), "flat scrim keeps hero text readable");
   assert.ok(hero.includes("t.viewDetail"), "novel hero has a Detail button");
   assert.ok(
+    hero.includes("line-clamp-2 break-words font-reader text-[30px]"),
+    "hero novel title max 2 lines at every size, ellipsis beyond",
+  );
+  assert.ok(!hero.includes("line-clamp-3 break-words font-reader"), "no 3-line hero title");
+  assert.ok(
     !hero.includes("NovelActionBar"),
     "no Baca/library/like/menu actions on the novel hero slide",
   );

@@ -1,22 +1,19 @@
 "use client";
 
-// Novel card: cover + title only (rank badge allowed in rankings).
-// One cover-click behaviour on every public surface (audit
-// 2026-12-16): clicking a cover opens the novel detail page, where
-// NovelActionBar carries Baca / Perpustakaan / Suka. The old
-// quick-view modal is gone; its actions live on the detail page
-// and in the hero, so nothing was lost. Corner stats on the
-// cover, no filled pills (Rizieq 2026-12-18): rating top-right,
-// 18+ top-left when adult, likes bottom-left, readers
-// bottom-right — icon + count only, readable on light and dark
-// covers via a soft text shadow. Rank badge top-left in
-// rankings. No gradients, no quick view.
+// Novel card, anime-shelf layout (Rizieq 2026-12-18, after a
+// reference screenshot): big cover, 18+ badge top-left only when
+// adult, rating badge with a blue (ice) background top-right,
+// then below the cover the title (max 2 lines) and one meta row
+// — heart + likes on the left, eye + readers (views) on the
+// right, same model both sides. Bottom cover corners stay
+// clean. One cover-click behaviour on every public surface:
+// clicking the card opens the novel detail page. No gradients,
+// no quick view.
 
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
-import { usableCoverUrl } from "@/lib/coverArt";
 import { formatCount, formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
 import { isAdultNovel, type Novel } from "@/lib/mock";
 
@@ -38,21 +35,13 @@ function EyeIcon() {
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-3.5 w-3.5 shrink-0"
+      className="h-4 w-4 shrink-0"
     >
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
       <circle cx="12" cy="12" r="3" />
     </svg>
   );
 }
-
-// Corner stat: icon + count, no fill. Icons are coloured
-// (Rizieq 2026-12-18: "warna ikonnya berwarna aja"): amber star,
-// pink heart, ice-blue eye, red 18+. Counts stay white with a
-// soft dark shadow halo so they read on pale typographic
-// covers and on dark art alike.
-const cornerStat =
-  "absolute flex items-center gap-1 text-[11px] font-semibold leading-none tabular-nums [text-shadow:0_1px_3px_rgba(0,0,0,0.75),0_0_8px_rgba(0,0,0,0.45)] [&_svg]:[filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.75))]";
 
 export function NovelCard({
   novel,
@@ -87,29 +76,15 @@ export function NovelCard({
             card
             reserveTopLeft={rank !== undefined || adult}
             reserveTopRight
-            hideFoot
             alt=""
             className="aspect-[3/4] w-full"
           />
-          {/* Overlay clipped to cover shape. Real art gets the flat
-              band + title/author; the typographic placeholder gets
-              no band at all. Corner stats overlay the cover. */}
+          {/* Badges clipped to the cover shape. Top corners only:
+              18+ left (adult only), rating right. */}
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 overflow-hidden rounded-r-md rounded-l-[3px]"
           >
-            {usableCoverUrl(novel.coverUrl) && (
-              <span className="absolute inset-x-0 bottom-0 block bg-graphite/75 p-3 pb-8 pl-4">
-                {/* Fixed 2-line title zone + one author/readers row:
-                    same hierarchy and baselines as placeholder cards. */}
-                <span className="line-clamp-2 min-h-[2.75rem] break-words font-reader text-[16px] font-bold leading-snug text-white sm:min-h-[2.9375rem] sm:text-[17px]">
-                  {novel.title}
-                </span>
-                <span className="mt-1.5 block truncate text-[10px] font-semibold uppercase leading-snug tracking-[0.06em] text-white/75">
-                  {novel.author.displayName}
-                </span>
-              </span>
-            )}
             {(novel.fanficOf || novel.fanficLicenseEnabled) && (
               <span
                 className={`aks-badge absolute left-2 whitespace-nowrap bg-ice text-navy-deeper ${
@@ -123,29 +98,22 @@ export function NovelCard({
                 {novel.fanficOf ? t.fanficBadge : t.fanficLicensedBadge}
               </span>
             )}
-            {/* 18+: top-left corner, plain text no fill (under
-                the rank badge in rankings). */}
+            {/* 18+: top-left badge, adult novels only (under the
+                rank badge in rankings). */}
             {adult && (
               <span
-                className={`${cornerStat} left-2 font-bold text-danger-bright ${rank !== undefined ? "top-11" : "top-2"}`}
+                className={`absolute left-2 rounded-md bg-danger px-1.5 py-1 text-[11px] font-bold leading-none text-white ${
+                  rank !== undefined ? "top-11" : "top-2"
+                }`}
               >
                 18+
               </span>
             )}
-            {/* Rating: top-right, always incl. 0,0. */}
-            <span className={`${cornerStat} right-2 top-2 text-white`}>
+            {/* Rating: top-right, blue ice background, always
+                incl. 0,0. */}
+            <span className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-ice-calm px-1.5 py-1 text-[11px] font-bold leading-none tabular-nums text-white">
               <StarIcon className="h-3 w-3 shrink-0 text-warning-bright" />
               {rating}
-            </span>
-            {/* Likes: bottom-left. */}
-            <span className={`${cornerStat} bottom-2 left-2 text-white`}>
-              <HeartIcon filled className="h-3 w-3 shrink-0 text-rose-500" />
-              {formatCount(novel.likesCount, lang)}
-            </span>
-            {/* Readers: bottom-right. */}
-            <span className={`${cornerStat} bottom-2 right-2 text-white [&_svg]:text-ice`}>
-              <EyeIcon />
-              {formatCount(novel.readsCount, lang)}
             </span>
           </span>
           {rank !== undefined && (
@@ -157,9 +125,28 @@ export function NovelCard({
             </span>
           )}
         </span>
+        {/* Below the cover: title (fixed 2-line zone so meta rows
+            align across a shelf), then likes left / readers right
+            in the same model. */}
+        <span className="mt-2.5 block px-0.5">
+          <span className="line-clamp-2 min-h-[2.625rem] break-words text-[15px] font-semibold leading-snug text-ink dark:text-white">
+            {novel.title}
+          </span>
+          <span className="mt-1 flex items-center justify-between gap-2 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
+            <span className="flex items-center gap-1.5">
+              <HeartIcon filled className="h-4 w-4 shrink-0 text-rose-500" />
+              {formatCount(novel.likesCount, lang)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="text-ice-deep dark:text-ice">
+                <EyeIcon />
+              </span>
+              {formatCount(novel.readsCount, lang)}
+            </span>
+          </span>
+        </span>
       </Link>
       {footer}
     </article>
   );
 }
-

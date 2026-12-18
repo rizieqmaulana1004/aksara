@@ -118,7 +118,7 @@ function NovelHeroLayout({
             ))}
             {adult && <AdultBadge />}
           </p>
-          <h2 className="mt-3 line-clamp-3 break-words font-reader text-[30px] font-bold leading-[1.12] tracking-[-0.01em] text-balance sm:line-clamp-2 sm:text-[44px] lg:text-[52px]">
+          <h2 className="mt-3 line-clamp-2 break-words font-reader text-[30px] font-bold leading-[1.12] tracking-[-0.01em] sm:text-[44px] lg:text-[52px]">
             {title}
           </h2>
           {synopsis && (

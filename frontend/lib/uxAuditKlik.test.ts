@@ -24,7 +24,7 @@ test("quick view is gone; card click goes to detail (Rizieq 2026-12-18)", () => 
 });
 
 test("rating badge reserve keeps author name clear", () => {
-  assert.match(read("components/NovelCover.tsx"), /pr-12/);
+  assert.match(read("components/NovelCover.tsx"), /pr-14/);
 });
 
 test("register chooser is inline only, no stacked dialog", () => {
@@ -84,14 +84,23 @@ test("chapter count label consistent and mention chips heal from bible entries",
   assert.ok(editor.includes('querySelectorAll<HTMLElement>(".nv-bible-token[data-bible-id]")'));
 });
 
-test("every novel cover shows rating, reads, and likes", () => {
+test("novel card: blue rating badge, 18+ badge, likes/readers meta row", () => {
   const card = read("components/NovelCard.tsx");
   assert.ok(card.includes("formatCount(novel.readsCount, lang)"));
   assert.ok(card.includes("formatCount(novel.likesCount, lang)"));
   assert.ok(card.includes("HeartIcon"));
-  assert.ok(card.includes("right-2 top-2"), "rating corner top-right, no fill");
-  assert.ok(card.includes("bottom-2 left-2"), "likes bottom-left");
-  assert.ok(card.includes("bottom-2 right-2"), "readers bottom-right");
+  // Rating top-right on a blue ice background (Rizieq 2026-12-18).
+  assert.ok(card.includes("right-2 top-2"), "rating corner top-right");
+  assert.ok(card.includes("bg-ice-calm"), "rating badge blue background");
+  // 18+ badge top-left, adult only; nothing there otherwise.
+  assert.ok(card.includes("{adult && ("), "18+ badge only when adult");
+  assert.ok(card.includes("left-2 rounded-md bg-danger"), "18+ badge top-left");
+  // Likes/readers moved off the cover into the meta row under
+  // the title: likes left, readers right, same model.
+  assert.ok(!card.includes("bottom-2 left-2"), "no likes on cover corner");
+  assert.ok(!card.includes("bottom-2 right-2"), "no readers on cover corner");
+  assert.ok(card.includes("justify-between"), "meta row likes left, readers right");
+  assert.ok(card.includes("line-clamp-2 min-h-"), "title fixed 2-line zone");
 });
 
 test("novel detail stats align in four columns on mobile", () => {
