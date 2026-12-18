@@ -13,7 +13,7 @@ export type WriterPart =
   | "analysis"
   | "fanshub"
   | "work-analysis"
-  | "profile";
+  | "performance";
 
 export interface WriterLocation {
   tab: WriterTab;
@@ -32,6 +32,10 @@ export function resolveWriterLocation(
   if (viewParam === "comments") return { tab: "works", part: "fanshub" };
   if (viewParam === "dashboard") return { tab: "works", part: "manage" };
   if (viewParam === "earnings") return { tab: "stats", part: "income" };
+  // Profil & Portofolio removed 2026-12-18; Performa novel now lives
+  // on tab Karya, so old profile links land there.
+  if (partParam === "profile" || partParam === "performance")
+    return { tab: "works", part: "performance" };
   if (tabParam && (TABS as string[]).includes(tabParam)) {
     return {
       tab: tabParam as WriterTab,
@@ -46,7 +50,7 @@ export function resolveWriterLocation(
     case "jobs":
       return { tab: "works", part: "manage" };
     case "profile":
-      return { tab: "stats", part: "profile" };
+      return { tab: "works", part: "performance" };
     case "earnings":
       return { tab: "stats", part: "income" };
     default:
@@ -63,7 +67,7 @@ function isWriterPart(value: string | null): value is WriterPart {
     value === "analysis" ||
     value === "fanshub" ||
     value === "work-analysis" ||
-    value === "profile"
+    value === "performance"
   );
 }
 

@@ -28,8 +28,12 @@ test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", ()
     part: "manage",
   });
   assert.deepEqual(resolveWriterLocation(null, null, "profile", null), {
-    tab: "stats",
-    part: "profile",
+    tab: "works",
+    part: "performance",
+  });
+  assert.deepEqual(resolveWriterLocation("stats", "profile", null, null), {
+    tab: "works",
+    part: "performance",
   });
   assert.deepEqual(resolveWriterLocation(null, null, "earnings", null), {
     tab: "stats",

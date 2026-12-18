@@ -111,7 +111,6 @@ import {
   formatDate,
   kindLabel,
   primaryButtonClass,
-  secondaryButtonClass,
   studioErrorMessage,
   studioPageClass,
 } from "./StudioUi";
@@ -1738,37 +1737,6 @@ export function StudioHubClient({
     </div>
   );
 
-  const profileContent = (
-    <div>
-      <h2 className="aks-section-title">
-        {s2(
-          "writerProfileTitle",
-          "Profil & Portofolio",
-          "Profile & Portfolio",
-        )}
-      </h2>
-      <div className="mt-5 flex flex-wrap gap-2">
-        <PendingLink
-          href={`/users/${user.id}`}
-          className={secondaryButtonClass}
-        >
-          {s2("writerPublicProfile", "Lihat Profil Publik", "View Public Profile")}
-        </PendingLink>
-        <PendingLink href="/pengaturan" className={secondaryButtonClass}>
-          {s2("writerAccountSettings", "Pengaturan Akun", "Account Settings")}
-        </PendingLink>
-        <PendingLink href="/studio/novels" className={secondaryButtonClass}>
-          {t.studioManageNovelsTitle}
-        </PendingLink>
-      </div>
-      {novelPerfBlock ?? (
-        <p className="aks-empty mt-8">
-          <span className="aks-empty-title">{t.hubDashNoNovels}</span>
-        </p>
-      )}
-    </div>
-  );
-
   const importModal = hasNovels ? (
     <>
       {importOpen && (novels?.length ?? 0) > 1 && (
@@ -1820,7 +1788,11 @@ export function StudioHubClient({
             onNovelsChanged={() => setReloadKey((k) => k + 1)}
             onImport={() => setImportOpen(true)}
             blocks={{
-              profile: profileContent,
+              performance: novelPerfBlock ?? (
+                <p className="aks-empty mt-8">
+                  <span className="aks-empty-title">{t.hubDashNoNovels}</span>
+                </p>
+              ),
             }}
           />
         )}

@@ -2173,7 +2173,8 @@ function Fanshub({ analysis }: { analysis: NovelAnalysis[] }) {
 }
 
 export interface WriterStudioBlocks {
-  profile: ReactNode;
+  /** Performa novel (tab Karya, after Analisis Karya). */
+  performance: ReactNode;
 }
 
 export function WriterStudio({
@@ -2456,6 +2457,9 @@ export function WriterStudio({
               }}
             />
           </section>
+          <div id="writer-part-performance" className="mt-10 scroll-mt-24">
+            {blocks.performance}
+          </div>
           <section id="writer-part-fanfic" aria-label={t.wr2Fanfic} className="mt-10 scroll-mt-24">
             <SectionHead title={t.wr2Fanfic} moreLabel={t.wr2SeeAll} />
             <FanficOffersInbox />
@@ -2508,9 +2512,6 @@ export function WriterStudio({
               }}
             />
           </section>
-          <div id="writer-part-profile" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
-            {blocks.profile}
-          </div>
         </div>
       )}
 
