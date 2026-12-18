@@ -33,9 +33,8 @@ import { useConfirm } from "@/components/ConfirmDialog";
 // Editor comfort (2026-12-13): split view pins a private document or
 // Tokoh & Kata beside the chapter (desktop side panel, mobile swipe
 // overlay), comfort settings (font/spacing/column/warm tint/focus
-// dimming) persist per author (lib/comfortSettings.ts), Ctrl/Cmd+P
-// quick-jumps chapters/documents/novels/actions (lib/quickJump.ts),
-// and caret+scroll resume per page (lib/resumePosition.ts).
+// dimming) persist per author (lib/comfortSettings.ts), and
+// caret+scroll resume per page (lib/resumePosition.ts).
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -106,7 +105,6 @@ import {
   type PinSelection,
   type ResumePosition,
 } from "@/lib/resumePosition";
-import { rankQuickJump } from "@/lib/quickJump";
 import { starterGraph } from "@/lib/conflictGraph";
 import {
   parseStructuredDoc,
@@ -151,26 +149,20 @@ import {
   ApiError,
   ChapterConflictError,
   bulkChapterAction,
-  fetchAuthorComments,
   fetchChapterVersion,
   fetchChapterVersions,
   fetchSuggestions,
   findReplaceInNovel,
-  markAuthorCommentRead,
   reorderChapters,
-  replyToAuthorComment,
   restoreChapterVersion,
-  type AuthorInboxComment,
   type ChapterBulkAction,
   type ChapterVersion as ApiChapterVersion,
 } from "@/lib/api";
 import {
   characterLastAppearances,
   chapterStockpile,
-  emptySceneGoal,
   unresolvedPlotThreads,
   type LastAppearance,
-  type SceneGoal,
   type UnresolvedThread,
 } from "@/lib/authorHelpers";
 import {
@@ -209,11 +201,8 @@ import {
 import { SuggestionModePanel } from "@/components/SuggestionModePanel";
 import type { GeneratedName } from "@/lib/nameGenerator";
 import { AuthorInsightsPanel } from "@/components/AuthorInsightsPanel";
-import { CommentsInbox, type StudioInboxComment } from "@/components/CommentsInbox";
 import { FindReplacePanel } from "@/components/FindReplacePanel";
 import { NameGeneratorPanel } from "@/components/NameGeneratorPanel";
-import { SceneGoalCard } from "@/components/SceneGoalCard";
-import { SprintTimer } from "@/components/SprintTimer";
 import { StudioEmptyState, useStudio2Text } from "@/components/StudioEmptyState";
 import { VersionHistoryPanel } from "@/components/VersionHistoryPanel";
 import { useAuth } from "@/lib/auth";
@@ -355,20 +344,8 @@ type RightPanel =
   | "versions"
   | "findReplace"
   | "names"
-  | "sprint"
-  | "scene"
   | "insights"
-  | "comments"
   | null;
-
-interface QuickJumpItem {
-  id: string;
-  group: string;
-  label: string;
-  hint?: string;
-  keywords: string;
-  run: () => void | Promise<void>;
-}
 
 const PLACEHOLDER_TITLES = ["Tanpa Judul", "Untitled"];
 const PREFS_KEY = "novelovia-write-prefs";
@@ -1141,9 +1118,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   );
   const [pinPickerOpen, setPinPickerOpen] = useState(false);
   const [pinnedMobileOpen, setPinnedMobileOpen] = useState(false);
-  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
-  const [quickJumpQuery, setQuickJumpQuery] = useState("");
-  const [quickJumpIndex, setQuickJumpIndex] = useState(0);
   const [activeBlockIndex, setActiveBlockIndex] = useState(0);
   // Selected text box (bubble object): while set, the writing
   // toolbar swaps to box customization (Rizieq, 2026-12-18).
@@ -1206,8 +1180,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [bibleFormError, setBibleFormError] = useState<string | null>(null);
 
   // Studio tools (2026-12-13 wiring): version history, find & replace,
-  // name generator, sprint, scene goal, insights, comments inbox,
-  // bulk chapter actions, drag reorder, autosave conflict, and the
+  // name generator, insights, bulk chapter actions, drag reorder,
+  // autosave conflict, and the
   // writing micro-helpers (autocorrect / hints / name autocomplete /
   // synonyms). Panel components are props-driven; this client owns
   // the API calls and persistence.
@@ -1228,19 +1202,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
   const [frCounts, setFrCounts] = useState<Record<string, number>>({});
   const [frBusy, setFrBusy] = useState(false);
-  const [sceneGoal, setSceneGoal] = useState<SceneGoal>(() => emptySceneGoal());
   const [insights, setInsights] = useState<{
     lastAppearances: LastAppearance[];
     unresolvedThreads: UnresolvedThread[];
   } | null>(null);
   const [insightsLoading, setInsightsLoading] = useState(false);
-  const [inboxComments, setInboxComments] = useState<AuthorInboxComment[]>([]);
   const [suggestionMode, setSuggestionMode] = useState<{
     chapterId: string;
     body: string;
   } | null>(null);
   const [pendingSuggestions, setPendingSuggestions] = useState<number | null>(null);
-  const [unreadComments, setUnreadComments] = useState(0);
   const [microSettings, setMicroSettings] =
     useState<MicroHelperSettings>(DEFAULT_MICRO_HELPERS);
   const [hintsEnabled, setHintsEnabled] = useState(true);
@@ -2967,75 +2938,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [persistMicro],
   );
 
-  // Scene goal persists per chapter in localStorage.
-  const sceneGoalKey =
-    pageKind === "chapter" && chapterNumber !== null && userId
-      ? `novelovia:sceneGoal:${userId}:${slug}:${chapterNumber}`
-      : null;
-  useEffect(() => {
-    if (!sceneGoalKey) {
-      setSceneGoal(emptySceneGoal());
-      return;
-    }
-    try {
-      const raw = localStorage.getItem(sceneGoalKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<SceneGoal>;
-        setSceneGoal({
-          goal: typeof parsed.goal === "string" ? parsed.goal : "",
-          conflict: typeof parsed.conflict === "string" ? parsed.conflict : "",
-          hook: typeof parsed.hook === "string" ? parsed.hook : "",
-          checklist: Array.isArray(parsed.checklist)
-            ? parsed.checklist.filter(
-                (item) =>
-                  item &&
-                  typeof item.id === "string" &&
-                  typeof item.label === "string",
-              )
-            : [],
-        });
-        return;
-      }
-    } catch {
-      // Fall through to empty.
-    }
-    setSceneGoal(emptySceneGoal());
-  }, [sceneGoalKey]);
-
-  const updateSceneGoal = useCallback(
-    (next: SceneGoal) => {
-      setSceneGoal(next);
-      if (!sceneGoalKey) return;
-      try {
-        localStorage.setItem(sceneGoalKey, JSON.stringify(next));
-      } catch {
-        // Session-only.
-      }
-    },
-    [sceneGoalKey],
-  );
-
-  // Comments inbox badge (best-effort; owner-only endpoint).
-  useEffect(() => {
-    if (!user) {
-      setInboxComments([]);
-      setUnreadComments(0);
-      return;
-    }
-    const forUserId = user.id;
-    let cancelled = false;
-    fetchAuthorComments({ limit: 100 })
-      .then(({ comments: rows, unreadCount }) => {
-        if (cancelled || userIdRef.current !== forUserId) return;
-        setInboxComments(rows);
-        setUnreadComments(unreadCount);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
-
   const loadVersions = useCallback(async () => {
     const chapterId = chapterIdRef.current;
     if (!chapterId) {
@@ -3179,16 +3081,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setSidebarOpen(false);
       if (panel === "versions") void loadVersions();
       if (panel === "insights") void loadInsights();
-      if (panel === "comments") {
-        const forUserId = userIdRef.current;
-        fetchAuthorComments({ limit: 100 })
-          .then(({ comments: rows, unreadCount }) => {
-            if (userIdRef.current !== forUserId) return;
-            setInboxComments(rows);
-            setUnreadComments(unreadCount);
-          })
-          .catch(() => undefined);
-      }
     },
     [loadInsights, loadVersions],
   );
@@ -3602,25 +3494,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         ),
     })),
   );
-
-  const toInboxItem = (comment: AuthorInboxComment): StudioInboxComment => ({
-    id: comment.id,
-    authorName: comment.author.displayName,
-    body: comment.body,
-    createdAt: comment.createdAt,
-    isRead: comment.isRead,
-    novelTitle: comment.novelTitle || undefined,
-    chapterLabel:
-      comment.chapterNumber !== null
-        ? `${comment.chapterLabel} ${comment.chapterNumber}`
-        : undefined,
-    chapterTitle: comment.chapterTitle || undefined,
-    replyCount: comment.replyCount,
-    replies: comment.replies.map((r) => ({
-      id: r.id, authorName: r.author.displayName, body: r.body, createdAt: r.createdAt,
-    })),
-  });
-
 
   const isScheduled =
     settings.isPublished &&
@@ -4783,27 +4656,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         group: "bible",
       },
       {
-        id: "sprint",
-        aliases: ["sprint", "timer", "menulis-cepat"],
-        labelKey: lit("Sprint Menulis", "Writing Sprint"),
-        group: "app",
-      },
-      {
-        id: "sceneGoal",
-        aliases: ["tujuan-adegan", "scene-goal", "adegan"],
-        labelKey: lit("Tujuan Adegan", "Scene Goal"),
-        group: "chapter",
-      },
-      {
         id: "insights",
         aliases: ["wawasan", "insights", "stok-bab"],
         labelKey: lit("Wawasan Penulis", "Author Insights"),
-        group: "app",
-      },
-      {
-        id: "commentsPanel",
-        aliases: ["komentar", "comments", "inbox"],
-        labelKey: lit("Komentar Pembaca", "Reader Comments"),
         group: "app",
       },
       ...templates,
@@ -5675,17 +5530,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         case "names":
           openToolsPanel("names");
           break;
-        case "sprint":
-          openToolsPanel("sprint");
-          break;
-        case "sceneGoal":
-          openToolsPanel("scene");
-          break;
         case "insights":
           openToolsPanel("insights");
-          break;
-        case "commentsPanel":
-          openToolsPanel("comments");
           break;
         default: {
           if (command.id.startsWith("template:")) {
@@ -5754,8 +5600,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       // marking dirty here scheduled an autosave (and, after
       // navigating away, an empty-body PATCH) for no change.
       const NON_EDITING_COMMANDS = new Set([
-        "versions", "findReplace", "names", "sprint", "sceneGoal",
-        "insights", "commentsPanel", "character", "term", "bible",
+        "versions", "findReplace", "names", "insights",
+        "character", "term", "bible",
         "settings", "publish", "focus", "preview", "save",
         "newChapter", "help", "synonym",
       ]);
@@ -7048,16 +6894,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         void saveNow({ manual: true });
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
-        // Quick jump (chapters/documents/novels/actions) instead of
-        // the browser print dialog.
-        e.preventDefault();
-        setMenu(null);
-        setQuickJumpQuery("");
-        setQuickJumpIndex(0);
-        setQuickJumpOpen(true);
-        return;
-      }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setRightPanel("findReplace");
@@ -7082,7 +6918,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         // Chapter ⋯ menu closes first; the drawer stays open.
         if (chapterMenu) setChapterMenu(null);
         else if (pickerOpen) cancelNewPage();
-        else if (quickJumpOpen) setQuickJumpOpen(false);
         else if (pinPickerOpen) setPinPickerOpen(false);
         else if (boxMenuOpen) setBoxMenuOpen(false);
         else if (menu) setMenu(null);
@@ -7106,7 +6941,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     pinPickerOpen,
     pinnedMobileOpen,
     preview,
-    quickJumpOpen,
     rightPanel,
     router,
     saveNow,
@@ -7835,158 +7669,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     </div>
   );
 
-  // ---- Quick jump (Ctrl/Cmd+P) ----
-  const quickJumpItems: QuickJumpItem[] = [
-    ...chapters.map((chapter) => ({
-      id: `chapter-${chapter.id}`,
-      group: cs.groupChapters,
-      label: formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title),
-      hint:
-        pageKind === "chapter" && chapter.number === chapterNumber
-          ? cs.currentPage
-          : chapter.isPublished
-            ? t.studioPublished
-            : cs.draft,
-      keywords: `bab chapter episode ${chapter.number} ${chapter.title}`,
-      run: () => goToChapter(chapter.number),
-    })),
-    ...documents.map((doc) => ({
-      id: `document-${doc.id}`,
-      group: cs.groupDocuments,
-      label: doc.title.trim() || documentKindLabel(t, doc.kind),
-      hint: `${documentKindLabel(t, doc.kind)} · ${t.wrDocPrivate}`,
-      keywords: `outline struktur konflik catatan notes document ${doc.kind}`,
-      run: () => goToPage(`doc-${doc.id}`),
-    })),
-    ...myNovels
-      .filter((novel) => novel.slug !== slug)
-      .map((novel) => ({
-        id: `novel-${novel.id}`,
-        group: cs.groupNovels,
-        label: novel.title,
-        hint: novel.genre,
-        keywords: `novel ${novel.slug} ${novel.genre}`,
-        run: () => goToNovel(novel),
-      })),
-    {
-      id: "action-new",
-      group: cs.groupActions,
-      label: cs.actionNewPage,
-      keywords: "tambah new page bab outline catatan",
-      run: () => goToPage("new"),
-    },
-    {
-      id: "action-pin",
-      group: cs.groupActions,
-      label: cs.actionPin,
-      keywords: "pin semat split samping outline tokoh",
-      run: () => setPinPickerOpen(true),
-    },
-    {
-      id: "action-comfort",
-      group: cs.groupActions,
-      label: cs.actionComfort,
-      keywords: "font ukuran huruf spasi lebar kolom tint malam comfort",
-      run: () => setRightPanel("comfort"),
-    },
-    {
-      id: "action-focus",
-      group: cs.groupActions,
-      label: t.wrFocus,
-      keywords: "focus fokus mode",
-      run: () => setFocusMode(true),
-    },
-    {
-      id: "action-bible",
-      group: cs.groupActions,
-      label: t.wrBible,
-      keywords: "tokoh kata karakter characters terms bible",
-      run: () => setRightPanel("bible"),
-    },
-    ...(pageKind === "chapter"
-      ? [
-          {
-            id: "action-preview",
-            group: cs.groupActions,
-            label: t.wrPreview,
-            keywords: "pratinjau preview reader",
-            run: () => openPreview(),
-          },
-        ]
-      : []),
-    {
-      id: "action-versions",
-      group: cs.groupActions,
-      label: s2("versionHistoryTitle", "Riwayat Versi", "Version History"),
-      keywords: "riwayat versi history versions restore pulihkan",
-      run: () => openToolsPanel("versions"),
-    },
-    {
-      id: "action-find-replace",
-      group: cs.groupActions,
-      label: s2("findReplaceTitle", "Cari & Ganti", "Find & Replace"),
-      keywords: "cari ganti find replace seluruh novel",
-      run: () => openToolsPanel("findReplace"),
-    },
-    {
-      id: "action-names",
-      group: cs.groupActions,
-      label: s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator"),
-      keywords: "nama tokoh generator name character",
-      run: () => openToolsPanel("names"),
-    },
-    {
-      id: "action-sprint",
-      group: cs.groupActions,
-      label: s2("sprintTitle", "Sprint Menulis", "Writing Sprint"),
-      keywords: "sprint timer menulis cepat target",
-      run: () => openToolsPanel("sprint"),
-    },
-    {
-      id: "action-scene",
-      group: cs.groupActions,
-      label: s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal"),
-      keywords: "tujuan adegan scene goal konflik hook",
-      run: () => openToolsPanel("scene"),
-    },
-    {
-      id: "action-insights",
-      group: cs.groupActions,
-      label: s2("insightsTitle", "Wawasan Penulis", "Author Insights"),
-      keywords: "wawasan insights stok bab tokoh terakhir muncul plot",
-      run: () => openToolsPanel("insights"),
-    },
-    {
-      id: "action-comments",
-      group: cs.groupActions,
-      label: s2("quickComments", "Komentar Pembaca", "Reader Comments"),
-      keywords: "komentar pembaca comments inbox balas",
-      hint:
-        unreadComments > 0
-          ? s2("quickCommentsUnread", "{count} belum dibaca", "{count} unread", {
-              count: unreadComments,
-            })
-          : undefined,
-      run: () => openToolsPanel("comments"),
-    },
-  ];
-  const quickJumpRanked = quickJumpOpen
-    ? rankQuickJump(
-        quickJumpItems,
-        quickJumpQuery,
-        (item) => `${item.label} ${item.hint ?? ""} ${item.keywords}`,
-      ).map((ranked) => ranked.item)
-    : [];
-  const quickJumpActive = Math.min(
-    quickJumpIndex,
-    Math.max(0, quickJumpRanked.length - 1),
-  );
-  const runQuickJumpItem = (item: QuickJumpItem | undefined) => {
-    if (!item) return;
-    setQuickJumpOpen(false);
-    void item.run();
-  };
-
   const comfortSlider = (
     idKey: string,
     label: string,
@@ -8237,13 +7919,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.pin} /></span>
                 <span className="min-w-0 flex-1">{cs.pinDocument}</span>
               </button>
-              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
-                <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.search} /></span>
-                <span className="min-w-0 flex-1">{cs.quickJump}</span>
-                {/* Keyboard shortcut hint: touch devices have no
-                    Ctrl key, so it only shows for fine pointers. */}
-                <kbd className="shrink-0 rounded bg-ice-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ice-deep dark:bg-white/10 dark:text-ice-bright [@media(pointer:coarse)]:hidden">Ctrl+P</kbd>
-              </button>
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setFocusMode(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.focus} /></span>
                 <span className="min-w-0 flex-1">{t.wrFocus}</span>
@@ -8414,7 +8089,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <span aria-hidden="true" className="min-h-1 flex-1 max-sm:hidden" />
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
             {railButton(cs.pinDocument, <RailIcon path={ICON.pin} />, () => setPinPickerOpen(true), pin !== null)}
-            {railButton(`${cs.quickJump} (Ctrl+P)`, <RailIcon path={ICON.search} />, () => { setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); })}
               </>
             )}
           </nav>
@@ -9556,7 +9230,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.close} />
             </button>
           </div>
-          <p className="shrink-0 truncate px-4 pt-1 text-[15px] font-semibold leading-snug text-ink dark:text-white" title={novelTitle}>
+          <p className="shrink-0 truncate px-4 pt-4 text-[15px] font-semibold leading-snug text-ink dark:text-white" title={novelTitle}>
             {novelTitle}
           </p>
           {myNovels.length > 1 && (
@@ -9849,7 +9523,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           >
             <DrawerGroup
               title={t.fixWritingTools}
-              badge={unreadComments + (pendingSuggestions ?? 0)}
+              badge={pendingSuggestions ?? 0}
               open={drawerBottomGroup === "tools"}
               onToggle={() => toggleDrawerBottomGroup("tools")}
               contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
@@ -9861,15 +9535,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   onClick={() => {
                     setSidebarOpen(false);
                     setPinPickerOpen(true);
-                  }}
-                />
-                <DrawerRow
-                  label={cs.quickJump}
-                  onClick={() => {
-                    setSidebarOpen(false);
-                    setQuickJumpQuery("");
-                    setQuickJumpIndex(0);
-                    setQuickJumpOpen(true);
                   }}
                 />
                 {pageKind === "chapter" && (
@@ -9893,11 +9558,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   />
                 )}
                 <DrawerRow
-                  label={s2("quickComments", "Komentar Pembaca", "Reader Comments")}
-                  badge={unreadComments}
-                  onClick={() => openToolsPanel("comments")}
-                />
-                <DrawerRow
                   label={s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
                   onClick={() => openToolsPanel("findReplace")}
                 />
@@ -9908,14 +9568,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <DrawerRow
                   label={s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")}
                   onClick={() => openToolsPanel("names")}
-                />
-                <DrawerRow
-                  label={s2("sprintTitle", "Sprint Menulis", "Writing Sprint")}
-                  onClick={() => openToolsPanel("sprint")}
-                />
-                <DrawerRow
-                  label={s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")}
-                  onClick={() => openToolsPanel("scene")}
                 />
                 <DrawerRow
                   label={s2("insightsTitle", "Wawasan Penulis", "Author Insights")}
@@ -10120,14 +9772,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     ? s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")
                     : rightPanel === "names"
                       ? s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")
-                      : rightPanel === "sprint"
-                        ? s2("sprintTitle", "Sprint Menulis", "Writing Sprint")
-                        : rightPanel === "scene"
-                          ? s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")
                           : rightPanel === "insights"
                             ? s2("insightsTitle", "Wawasan Penulis", "Author Insights")
-                            : rightPanel === "comments"
-                              ? s2("quickComments", "Komentar Pembaca", "Reader Comments")
                               : cs.comfort
           }
           inert={!rightPanel}
@@ -10146,14 +9792,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       ? s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")
                       : rightPanel === "names"
                         ? s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")
-                        : rightPanel === "sprint"
-                          ? s2("sprintTitle", "Sprint Menulis", "Writing Sprint")
-                          : rightPanel === "scene"
-                            ? s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")
                             : rightPanel === "insights"
                               ? s2("insightsTitle", "Wawasan Penulis", "Author Insights")
-                              : rightPanel === "comments"
-                                ? s2("quickComments", "Komentar Pembaca", "Reader Comments")
                                 : cs.comfort}
             </h2>
             <button
@@ -10744,41 +10384,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </div>
           )}
 
-          {rightPanel === "sprint" && (
-            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
-              <SprintTimer
-                getWordCount={() => countWords(serializeBody())}
-                targetWords={settings.wordTarget > 0 ? settings.wordTarget : undefined}
-              />
-              <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
-                {s2(
-                  "sprintHint",
-                  "Kata dihitung dari bab yang sedang terbuka. Panel boleh ditutup — timer berhenti, jadi biarkan terbuka selama sprint.",
-                  "Words count from the open chapter. Closing the panel stops the timer, so keep it open during the sprint.",
-                )}
-              </p>
-            </div>
-          )}
-
-          {rightPanel === "scene" && (
-            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
-              {pageKind === "chapter" && chapterNumber !== null ? (
-                <SceneGoalCard value={sceneGoal} onChange={updateSceneGoal} />
-              ) : (
-                <StudioEmptyState
-                  compact
-                 
-                  title={s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")}
-                  hint={s2(
-                    "sceneGoalNeedChapter",
-                    "Buka satu bab dulu — tujuan adegan disimpan per bab di perangkat ini.",
-                    "Open a chapter first — scene goals are stored per chapter on this device.",
-                  )}
-                />
-              )}
-            </div>
-          )}
-
           {rightPanel === "insights" && (
             <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               {insightsLoading && !insights ? (
@@ -10815,55 +10420,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </div>
           )}
 
-          {rightPanel === "comments" && (
-            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
-              <CommentsInbox
-                comments={inboxComments.map(toInboxItem)}
-                onReply={async (comment, text) => {
-                  const reply = await replyToAuthorComment(comment.id, text);
-                  setInboxComments((prev) =>
-                    prev.map((c) =>
-                      c.id === comment.id
-                        ? { ...c, isRead: true, replies: [...c.replies, reply], replyCount: c.replyCount + 1 }
-                        : c,
-                    ),
-                  );
-                  setUnreadComments((n) => Math.max(0, n - 1));
-                }}
-                onMarkRead={async (comment) => {
-                  await markAuthorCommentRead(comment.id);
-                  setInboxComments((prev) =>
-                    prev.map((c) =>
-                      c.id === comment.id ? { ...c, isRead: true } : c,
-                    ),
-                  );
-                  setUnreadComments((n) => Math.max(0, n - 1));
-                }}
-                onMarkAllRead={async () => {
-                  const unread = inboxComments.filter((c) => !c.isRead);
-                  await Promise.all(
-                    unread.map((c) => markAuthorCommentRead(c.id)),
-                  );
-                  setInboxComments((prev) =>
-                    prev.map((c) => ({ ...c, isRead: true })),
-                  );
-                  setUnreadComments(0);
-                }}
-                onOpenComment={(comment) => {
-                  const full = inboxComments.find((c) => c.id === comment.id);
-                  if (full && full.novelSlug === slug && full.chapterNumber !== null) {
-                    setRightPanel(null);
-                    void goToChapter(full.chapterNumber);
-                  } else if (full?.novelSlug && full.chapterNumber !== null) {
-                    void flushAndNavigate(
-                      `/novel/${full.novelSlug}/chapter/${full.chapterNumber}`,
-                      full.novelTitle || slug,
-                    );
-                  }
-                }}
-              />
-            </div>
-          )}
         </div>
       </div>
 
@@ -11282,132 +10838,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             >
               {t.wrNewPageCancel}
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* Quick jump (Ctrl/Cmd+P): fuzzy chapters/documents/novels/actions */}
-      {quickJumpOpen && (
-        <div
-          className="aks-fade-in fixed inset-0 z-[80] flex items-start justify-center bg-navy-deeper/50 p-2 pt-[10dvh] dark:bg-black/60 sm:p-3 [@media(max-height:600px)]:pt-2"
-          role="dialog"
-          aria-modal="true"
-          aria-label={cs.quickJump}
-          onClick={() => setQuickJumpOpen(false)}
-        >
-          <div
-            className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-[10px] border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2 border-b border-ink/10 px-4 dark:border-white/10">
-              <span className="shrink-0 text-ice-deep dark:text-ice-bright">
-                <RailIcon path={ICON.search} />
-              </span>
-              <input
-                autoFocus
-                type="text"
-                value={quickJumpQuery}
-                placeholder={cs.quickJumpPlaceholder}
-                aria-label={cs.quickJump}
-                aria-activedescendant={
-                  quickJumpRanked[quickJumpActive]
-                    ? `wr-quickjump-${quickJumpRanked[quickJumpActive].id}`
-                    : undefined
-                }
-                onChange={(e) => {
-                  setQuickJumpQuery(e.target.value);
-                  setQuickJumpIndex(0);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setQuickJumpOpen(false);
-                    return;
-                  }
-                  if (isMenuNavKey(e.key)) {
-                    e.preventDefault();
-                    const next = nextMenuIndex(
-                      quickJumpActive,
-                      e.key,
-                      quickJumpRanked.length,
-                    );
-                    setQuickJumpIndex(next);
-                    requestAnimationFrame(() => {
-                      document
-                        .getElementById(
-                          `wr-quickjump-${quickJumpRanked[next]?.id ?? ""}`,
-                        )
-                        ?.scrollIntoView({ block: "nearest" });
-                    });
-                    return;
-                  }
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    runQuickJumpItem(quickJumpRanked[quickJumpActive]);
-                  }
-                }}
-                className="min-h-[56px] min-w-0 flex-1 bg-transparent text-base font-semibold text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40"
-              />
-              <kbd className="shrink-0 rounded-md bg-ice-soft px-2 py-1 font-mono text-[11px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright [@media(pointer:coarse)]:hidden">
-                Ctrl+P
-              </kbd>
-            </div>
-            <div
-              role="listbox"
-              aria-label={cs.quickJump}
-              className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
-            >
-              {quickJumpRanked.length === 0 ? (
-                <p className="px-3 py-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
-                  {cs.quickJumpEmpty}
-                </p>
-              ) : (
-                quickJumpRanked.map((item, i) => (
-                  <div key={item.id}>
-                    {!quickJumpQuery &&
-                      (i === 0 || quickJumpRanked[i - 1].group !== item.group) && (
-                        <p className="px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
-                          {item.group}
-                        </p>
-                      )}
-                    <button
-                      type="button"
-                      role="option"
-                      id={`wr-quickjump-${item.id}`}
-                      aria-selected={i === quickJumpActive}
-                      onMouseEnter={() => setQuickJumpIndex(i)}
-                      onClick={() => runQuickJumpItem(item)}
-                      className={`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left transition ${
-                        i === quickJumpActive
-                          ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                          : "text-ink/85 dark:text-white/85"
-                      }`}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">
-                          {item.label}
-                        </span>
-                        {item.hint && (
-                          <span className="block truncate text-xs font-medium opacity-70">
-                            {item.hint}
-                          </span>
-                        )}
-                      </span>
-                      {quickJumpQuery && (
-                        <span className="shrink-0 rounded-full bg-ice/20 px-2 py-0.5 text-[11px] font-semibold">
-                          {item.group}
-                        </span>
-                      )}
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-            {/* ↑↓/Enter/Esc hint is keyboard-only; hide on touch. */}
-            <p className="border-t border-ink/10 px-4 py-2.5 text-xs font-semibold text-ink/50 dark:border-white/10 dark:text-white/50 [@media(pointer:coarse)]:hidden">
-              {cs.quickJumpHint}
-            </p>
           </div>
         </div>
       )}

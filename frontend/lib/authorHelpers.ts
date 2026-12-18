@@ -1,6 +1,6 @@
 // frontend/lib/authorHelpers.ts — pure author-insight helpers for the
 // Studio: character last appearance, unresolved plot threads, chapter
-// stockpile/buffer, writing-sprint math, and scene-goal checklists.
+// stockpile/buffer.
 // No React, no fetching — callers pass data in. Unit tested.
 
 import type { ConflictGraph, GraphNodeType } from "./conflictGraph.ts";
@@ -242,107 +242,5 @@ export function chapterStockpile(
       : null,
     status:
       scheduledCount === 0 ? "empty" : bufferDays < lowThreshold ? "low" : "healthy",
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Writing sprint
-// ---------------------------------------------------------------------------
-
-export interface SprintInput {
-  startWords: number;
-  endWords: number;
-  elapsedSeconds: number;
-  targetWords?: number;
-}
-
-export interface SprintResult {
-  /** endWords - startWords (may be negative after heavy deleting). */
-  delta: number;
-  /** max(0, delta) — words actually produced. */
-  wordsWritten: number;
-  elapsedSeconds: number;
-  /** Words per minute over elapsed time (0 when no time elapsed). */
-  wpm: number;
-  wordsPerHour: number;
-  /** wordsWritten / targetWords clamped 0..1; null without a target. */
-  goalProgress: number | null;
-  goalReached: boolean;
-}
-
-export function calcSprintResult(input: SprintInput): SprintResult {
-  const delta = input.endWords - input.startWords;
-  const wordsWritten = Math.max(0, delta);
-  const elapsedSeconds = Math.max(0, input.elapsedSeconds);
-  const wpm = elapsedSeconds > 0 ? wordsWritten / (elapsedSeconds / 60) : 0;
-  const target = input.targetWords && input.targetWords > 0 ? input.targetWords : null;
-  return {
-    delta,
-    wordsWritten,
-    elapsedSeconds,
-    wpm,
-    wordsPerHour: wpm * 60,
-    goalProgress: target ? Math.min(1, wordsWritten / target) : null,
-    goalReached: target !== null && wordsWritten >= target,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Scene goal checklist
-// ---------------------------------------------------------------------------
-
-export interface SceneChecklistItem {
-  id: string;
-  label: string;
-  done: boolean;
-}
-
-export interface SceneGoal {
-  /** Tujuan adegan — what must change by the end of the scene. */
-  goal: string;
-  /** Konflik — what blocks the goal. */
-  conflict: string;
-  /** Hook — the pull into the next scene/chapter. */
-  hook: string;
-  checklist: SceneChecklistItem[];
-}
-
-export function emptySceneGoal(): SceneGoal {
-  return { goal: "", conflict: "", hook: "", checklist: [] };
-}
-
-export interface SceneGoalCompletion {
-  checklistDone: number;
-  checklistTotal: number;
-  /** 0..100 across checklist items + the three filled fields. */
-  percent: number;
-  fieldsFilled: number;
-  /** All three fields filled and every checklist item done. */
-  isComplete: boolean;
-}
-
-export function sceneGoalCompletion(goal: SceneGoal): SceneGoalCompletion {
-  const fieldsFilled = [goal.goal, goal.conflict, goal.hook].filter(
-    (v) => v.trim().length > 0,
-  ).length;
-  const checklistDone = goal.checklist.filter((i) => i.done).length;
-  const total = 3 + goal.checklist.length;
-  const done = fieldsFilled + checklistDone;
-  return {
-    checklistDone,
-    checklistTotal: goal.checklist.length,
-    percent: total > 0 ? Math.round((done / total) * 100) : 0,
-    fieldsFilled,
-    isComplete: fieldsFilled === 3 && checklistDone === goal.checklist.length,
-  };
-}
-
-/** Pure toggle; returns a new SceneGoal. */
-export function toggleSceneChecklistItem(goal: SceneGoal, itemId: string): SceneGoal {
-  return {
-    ...goal,
-    checklist: goal.checklist.map((item) =>
-      item.id === itemId ? { ...item, done: !item.done } : item,
-    ),
   };
 }

@@ -176,19 +176,6 @@ export interface ComfortStrings {
   currentChapterBeat: string;
   graphNodes: string;
   graphEdges: string;
-  quickJump: string;
-  quickJumpPlaceholder: string;
-  quickJumpEmpty: string;
-  quickJumpHint: string;
-  groupChapters: string;
-  groupDocuments: string;
-  groupNovels: string;
-  groupActions: string;
-  actionNewPage: string;
-  actionPin: string;
-  actionComfort: string;
-  currentPage: string;
-  draft: string;
   emptyDocument: string;
 }
 
@@ -224,19 +211,6 @@ export const COMFORT_STRINGS: Record<"id" | "en", ComfortStrings> = {
     currentChapterBeat: "Beat bab ini",
     graphNodes: "Node",
     graphEdges: "Hubungan",
-    quickJump: "Lompat cepat",
-    quickJumpPlaceholder: "Ketik nama bab, dokumen, novel, atau aksi…",
-    quickJumpEmpty: "Tidak ada yang cocok.",
-    quickJumpHint: "↑↓ pilih · Enter buka · Esc tutup",
-    groupChapters: "Bab",
-    groupDocuments: "Dokumen privat",
-    groupNovels: "Novel lain",
-    groupActions: "Aksi",
-    actionNewPage: "Halaman baru (+ Tambah)",
-    actionPin: "Sematkan dokumen di samping…",
-    actionComfort: "Kenyamanan menulis…",
-    currentPage: "Halaman ini",
-    draft: "Draf",
     emptyDocument: "Dokumen ini masih kosong.",
   },
   en: {
@@ -270,19 +244,6 @@ export const COMFORT_STRINGS: Record<"id" | "en", ComfortStrings> = {
     currentChapterBeat: "This chapter's beat",
     graphNodes: "Nodes",
     graphEdges: "Connections",
-    quickJump: "Quick jump",
-    quickJumpPlaceholder: "Type a chapter, document, novel, or action…",
-    quickJumpEmpty: "Nothing matches.",
-    quickJumpHint: "↑↓ select · Enter open · Esc close",
-    groupChapters: "Chapters",
-    groupDocuments: "Private documents",
-    groupNovels: "Other novels",
-    groupActions: "Actions",
-    actionNewPage: "New page (+ Add)",
-    actionPin: "Pin a document beside the editor…",
-    actionComfort: "Writing comfort…",
-    currentPage: "This page",
-    draft: "Draft",
     emptyDocument: "This document is still empty.",
   },
 };

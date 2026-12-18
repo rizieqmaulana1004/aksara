@@ -3,12 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  calcSprintResult,
   chapterStockpile,
   characterLastAppearances,
-  emptySceneGoal,
-  sceneGoalCompletion,
-  toggleSceneChecklistItem,
   unresolvedPlotThreads,
 } from "./authorHelpers.ts";
 import type { ConflictGraph } from "./conflictGraph.ts";
@@ -105,39 +101,4 @@ test("stockpile: empty and low", () => {
   );
   assert.equal(low.bufferDays, 1);
   assert.equal(low.status, "low");
-});
-
-test("sprint result: delta, wpm, goal", () => {
-  const r = calcSprintResult({ startWords: 1000, endWords: 1600, elapsedSeconds: 1500, targetWords: 500 });
-  assert.equal(r.delta, 600);
-  assert.equal(r.wordsWritten, 600);
-  assert.equal(r.wpm, 24);
-  assert.equal(r.wordsPerHour, 1440);
-  assert.equal(r.goalProgress, 1);
-  assert.equal(r.goalReached, true);
-  const deleted = calcSprintResult({ startWords: 1000, endWords: 900, elapsedSeconds: 0 });
-  assert.equal(deleted.delta, -100);
-  assert.equal(deleted.wordsWritten, 0);
-  assert.equal(deleted.wpm, 0);
-  assert.equal(deleted.goalProgress, null);
-});
-
-test("scene goal completion + pure toggle", () => {
-  const goal = {
-    ...emptySceneGoal(),
-    goal: "Raka menemukan kunci",
-    conflict: "Penjaga datang",
-    checklist: [
-      { id: "a", label: "Kunci disebut", done: true },
-      { id: "b", label: "Hook bab berikut", done: false },
-    ],
-  };
-  const c = sceneGoalCompletion(goal);
-  assert.equal(c.fieldsFilled, 2);
-  assert.equal(c.checklistDone, 1);
-  assert.equal(c.percent, 60); // 3 of 5
-  assert.equal(c.isComplete, false);
-  const toggled = toggleSceneChecklistItem({ ...goal, hook: "Suara di balik pintu" }, "b");
-  assert.equal(sceneGoalCompletion(toggled).isComplete, true);
-  assert.equal(goal.checklist[1].done, false); // original untouched
 });

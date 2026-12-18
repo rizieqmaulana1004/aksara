@@ -340,3 +340,35 @@ test("publish button compact in editor top bar", () => {
   assert.ok(btn.includes("t.wrUnpublish"), "Jadikan Draf label stays");
   assert.ok(btn.includes('"Terjadwal"'), "Terjadwal label stays");
 });
+
+test("removed editor features stay gone: scene goal, reader comments, sprint, quick jump", () => {
+  const editor = read("components/WriteEditorClient.tsx");
+  for (const gone of [
+    "Tujuan Adegan",
+    "SceneGoalCard",
+    "sceneGoal",
+    "Komentar Pembaca",
+    "quickComments",
+    "CommentsInbox",
+    "Sprint Menulis",
+    "SprintTimer",
+    "sprintTitle",
+    "quickJump",
+    "QuickJump",
+    "Lompat cepat",
+    "Ctrl+P",
+  ]) {
+    assert.ok(!editor.includes(gone), `editor no longer references ${gone}`);
+  }
+  // Fanshub/reader comments live outside the editor; insights panel stays.
+  assert.ok(editor.includes('openToolsPanel("insights")'), "Wawasan Penulis stays");
+  assert.ok(editor.includes('openToolsPanel("versions")'), "Riwayat Versi stays");
+});
+
+test("drawer novel title not cramped against logo", () => {
+  const editor = read("components/WriteEditorClient.tsx");
+  assert.ok(
+    editor.includes('truncate px-4 pt-4 text-[15px] font-semibold leading-snug'),
+    "16px gap between logo row and novel title",
+  );
+});
