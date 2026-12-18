@@ -244,8 +244,10 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             </p>
           )}
           {/* Labeled stats block (readers/likes/chapters), rating
-              lives on the cover badge. */}
-          <dl className="mt-5 grid w-full grid-cols-3 gap-3 lg:flex lg:gap-14">
+              lives on the cover badge. Desktop: pushed down to sit
+              right above the last-read line / button row, with
+              breathing room on both sides. */}
+          <dl className="mt-5 grid w-full grid-cols-3 gap-3 lg:mt-auto lg:flex lg:gap-14 lg:pt-8">
             <div className="text-center lg:text-left">
               <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.readersLabel}</dt>
               <dd className="mt-0.5 flex items-center justify-center gap-1.5 lg:justify-start text-[17px] font-bold tabular-nums">
@@ -268,10 +270,12 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </dd>
             </div>
           </dl>
-          {/* Desktop: this block sticks to the bottom of the info
-              column, which stretches to the cover height, so the
-              button row's base aligns with the cover's base. */}
-          <div className="min-w-0 lg:mt-auto lg:flex lg:flex-col lg:pt-8">
+          {/* Desktop: the stats block above carries the auto margin,
+              so this block (last-read line + buttons) sits at the
+              bottom of the info column, which stretches to the
+              cover height, and the button row's base aligns with
+              the cover's base. */}
+          <div className="min-w-0 lg:flex lg:flex-col lg:pt-6">
             {novel.isPublic === false && (
               <p role="status" className="mt-4 inline-flex rounded-md bg-ice-soft px-3 py-1.5 text-[13px] font-medium leading-5 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                 {lang === "id"
