@@ -181,6 +181,11 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
   assert.ok(detail.includes("t.continueReadingLong"), "Lanjutkan Baca when already reading");
   assert.ok(detail.includes("iconOnly"), "social icon row like/comment/share/library");
   assert.ok(detail.includes("withIcon"), "report carries the red ! icon");
+  assert.ok(detail.includes("{t.by}"), "oleh + pen name left, report right");
+  assert.ok(detail.includes("absolute right-2 top-2") && detail.includes("bg-ice-calm"), "rating badge top-right of detail cover");
+  assert.ok(detail.includes("t.readersLabel") && detail.includes("t.likesLabel"), "labeled stats block readers/likes/chapters");
+  assert.ok(detail.includes("readLater"), "Baca Nanti button beside read button");
+  assert.ok(!detail.includes("PlagiarismClaim"), "claim links removed from detail");
   assert.ok(detail.includes("/jelajahi?genre="), "genre chip filters Jelajahi");
   assert.ok(detail.includes("/jelajahi?tags="), "tag chips filter Jelajahi");
   // Chapter list (Rizieq): no row numbers, 10/page phone, 20/page

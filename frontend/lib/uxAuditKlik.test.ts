@@ -103,9 +103,12 @@ test("novel card: blue rating badge, 18+ badge, likes/readers meta row", () => {
   assert.ok(card.includes("line-clamp-2 min-h-"), "title fixed 2-line zone");
 });
 
-test("novel detail stats are icon+number, report on the right", () => {
+test("novel detail: oleh+pen name left, report right, rating badge on cover, labeled stats, Baca Nanti", () => {
   const detail = read("components/NovelDetailClient.tsx");
-  assert.ok(detail.includes("Stats icon+number left, Report right"));
-  assert.ok(!detail.includes("aks-stat-label"), "no stat word labels");
+  assert.ok(detail.includes("{t.by}"), "oleh + pen name");
+  assert.ok(detail.includes("withIcon"), "report red ! icon right corner");
+  assert.ok(detail.includes("bg-ice-calm"), "rating badge blue on cover");
+  assert.ok(detail.includes("t.readersLabel") && detail.includes("t.likesLabel"), "labeled stats block");
+  assert.ok(detail.includes("readLater"), "Baca Nanti beside read button");
   assert.ok(detail.includes("t.startReading"), "big Mulai Baca button");
 });

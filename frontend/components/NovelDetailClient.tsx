@@ -12,13 +12,12 @@ import { CreateFanficButton } from "@/components/FanficUi";
 import { AudiobookPlayer } from "@/components/AudiobookPlayer";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
-import { PlagiarismClaimButton } from "@/components/PlagiarismClaim";
 import { SynopsisText } from "@/components/SynopsisText";
 import { fetchNovelAuthed, type NovelDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { isAdultNovel, type Novel } from "@/lib/mock";
 import { formatChapterTitle } from "@/lib/formatChapter";
-import { formatCount, genreLabel, novelStatusLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
+import { formatCount, formatDecimal, genreLabel, novelStatusLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
 import { FACET_ORDER, tagLabel } from "@/lib/tags";
 import { siteUrl } from "@/lib/site";
 import { clampPage, pageCount, pageSlice, paginationWindow } from "@/lib/writerStudio";
@@ -200,26 +199,39 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             {isAdultNovel(novel) && (
               <AdultBadge className="absolute left-2 top-2" />
             )}
+            {/* Rating badge top-right of the cover, card style. */}
+            <span
+              className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-ice-calm px-1.5 py-1 text-[12px] font-bold leading-none tabular-nums text-white"
+              title={t.mpRating}
+              aria-label={`${t.mpRating} ${formatLikeRating(novel, lang) ?? formatDecimal(0, lang)}`}
+            >
+              <StarIcon className="h-3.5 w-3.5 shrink-0 text-warning-bright" />
+              {formatLikeRating(novel, lang) ?? formatDecimal(0, lang)}
+            </span>
           </div>
           <div className="min-w-0 flex-1">
           <h1 className="mt-6 break-words text-center lg:mt-0 lg:text-left font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-balance sm:text-[44px]">
             {novel.title}
           </h1>
-          {/* Pen name under the title, no "oleh". */}
-          <p className="mt-2 text-center text-[15px] lg:text-left text-ink/70 dark:text-white/70">
-            {novel.author.id ? (
-              <Link
-                href={`/users/${novel.author.id}`}
-                className="font-semibold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
-              >
-                {novel.author.displayName}
-              </Link>
-            ) : (
-              <span className="font-semibold text-ink dark:text-white">
-                {novel.author.displayName}
-              </span>
-            )}
-          </p>
+          {/* oleh <pen name> left, Report right corner. */}
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <p className="min-w-0 text-[15px] text-ink/70 dark:text-white/70">
+              {`${t.by} `}
+              {novel.author.id ? (
+                <Link
+                  href={`/users/${novel.author.id}`}
+                  className="font-semibold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
+                >
+                  {novel.author.displayName}
+                </Link>
+              ) : (
+                <span className="font-semibold text-ink dark:text-white">
+                  {novel.author.displayName}
+                </span>
+              )}
+            </p>
+            <ReportButton targetType="novel" targetId={novel.id} withIcon className="shrink-0" />
+          </div>
           {novel.fanficOf && (
             <p className="mt-1 text-center text-sm font-semibold lg:text-left text-ice-deep dark:text-ice-bright">
               {`${t.fanficOf} `}
@@ -231,28 +243,31 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </span>
             </p>
           )}
-          {/* Stats icon+number left, Report right. */}
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[15px] font-semibold tabular-nums">
-              <div className="flex items-center gap-1.5" title={t.mpRating} aria-label={`${t.mpRating} ${formatLikeRating(novel, lang) ?? t.mpNoRating}`}>
-                <StarIcon className="h-5 w-5 shrink-0 text-warning-bright" />
-                <dd>{formatLikeRating(novel, lang) ?? "—"}</dd>
-              </div>
-              <div className="flex items-center gap-1.5" title={t.likesLabel} aria-label={`${t.likesLabel} ${formatCount(novel.likesCount, lang)}`}>
-                <HeartIcon filled className="h-5 w-5 shrink-0 text-danger dark:text-danger-bright" />
-                <dd>{formatCount(novel.likesCount, lang)}</dd>
-              </div>
-              <div className="flex items-center gap-1.5" title={t.readersLabel} aria-label={`${t.readersLabel} ${formatCount(novel.readsCount, lang)}`}>
+          {/* Labeled stats block (readers/likes/chapters), rating
+              lives on the cover badge. */}
+          <dl className="mt-5 grid max-w-md grid-cols-3 gap-3">
+            <div>
+              <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.readersLabel}</dt>
+              <dd className="mt-0.5 flex items-center gap-1.5 text-[17px] font-bold tabular-nums">
                 <EyeIcon className="h-5 w-5 shrink-0 text-ice" />
-                <dd>{formatCount(novel.readsCount, lang)}</dd>
-              </div>
-              <div className="flex items-center gap-1.5" title={t.chapters} aria-label={`${formatCount(novel.totalChapters, lang)} ${t.chapters}`}>
+                {formatCount(novel.readsCount, lang)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.likesLabel}</dt>
+              <dd className="mt-0.5 flex items-center gap-1.5 text-[17px] font-bold tabular-nums">
+                <HeartIcon filled className="h-5 w-5 shrink-0 text-danger dark:text-danger-bright" />
+                {formatCount(novel.likesCount, lang)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.chapters}</dt>
+              <dd className="mt-0.5 flex items-center gap-1.5 text-[17px] font-bold tabular-nums">
                 <BookIcon className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright" />
-                <dd>{formatCount(novel.totalChapters, lang)}</dd>
-              </div>
-            </dl>
-            <ReportButton targetType="novel" targetId={novel.id} withIcon className="shrink-0" />
-          </div>
+                {formatCount(novel.totalChapters, lang)}
+              </dd>
+            </div>
+          </dl>
           <div className="min-w-0">
             {novel.isPublic === false && (
               <p role="status" className="mt-4 inline-flex rounded-md bg-ice-soft px-3 py-1.5 text-[13px] font-medium leading-5 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
@@ -269,13 +284,17 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </p>
             ) : (
               <>
-                {/* Big read button; last-read chapter under it. */}
-                <Link
-                  href={`/novel/${novel.slug}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
-                  className="aks-btn-primary mt-6 flex min-h-[52px] w-full items-center justify-center text-[16px] lg:w-auto lg:min-w-[340px] lg:px-10"
-                >
-                  {`${lastRead ? t.continueReadingLong : t.startReading} →`}
-                </Link>
+                {/* Read button left, Baca Nanti beside it;
+                    last-read chapter under the row. */}
+                <div className="mt-6 flex flex-wrap items-stretch gap-2.5">
+                  <Link
+                    href={`/novel/${novel.slug}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
+                    className="aks-btn-primary flex min-h-[52px] flex-1 items-center justify-center px-6 text-[16px] sm:flex-none sm:min-w-[260px]"
+                  >
+                    {`${lastRead ? t.continueReadingLong : t.startReading} →`}
+                  </Link>
+                  <LibraryToggleButton novel={novel} readLater className="min-h-[52px] px-6 text-[15px]" />
+                </div>
                 {lastRead && (
                   <p className="mt-3 text-center text-[14px] lg:text-left text-ink/75 dark:text-white/75">
                     <span className="aks-meta">{`${t.lastReadChapter}: `}</span>
@@ -292,7 +311,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 )}
               </>
             )}
-            {/* Social icon row: like, comment, share, library. */}
+            {/* Social icon row: like, comment, share. */}
             <div className="mt-4 flex items-center justify-around border-y border-ink/10 py-1 dark:border-white/10 sm:justify-start sm:gap-2">
               <LikeButton
                 slug={novel.slug}
@@ -321,15 +340,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   coverTone: novel.coverTone,
                   shareCard: novel.shareCard,
                 }}
-              />
-              <LibraryToggleButton novel={novel} iconOnly />
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1">
-              <PlagiarismClaimButton
-                novelId={novel.id}
-                slug={novel.slug}
-                title={novel.title}
-                authorId={novel.author.id}
               />
             </div>
           </div>

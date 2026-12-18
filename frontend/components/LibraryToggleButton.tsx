@@ -40,11 +40,14 @@ export function LibraryToggleButton({
   className = "",
   onNavigate,
   iconOnly = false,
+  readLater = false,
 }: {
   novel: Novel;
   className?: string;
   /** Social row: bookmark icon only, label in aria/title. */
   iconOnly?: boolean;
+  /** Detail page: label reads Baca Nanti / Di Perpustakaan. */
+  readLater?: boolean;
   /** Called when the logged-out login link is followed (e.g. close modal). */
   onNavigate?: () => void;
 }) {
@@ -59,8 +62,8 @@ export function LibraryToggleButton({
       <Link
         href={`/login?next=${encodeURIComponent(pathname)}`}
         onClick={onNavigate}
-        aria-label={t.addToLibrary}
-        title={t.addToLibrary}
+        aria-label={readLater ? t.readLater : t.addToLibrary}
+        title={readLater ? t.readLater : t.addToLibrary}
         className={`${
           iconOnly
             ? "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
@@ -68,7 +71,7 @@ export function LibraryToggleButton({
         } ${className}`}
       >
         <BookmarkIcon filled={false} />
-        {!iconOnly && t.libraryLoginPrompt}
+        {!iconOnly && (readLater ? t.readLater : t.libraryLoginPrompt)}
       </Link>
     );
   }
@@ -92,8 +95,8 @@ export function LibraryToggleButton({
         onClick={() => void onToggle()}
         disabled={busy}
         aria-pressed={saved}
-        aria-label={saved ? t.inLibrary : t.addToLibrary}
-        title={saved ? t.inLibrary : t.addToLibrary}
+        aria-label={saved ? t.inLibrary : readLater ? t.readLater : t.addToLibrary}
+        title={saved ? t.inLibrary : readLater ? t.readLater : t.addToLibrary}
         className={`${
           iconOnly
             ? `inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full transition disabled:opacity-60 ${
@@ -109,7 +112,7 @@ export function LibraryToggleButton({
         } ${className}`}
       >
         <BookmarkIcon filled={saved} />
-        {!iconOnly && (busy ? t.submitting : saved ? t.inLibrary : t.addToLibrary)}
+        {!iconOnly && (busy ? t.submitting : saved ? t.inLibrary : readLater ? t.readLater : t.addToLibrary)}
       </button>
       {error && (
         <span role="alert" className="text-center text-[13px] font-semibold text-danger dark:text-danger-bright">
