@@ -213,3 +213,18 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   assert.ok(drawerHead.includes("justify-end"), "close button top-right");
   assert.ok(drawerHead.includes("{novelTitle}"), "novel title stays");
 });
+
+test("phone toolbar bottom row: Urung left, format+Rata centre, Ulang right", () => {
+  const editor = read("components/WriteEditorClient.tsx");
+  const rowAt = editor.indexOf("Bottom row spread full width");
+  assert.ok(rowAt > -1, "bottom row marker");
+  const row = editor.slice(rowAt, rowAt + 4000);
+  const undoAt = row.indexOf("aria-label={t.wrUndo}");
+  const fmtAt = row.indexOf("onClick={cycleInlineFormat}");
+  const alignAt = row.indexOf("onClick={cycleAlign}");
+  const redoAt = row.indexOf("aria-label={t.wrRedo}");
+  assert.ok(undoAt > -1 && undoAt < fmtAt, "Urung left of format");
+  assert.ok(fmtAt < alignAt, "format then Rata in centre");
+  assert.ok(alignAt < redoAt, "Ulang rightmost");
+  assert.ok(row.includes("col-span-2"), "format spans two of five columns");
+});

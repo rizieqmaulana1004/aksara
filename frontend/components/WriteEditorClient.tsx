@@ -8510,9 +8510,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.box} />
               <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Kotak" : "Box"}</span>
             </button>
-            {/* One cycling format button (normal → tebal → miring
-                → garis bawah → normal); spans two columns so the
-                5-column bar stays full and "Garis bawah" fits. */}
+            {/* Bottom row spread full width (Rizieq): Urung left,
+                format + Rata centre, Ulang right. Format spans two
+                of the five columns so "Garis bawah" fits. */}
+            <button
+              type="button"
+              aria-label={t.wrUndo}
+              disabled={!historyState.canUndo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => exec("undo")}
+              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
+            >
+              <RailIcon path={ICON.undo} />
+              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Urung" : "Undo"}</span>
+            </button>
             <button
               type="button"
               aria-label={`${formatModeLabel} — ${formatCycleHint}`}
@@ -8535,17 +8546,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             >
               <AlignIcon align={marks.align} />
               <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Rata" : "Align"}</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t.wrUndo}
-              disabled={!historyState.canUndo}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => exec("undo")}
-              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
-            >
-              <RailIcon path={ICON.undo} />
-              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Urung" : "Undo"}</span>
             </button>
             <button
               type="button"
