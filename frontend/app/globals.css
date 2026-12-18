@@ -1232,15 +1232,58 @@
   .nv-editor .nv-box[data-box-variant="dark"] .nv-box-add {
     color: #f5f2ea;
   }
+  /* Chat bubbles always read as bubbles (Rizieq, 2026-12-18):
+     even on plain/lined models the bubble keeps its own tinted
+     surface, tail, and shadow floating over the text flow, and
+     placement is adjustable per bubble: left / right / center. */
+  .nv-box-chat .nv-chat-bubble,
+  .nv-editor .nv-box-chat .nv-chat-bubble {
+    max-width: 100%;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+  }
+  .nv-box-chat[data-box-variant="plain"] .nv-chat-bubble[data-side="left"],
+  .nv-box-chat[data-box-variant="lined"] .nv-chat-bubble[data-side="left"],
+  .nv-editor .nv-box-chat[data-box-variant="plain"] .nv-chat-row[data-side="left"] .nv-chat-bubble,
+  .nv-editor .nv-box-chat[data-box-variant="lined"] .nv-chat-row[data-side="left"] .nv-chat-bubble {
+    background-color: var(--box-tint);
+    border: 1px solid var(--box-border);
+    color: inherit;
+  }
+  .dark .nv-box-chat[data-box-variant="plain"] .nv-chat-bubble[data-side="left"],
+  .dark .nv-box-chat[data-box-variant="lined"] .nv-chat-bubble[data-side="left"],
+  .dark .nv-editor .nv-box-chat[data-box-variant="plain"] .nv-chat-row[data-side="left"] .nv-chat-bubble,
+  .dark .nv-editor .nv-box-chat[data-box-variant="lined"] .nv-chat-row[data-side="left"] .nv-chat-bubble {
+    background-color: rgba(56, 189, 248, 0.14);
+    color: #f5f2ea;
+  }
+  .nv-box-chat .nv-chat-bubble[data-side="center"],
+  .nv-editor .nv-box-chat .nv-chat-row[data-side="center"] .nv-chat-bubble {
+    border-radius: 0.75rem;
+    background-color: var(--box-tint);
+    border: 1px solid var(--box-border);
+    color: inherit;
+    text-align: center;
+  }
+  .nv-box-chat .nv-chat-bubble[data-side="center"]::before,
+  .nv-editor .nv-box-chat .nv-chat-row[data-side="center"] .nv-chat-bubble::before {
+    content: none;
+  }
+  .nv-editor .nv-chat-row[data-side="center"] {
+    margin-left: auto;
+    margin-right: auto;
+    align-items: center;
+    padding-left: 3.75rem;
+    padding-right: 3.75rem;
+  }
   /* Style bar: only while the box is the active block. */
   .nv-editor .nv-box-stylebar {
     display: none;
   }
   .nv-editor .nv-box[data-active="true"] .nv-box-stylebar {
-    @apply mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-ice-deep/10 pb-2.5 font-sans dark:border-white/10;
+    @apply mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-ice-deep/10 pt-2.5 font-sans dark:border-white/10;
   }
   .nv-editor .nv-box[data-box-variant="dark"] .nv-box-stylebar {
-    border-bottom-color: rgba(245, 242, 234, 0.18);
+    border-top-color: rgba(245, 242, 234, 0.18);
   }
   .nv-editor .nv-box-stylebar-label {
     @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/55 dark:text-white/55;

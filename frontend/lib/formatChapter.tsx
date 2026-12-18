@@ -423,10 +423,11 @@ export function TextBoxCard({
         <div className="flex flex-col gap-3">
           {box.bubbles.map((bubble, i) => {
             const right = bubble.side === "right";
+            const center = bubble.side === "center";
             return (
               <div
                 key={i}
-                className={`flex min-w-0 max-w-[88%] flex-col sm:max-w-[85%] ${right ? "self-end items-end" : "self-start items-start"}`}
+                className={`flex min-w-0 max-w-[88%] flex-col sm:max-w-[85%] ${center ? "self-center items-center" : right ? "self-end items-end" : "self-start items-start"}`}
               >
                 {bubble.from.trim() && (
                   <span className="nv-box-name">
@@ -434,7 +435,7 @@ export function TextBoxCard({
                   </span>
                 )}
                 <span
-                  data-side={right ? "right" : "left"}
+                  data-side={bubble.side}
                   className={`nv-chat-bubble whitespace-pre-wrap break-words text-[15px] sm:text-base ${alignCls}`}
                 >
                   {renderInline(bubble.text, `ct${i}`)}

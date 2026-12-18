@@ -3522,26 +3522,41 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   });
 
 
+  const isScheduled =
+    settings.isPublished &&
+    !!settings.scheduledAt &&
+    new Date(settings.scheduledAt).getTime() > Date.now();
+
   const publishToggle = useCallback(async () => {
     if (pageKindRef.current !== "chapter") return;
-    if (settings.isPublished) {
+    if (settings.isPublished && !isScheduled) {
+      // Live chapter: the top button moves it back to draft.
       await saveNow({ unpublish: true, manual: true });
     } else {
-      // Explicit free/locked + author-set price dialog first.
+      // Draft or scheduled: dialog first — Publish Now or Schedule
+      // Publish (Rizieq, 2026-12-18), plus free/locked + price.
+      // A scheduled chapter can reschedule or go live now here;
+      // moving it to draft stays in Pengaturan Bab / chapter menu.
       setShowPublish(true);
     }
-  }, [saveNow, settings.isPublished]);
+  }, [isScheduled, saveNow, settings.isPublished]);
 
   const confirmPublish = useCallback(
-    (locked: boolean, price: number) => {
+    (locked: boolean, price: number, scheduledAt: string | null) => {
       setShowPublish(false);
-      setSettings((prev) => ({ ...prev, isLocked: locked, unlockCostCoins: price }));
+      setSettings((prev) => ({
+        ...prev,
+        isLocked: locked,
+        unlockCostCoins: price,
+        scheduledAt,
+      }));
       snapshotRef.current = {
         ...snapshotRef.current,
         settings: {
           ...snapshotRef.current.settings,
           isLocked: locked,
           unlockCostCoins: price,
+          scheduledAt,
         },
       };
       void saveNow({ publish: true, manual: true });
@@ -4995,7 +5010,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         ".nv-chat-row, .nv-box-line-row, .nv-status-row",
       );
       if (action === "side" && row) {
-        row.dataset.side = row.dataset.side === "right" ? "left" : "right";
+        row.dataset.side =
+          row.dataset.side === "left"
+            ? "right"
+            : row.dataset.side === "right"
+              ? "center"
+              : "left";
         markDirty();
         return true;
       }
@@ -5345,7 +5365,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         case "publish":
           if (
             pageKindRef.current === "chapter" &&
-            !snapshotRef.current.settings.isPublished
+            (!snapshotRef.current.settings.isPublished ||
+              (snapshotRef.current.settings.scheduledAt &&
+                new Date(snapshotRef.current.settings.scheduledAt).getTime() >
+                  Date.now()))
           ) {
             setShowPublish(true);
           }
@@ -5604,6 +5627,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           isPublished: snap.settings.isPublished,
           isLocked: snap.settings.isLocked,
           unlockCostCoins: snap.settings.unlockCostCoins,
+          scheduledAt: snap.settings.scheduledAt,
         }),
       );
     } catch {
@@ -7771,14 +7795,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 : undefined
             }
             className={
-              settings.isPublished
+              settings.isPublished && !isScheduled
                 ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
                 : missingChapterWords(wordCount) > 0
                   ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
                   : "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]"
             }
           >
-            {settings.isPublished ? `✓ ${t.wrUnpublish}` : t.wrPublish}
+            {isScheduled
+              ? s2("scheduledBadge", "Terjadwal", "Scheduled")
+              : settings.isPublished
+                ? `✓ ${t.wrUnpublish}`
+                : t.wrPublish}
           </button>
           )}
         </header>
@@ -8683,6 +8711,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         <PublishDialog
           initialLocked={settings.isLocked}
           initialPrice={settings.unlockCostCoins}
+          initialScheduledAt={settings.scheduledAt}
           wordCount={wordCount}
           onCancel={() => setShowPublish(false)}
           onConfirm={confirmPublish}

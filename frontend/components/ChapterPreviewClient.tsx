@@ -83,6 +83,7 @@ export function ChapterPreviewClient({
           isPublished: chapter.isPublished,
           isLocked: chapter.isLocked,
           unlockCostCoins: chapter.unlockCostCoins,
+          scheduledAt: chapter.scheduledAt,
         });
       } catch {
         if (!cancelled) setLoadError(true);
@@ -96,7 +97,7 @@ export function ChapterPreviewClient({
   }, [slug, chapterParam, chapterNumber, isDocument]);
 
   const confirmPublish = useCallback(
-    async (locked: boolean, price: number) => {
+    async (locked: boolean, price: number, scheduledAt: string | null) => {
       if (!Number.isFinite(chapterNumber)) return;
       setShowPublish(false);
       setPublishing(true);
@@ -106,10 +107,17 @@ export function ChapterPreviewClient({
           isPublished: true,
           isLocked: locked,
           unlockCostCoins: price,
+          scheduledAt,
         });
         setPayload((prev) =>
           prev
-            ? { ...prev, isPublished: true, isLocked: locked, unlockCostCoins: price }
+            ? {
+                ...prev,
+                isPublished: true,
+                isLocked: locked,
+                unlockCostCoins: price,
+                scheduledAt,
+              }
             : prev,
         );
       } catch {
@@ -141,7 +149,11 @@ export function ChapterPreviewClient({
           </span>
           <span className="flex-1 sm:hidden" />
           {!isDocument && payload?.isChapter &&
-            (payload.isPublished ? (
+            (payload.isPublished &&
+            !(
+              payload.scheduledAt &&
+              new Date(payload.scheduledAt).getTime() > Date.now()
+            ) ? (
               <span className="aks-badge shrink-0 bg-ice-soft px-2 py-1 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="m5 13 4 4L19 7" /></svg>
                 {t.wrPublishedBtn}
@@ -234,7 +246,10 @@ export function ChapterPreviewClient({
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
                 {t.wrBackToEditor}
               </Link>
-              {!isDocument && payload.isChapter && !payload.isPublished && (
+              {!isDocument && payload.isChapter &&
+                (!payload.isPublished ||
+                  (payload.scheduledAt &&
+                    new Date(payload.scheduledAt).getTime() > Date.now())) && (
                 <button
                   type="button"
                   disabled={publishing || !Number.isFinite(chapterNumber)}
@@ -253,9 +268,12 @@ export function ChapterPreviewClient({
         <PublishDialog
           initialLocked={payload.isLocked}
           initialPrice={payload.unlockCostCoins}
+          initialScheduledAt={payload.scheduledAt}
           wordCount={payload.wordCount}
           onCancel={() => setShowPublish(false)}
-          onConfirm={(locked, price) => void confirmPublish(locked, price)}
+          onConfirm={(locked, price, scheduledAt) =>
+            void confirmPublish(locked, price, scheduledAt)
+          }
         />
       )}
     </div>

@@ -249,27 +249,27 @@ export function textBoxToHtml(box: TextBox, labels: TextBoxLabels): string {
     const data = statusSheetRenderData(box.sheet);
     const rows = box.sheet.stats.map((stat) => statusRowHtml(stat, labels)).join("");
     return (
-      `<div data-kind="status"${alignAttr} class="nv-box nv-box-status">${styleBar}` +
+      `<div data-kind="status"${alignAttr} class="nv-box nv-box-status">` +
       `<div class="nv-status-head">` +
       `<span class="nv-box-name nv-status-name" data-placeholder="${escapeHtml(labels.senderPlaceholder)}">${inlineToHtml(box.sheet.name)}</span>` +
       `<span class="nv-status-level">${escapeHtml(data.levelLabel ?? "")}</span></div>` +
       `<div class="nv-box-title nv-status-title">${inlineToHtml(box.sheet.title) || "<br>"}</div>` +
       `${rows}` +
-      `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addStat)}</button></div>`
+      `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addStat)}</button>${styleBar}</div>`
     );
   }
   if (box.kind === "chat") {
     const rows = box.bubbles.map((bubble) => chatBubbleHtml(bubble, labels)).join("");
     return (
-      `<div data-kind="chat"${alignAttr} class="nv-box nv-box-chat">${styleBar}${rows}` +
-      `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addBubble)}</button></div>`
+      `<div data-kind="chat"${alignAttr} class="nv-box nv-box-chat">${rows}` +
+      `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addBubble)}</button>${styleBar}</div>`
     );
   }
   const lines = box.lines.map((line) => boxLineHtml(line, labels)).join("");
   return (
-    `<div data-kind="${box.kind}"${alignAttr} class="nv-box nv-box-${box.kind}">${styleBar}` +
+    `<div data-kind="${box.kind}"${alignAttr} class="nv-box nv-box-${box.kind}">` +
     `<div class="nv-box-title">${inlineToHtml(box.title) || "<br>"}</div>${lines}` +
-    `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addLine)}</button></div>`
+    `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addLine)}</button>${styleBar}</div>`
   );
 }
 
@@ -546,7 +546,11 @@ function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
       if (!from && !text) continue;
       const side =
         row.dataset?.side ?? row.getAttribute?.("data-side") ?? "left";
-      bubbles.push({ from, side: side === "right" ? "right" : "left", text });
+      bubbles.push({
+        from,
+        side: side === "right" ? "right" : side === "center" ? "center" : "left",
+        text,
+      });
     }
     if (bubbles.length === 0) return "";
     return serializeTextBox({ kind, align, ...look, bubbles });

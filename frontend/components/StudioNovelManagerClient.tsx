@@ -255,6 +255,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         isLocked: full.isLocked,
         isPublished: full.isPublished,
         unlockCostCoins: full.unlockCostCoins,
+        scheduledAt: full.scheduledAt,
       });
       setEditingNumber(full.number);
       setShowNewChapter(false);
@@ -427,6 +428,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   isLocked: value.isLocked,
                   isPublished: value.isPublished,
                   unlockCostCoins: value.unlockCostCoins,
+                  ...(value.scheduledAt !== undefined
+                    ? { scheduledAt: value.scheduledAt }
+                    : {}),
                 });
                 setChapters((prev) =>
                   (prev ?? []).map((c) => (c.number === updated.number ? updated : c)),
@@ -466,6 +470,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   isLocked: value.isLocked,
                   isPublished: value.isPublished,
                   unlockCostCoins: value.unlockCostCoins,
+                  scheduledAt: value.scheduledAt,
                 });
                 setChapters((prev) =>
                   [...(prev ?? []), created].sort((a, b) => a.number - b.number),

@@ -14,6 +14,8 @@ export interface ChapterPreviewPayload {
   isPublished: boolean;
   isLocked: boolean;
   unlockCostCoins: number;
+  /** Future schedule when the chapter is scheduled, else null/absent. */
+  scheduledAt?: string | null;
 }
 
 export function chapterPreviewKey(slug: string, chapter: string): string {

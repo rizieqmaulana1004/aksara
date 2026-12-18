@@ -58,7 +58,7 @@ export type TextBoxKind = "chat" | "document" | "system" | "note" | "status";
 export interface ChatBubble {
   /** Sender name (may be ""). */
   from: string;
-  side: "left" | "right";
+  side: "left" | "right" | "center";
   /** Bubble text, inline markup allowed. */
   text: string;
 }
@@ -167,7 +167,12 @@ export function parseTextBoxLine(line: string): TextBox | null {
       if (!text.trim() && !from.trim()) continue;
       bubbles.push({
         from,
-        side: bubble.s === "r" || bubble.s === "right" ? "right" : "left",
+        side:
+          bubble.s === "r" || bubble.s === "right"
+            ? "right"
+            : bubble.s === "c" || bubble.s === "center"
+              ? "center"
+              : "left",
         text,
       });
     }
@@ -201,7 +206,7 @@ export function serializeTextBox(box: TextBox): string {
   if (box.kind === "chat") {
     const b = box.bubbles.map((bubble) => ({
       f: bubble.from,
-      s: bubble.side === "right" ? "r" : "l",
+      s: bubble.side === "right" ? "r" : bubble.side === "center" ? "c" : "l",
       t: bubble.text,
     }));
     return `::${marker}:: ${JSON.stringify({ ...alignField, ...lookFields, b })}`;

@@ -173,6 +173,8 @@ export interface CreateChapterInput {
   isPublished: boolean;
   /** Author-set unlock price in coins (1-1000 when locked). */
   unlockCostCoins?: number;
+  /** ISO timestamp to schedule the publish, or null/omitted = now. */
+  scheduledAt?: string | null;
 }
 
 export interface PatchChapterInput {
@@ -758,6 +760,7 @@ export async function createChapter(
       ...(input.unlockCostCoins !== undefined && input.unlockCostCoins >= 1
         ? { unlock_cost_coins: input.unlockCostCoins }
         : {}),
+      ...(input.scheduledAt ? { scheduled_at: input.scheduledAt } : {}),
     }),
   });
   return toChapterMeta(data.chapter);

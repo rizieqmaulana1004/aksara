@@ -741,6 +741,8 @@ export interface ChapterFormValue {
   isLocked: boolean;
   isPublished: boolean;
   unlockCostCoins: number;
+  /** Schedule chosen in the publish dialog; null = publish now. */
+  scheduledAt?: string | null;
 }
 
 export function ChapterEditorForm({
@@ -942,11 +944,12 @@ export function ChapterEditorForm({
         <PublishDialog
           initialLocked={value.isLocked}
           initialPrice={value.unlockCostCoins}
+          initialScheduledAt={value.scheduledAt}
           wordCount={words}
           onCancel={() => setShowPublish(false)}
-          onConfirm={(locked, price) => {
+          onConfirm={(locked, price, scheduledAt) => {
             setShowPublish(false);
-            const next = { ...value, isLocked: locked, unlockCostCoins: price, isPublished: true };
+            const next = { ...value, isLocked: locked, unlockCostCoins: price, isPublished: true, scheduledAt };
             setValue(next);
             setBusy(true);
             setError(null);

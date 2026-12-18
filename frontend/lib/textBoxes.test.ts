@@ -85,6 +85,22 @@ test("defensive parse drops junk fields and caps counts", () => {
   }
 });
 
+test("chat bubble center placement round-trips, old sides unchanged", () => {
+  const box = {
+    kind: "chat" as const,
+    bubbles: [
+      { from: "Raka", side: "left" as const, text: "kiri" },
+      { from: "", side: "center" as const, text: "tengah" },
+      { from: "Sinta", side: "right" as const, text: "kanan" },
+    ],
+  };
+  assert.deepEqual(parseTextBoxLine(serializeTextBox(box)), box);
+  assert.equal(
+    parseTextBoxLine('::chat:: {"b":[{"f":"","s":"c","t":"x"}]}')?.kind,
+    "chat",
+  );
+});
+
 test("isTextBoxLine recognizes markers only at line start", () => {
   assert.equal(isTextBoxLine('::chat:: {"b":[]}'), true);
   assert.equal(isTextBoxLine('  ::sistem:: {"t":"x","l":[]}'), true);
