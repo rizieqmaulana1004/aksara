@@ -18,7 +18,10 @@
 // fit keeps every node inside with safe padding, and the first
 // paint fits the graph so no node starts clipped by an edge.
 // SVG-based, pointer events (mouse + touch): drag nodes, drag the
-// background to pan, tap a node to edit it, drag from anywhere on
+// background to pan, tap a node to select it and double-tap (or
+// double-click) to open its edit panel — a single tap must not pop
+// the panel up while the writer is trying to draw a line (Rizieq
+// 2026-12-18) — drag from anywhere on
 // a node's border to another node to draw a line that attaches at
 // the nearest border point (Maulana 2026-12-15 — no fixed dot),
 // or "Hubungkan" then tap a target; a selected line's endpoints
@@ -182,6 +185,9 @@ function RailIcon({ path }: { path: ReactNode }) {
 export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   const [view, setView] = useState<GraphView>({ x: 0, y: 0, k: 1 });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  // Node whose edit panel is open — only via double click/tap (or a
+  // freshly added node), never from a plain selecting tap.
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
   const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
@@ -200,8 +206,24 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   const fittedRef = useRef(false);
   // Active pointers for drag/pan/pinch.
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  // Last plain tap on a node, for double-tap detection (touch has
+  // no reliable dblclick; pointer timing covers mouse too).
+  const lastNodeTapRef = useRef<{
+    id: string;
+    time: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const dragRef = useRef<
-    | { kind: "node"; id: string; dx: number; dy: number; moved: boolean }
+    | {
+        kind: "node";
+        id: string;
+        dx: number;
+        dy: number;
+        startX: number;
+        startY: number;
+        moved: boolean;
+      }
     | { kind: "pan"; startX: number; startY: number; viewX: number; viewY: number }
     | { kind: "pinch"; dist: number; view: GraphView }
     | { kind: "connect"; fromId: string; fromAnchor: GraphAnchor }
@@ -209,7 +231,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     | null
   >(null);
 
-  const selectedNode = graph.nodes.find((n) => n.id === selectedNodeId) ?? null;
+  const editingNode = graph.nodes.find((n) => n.id === editingNodeId) ?? null;
   const selectedEdge = graph.edges.find((e) => e.id === selectedEdgeId) ?? null;
 
   // Track the canvas size so fit/center math uses the real viewport.
@@ -309,6 +331,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     onChange({ ...graph, edges: [...graph.edges, edge] });
     setSelectedEdgeId(edge.id);
     setSelectedNodeId(null);
+    setEditingNodeId(null);
   };
 
   const addNode = () => {
@@ -323,6 +346,9 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     );
     onChange({ ...graph, nodes: [...graph.nodes, node] });
     setSelectedNodeId(node.id);
+    // A brand-new node opens straight into editing so it can be
+    // named right away.
+    setEditingNodeId(node.id);
     setSelectedEdgeId(null);
   };
 
@@ -332,6 +358,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       edges: graph.edges.filter((e) => e.from !== id && e.to !== id),
     });
     setSelectedNodeId(null);
+    setEditingNodeId(null);
     if (connectFromId === id) setConnectFromId(null);
   };
 
@@ -408,9 +435,14 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       id: node.id,
       dx: pos.x - node.x,
       dy: pos.y - node.y,
+      startX: e.clientX,
+      startY: e.clientY,
       moved: false,
     };
+    // Single tap only selects (highlight); the edit panel opens on
+    // double tap, detected in endPointer.
     setSelectedNodeId(node.id);
+    setEditingNodeId(null);
     setSelectedEdgeId(null);
   };
 
@@ -433,7 +465,10 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       targetId: null,
       targetAnchor: null,
     });
+    // Grabbing the border to draw a line closes any open edit
+    // panel so it cannot cover the canvas mid-draw.
     setSelectedNodeId(node.id);
+    setEditingNodeId(null);
     setSelectedEdgeId(null);
     setConnectFromId(null);
   };
@@ -452,6 +487,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     dragRef.current = { kind: "edgeEnd", edgeId: edge.id, end };
     setSelectedEdgeId(edge.id);
     setSelectedNodeId(null);
+    setEditingNodeId(null);
   };
 
   const onBackgroundPointerDown = (e: ReactPointerEvent) => {
@@ -466,6 +502,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       viewY: view.y,
     };
     setSelectedNodeId(null);
+    setEditingNodeId(null);
     setSelectedEdgeId(null);
     setConnectFromId(null);
   };
@@ -496,7 +533,13 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     }
     if (drag.kind === "node") {
       const pos = toGraphCoords(e.clientX, e.clientY);
-      drag.moved = true;
+      // Small jitter still counts as a tap, not a drag, so double
+      // tap detection survives unsteady fingers.
+      if (
+        Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6
+      ) {
+        drag.moved = true;
+      }
       updateNode(drag.id, {
         x: Math.round(pos.x - drag.dx),
         y: Math.round(pos.y - drag.dy),
@@ -561,6 +604,31 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       }
     }
     if (drag?.kind === "connect") setConnectDrag(null);
+    // Double click/tap on a node (two plain taps, same node, close
+    // together, no drag in between) opens its edit panel. A single
+    // tap only selects, so drawing lines stays unobstructed.
+    if (drag?.kind === "node" && e.type === "pointerup" && !drag.moved) {
+      const now = performance.now();
+      const last = lastNodeTapRef.current;
+      if (
+        last &&
+        last.id === drag.id &&
+        now - last.time <= 400 &&
+        Math.hypot(e.clientX - last.x, e.clientY - last.y) <= 40
+      ) {
+        setEditingNodeId(drag.id);
+        lastNodeTapRef.current = null;
+      } else {
+        lastNodeTapRef.current = {
+          id: drag.id,
+          time: now,
+          x: e.clientX,
+          y: e.clientY,
+        };
+      }
+    } else if (drag?.kind === "node") {
+      lastNodeTapRef.current = null;
+    }
     if (pointersRef.current.size === 0) dragRef.current = null;
   };
 
@@ -694,6 +762,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                       e.stopPropagation();
                       setSelectedEdgeId(edge.id);
                       setSelectedNodeId(null);
+                      setEditingNodeId(null);
                       setConnectFromId(null);
                     }}
                   />
@@ -910,15 +979,15 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
           </p>
         )}
 
-        {selectedNode && (
+        {editingNode && (
           <div className={`${panelClass} space-y-3`}>
             <div className="grid gap-3">
               <label className={labelClass}>
                 {t.wrGraphNodeType}
                 <select
-                  value={selectedNode.type}
+                  value={editingNode.type}
                   onChange={(e) =>
-                    updateNode(selectedNode.id, {
+                    updateNode(editingNode.id, {
                       type: e.target.value as GraphNodeType,
                     })
                   }
@@ -934,10 +1003,10 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
               <label className={labelClass}>
                 {t.wrGraphNodeTitle}
                 <input
-                  value={selectedNode.title}
+                  value={editingNode.title}
                   maxLength={120}
                   onChange={(e) =>
-                    updateNode(selectedNode.id, { title: e.target.value })
+                    updateNode(editingNode.id, { title: e.target.value })
                   }
                   className={fieldClass}
                 />
@@ -946,10 +1015,10 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
             <label className={labelClass}>
               {t.wrGraphNodeNote}
               <textarea
-                value={selectedNode.note}
+                value={editingNode.note}
                 rows={3}
                 onChange={(e) =>
-                  updateNode(selectedNode.id, { note: e.target.value })
+                  updateNode(editingNode.id, { note: e.target.value })
                 }
                 className="aks-input resize-y leading-6"
               />
@@ -957,7 +1026,11 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setConnectFromId(selectedNode.id)}
+                onClick={() => {
+                  setConnectFromId(editingNode.id);
+                  // Close the panel so the target node is visible.
+                  setEditingNodeId(null);
+                }}
                 className="aks-btn-primary flex-1"
               >
                 {t.wrGraphConnect}
@@ -965,7 +1038,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
               </button>
               <button
                 type="button"
-                onClick={() => deleteNode(selectedNode.id)}
+                onClick={() => deleteNode(editingNode.id)}
                 className="aks-btn-danger flex-1"
               >
                 {t.wrGraphDeleteNode}

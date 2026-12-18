@@ -108,6 +108,23 @@ test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating contr
       "top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px)",
     ),
   );
+  // Node edit panel opens only on double click/tap (Rizieq
+  // 2026-12-18): a single tap selects/highlights, so drawing a
+  // line from a node's border is not blocked by the panel.
+  assert.ok(graph.includes("const [editingNodeId, setEditingNodeId]"));
+  assert.ok(graph.includes("{editingNode && ("));
+  assert.ok(!graph.includes("{selectedNode && ("));
+  assert.ok(
+    graph.includes("last.id === drag.id") &&
+      graph.includes("now - last.time <= 400"),
+    "double tap detection on the same node",
+  );
+  // Border grab (draw line) closes any open panel.
+  assert.ok(
+    graph.includes(
+      "Grabbing the border to draw a line closes any open edit",
+    ),
+  );
   // Autosave pill stays visible on HP in structure mode.
   assert.ok(
     editor.includes(
