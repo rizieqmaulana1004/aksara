@@ -46,3 +46,13 @@ test("filter sections start closed and compact on phones", () => {
   assert.match(bar, /useState<string \| null>\(null\)/);
   assert.match(bar, /min-h-\[44px\]/);
 });
+
+test("bible token keeps brackets in character names", () => {
+  assert.match(read("lib/formatChapter.tsx"), /\\]\\(?!\\]\\]\\)/);
+  assert.doesNotMatch(read("lib/microHelpers.ts"), /replace\(\/\[\\|\\\]\]\/g/);
+});
+
+test("chart axis slices to chosen range; private novel has no public link", () => {
+  assert.match(read("components/StudioHubClient.tsx"), /visiblePoints/);
+  assert.match(read("components/StudioNovelManagerClient.tsx"), /novel\.isPublic/);
+});

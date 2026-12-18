@@ -938,6 +938,10 @@ export function StudioHubClient({
         ? t.hubEarningsRangeTotalYear
         : t.hubEarningsRangeTotal.replace("{days}", String(seriesRange));
 
+  const visiblePoints =
+    series && typeof seriesRange === "number" && series.granularity !== "month"
+      ? series.points.slice(-seriesRange)
+      : (series?.points ?? []);
   const earningsChart = (
     <>
       {seriesError ? (
@@ -1008,13 +1012,13 @@ export function StudioHubClient({
             role="img"
             aria-label={`${t.hubEarningsChartTitle} (${categoryLabels[categoryFilter]}): ${rangeTotalLabel} ${formatCount(earningsRangeTotal(series, categoryFilter), lang)} ${t.coins}, ${t.hubEarningsToday} +${formatCount(earningsTodayValue(series, categoryFilter), lang)} ${t.coins}`}
             className={`mt-5 flex h-36 items-end border-b aks-divider ${
-              series.points.length > 60 ? "gap-[2px]" : "gap-[3px]"
+              visiblePoints.length > 60 ? "gap-[2px]" : "gap-[3px]"
             }`}
           >
-            {series.points.map((point) => {
+            {visiblePoints.map((point) => {
               const max = Math.max(
                 1,
-                ...series.points.map((p) =>
+                ...visiblePoints.map((p) =>
                   earningsPointValue(p, categoryFilter),
                 ),
               );
@@ -1075,9 +1079,9 @@ export function StudioHubClient({
             aria-hidden="true"
             className="aks-meta mt-1.5 flex justify-between font-semibold tabular-nums"
           >
-            {(series.points.length > 1
-              ? [series.points[0], series.points[series.points.length - 1]]
-              : series.points.slice(0, 1)
+            {(visiblePoints.length > 1
+              ? [visiblePoints[0], visiblePoints[visiblePoints.length - 1]]
+              : visiblePoints.slice(0, 1)
             )
               .filter(Boolean)
               .map((point, i) => (

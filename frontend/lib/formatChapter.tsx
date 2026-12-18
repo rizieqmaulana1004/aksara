@@ -189,7 +189,7 @@ interface InlinePattern {
 // Content may not start/end with whitespace, so arithmetic like
 // "2 * 3 * 4" or a stray "**" in prose stays literal.
 const INLINE_PATTERNS: InlinePattern[] = [
-  { type: "bible", regex: /\[\[bible:([^\]|]+)\|([^\]]*)\]\]/ },
+  { type: "bible", regex: /\[\[bible:([^\]|]+)\|((?:[^\]]|\](?!\]))*)\]\]/ },
   { type: "boldItalic", regex: /\*\*\*([^\s*](?:[^*]*[^\s*])?)\*\*\*/ },
   { type: "bold", regex: /\*\*([^\s*](?:[^*]*[^\s*])?)\*\*/ },
   { type: "underline", regex: /__([^\s_](?:[^_]*[^\s_])?)__/ },

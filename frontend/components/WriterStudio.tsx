@@ -1515,10 +1515,10 @@ function ReaderStatsDetail({
               </div>
             </dl>
             <div className="mt-4">
-              <Sparkline values={series.points.map((p) => p.readers)} height={160} />
+              <Sparkline values={(days > 1 ? series.points.slice(-days) : series.points).map((p) => p.readers)} height={160} />
             </div>
             <div aria-hidden="true" className="aks-meta mt-1.5 flex justify-between font-semibold tabular-nums">
-              {[series.points[0], series.points[series.points.length - 1]]
+              {[(days > 1 ? series.points.slice(-days) : series.points)[0], series.points[series.points.length - 1]]
                 .filter(Boolean)
                 .map((point, i) => (
                   <span key={`${point.date}-${i}`}>
@@ -1563,7 +1563,7 @@ function ReaderStatsDetail({
                 <td className="px-2 py-2 text-right tabular-nums">
                   {novel.likeRating !== null ? formatDecimal(novel.likeRating, lang) : "—"}
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatCount(novel.publishedChapters, lang)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{`${formatCount(novel.publishedChapters, lang)}${novel.draftChapters > 0 ? ` (+${formatCount(novel.draftChapters, lang)})` : ""}`}</td>
               </tr>
             ))}
           </tbody>

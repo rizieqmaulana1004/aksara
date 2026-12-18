@@ -93,7 +93,7 @@ export function normalizeMicroHelperSettings(input: unknown): MicroHelperSetting
 // name is data, and a box line is JSON.
 // ---------------------------------------------------------------------------
 
-const BIBLE_TOKEN_RE = /\[\[bible:[^\]|]+\|[^\]]*\]\]/g;
+const BIBLE_TOKEN_RE = /\[\[bible:[^\]|]+\|(?:[^\]]|\](?!\]))*\]\]/g;
 
 /** All protected ranges in `text`, sorted by start. */
 export function protectedRanges(text: string): TextRange[] {
@@ -464,7 +464,7 @@ export function findLongSentences(
         const raw = match[0];
         const trimmed = raw.trim();
         if (!trimmed) continue;
-        const visible = trimmed.replace(/\[\[bible:[^\]|]+\|([^\]]*)\]\]/g, "$1");
+        const visible = trimmed.replace(/\[\[bible:[^\]|]+\|((?:[^\]]|\](?!\]))*)\]\]/g, "$1");
         const wordCount = countWords(visible);
         if (wordCount > thresholds.sentenceWords) {
           const lead = raw.length - raw.trimStart().length;
@@ -595,7 +595,7 @@ export interface CharacterSuggestOptions {
 }
 
 function bibleToken(id: string | undefined, name: string): string {
-  return id ? `[[bible:${id}|${name.replace(/[|\]]/g, "")}]]` : name;
+  return id ? `[[bible:${id}|${name.replace(/\|/g, "").replace(/\]\]/g, "] ]")}]]` : name;
 }
 
 /**
