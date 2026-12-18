@@ -240,3 +240,58 @@ func TestAdminUserDetailPanel(t *testing.T) {
 		t.Fatalf("detail_view audit rows = %d, want 1", audits)
 	}
 }
+
+// P1-3 (DB): the staff user-detail panel must not expose a
+// hash_prefix for identity signals (payout_destination & co. —
+// an offline brute-force oracle for the account number), while
+// abuse signals (device) keep theirs.
+func TestAdminUserDetailHidesIdentityHashPrefix(t *testing.T) {
+	setup(t)
+	adminAccess, _ := makeStaff(t, "admin")
+	_, _, u1 := register(t, "reader", "id")
+	id1 := u1["id"].(string)
+
+	for typ, hash := range map[string]string{
+		"payout_destination": strings.Repeat("c", 64),
+		"email_alias":        strings.Repeat("d", 64),
+		"device":             strings.Repeat("e", 64),
+	} {
+		if _, err := testPool.Exec(context.Background(),
+			`INSERT INTO user_signals (user_id, signal_type, signal_hash)
+			 VALUES ($1, $2, $3)
+			 ON CONFLICT (user_id, signal_type, signal_hash) DO NOTHING`,
+			id1, typ, hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := do(t, "GET", "/api/v1/admin/users/"+id1, adminAccess, nil)
+	if res.status != 200 {
+		t.Fatalf("detail: %d %s", res.status, res.raw)
+	}
+	user := res.body["user"].(map[string]any)
+	seen := map[string]bool{}
+	for _, raw := range user["signals"].([]any) {
+		sig := raw.(map[string]any)
+		typ, _ := sig["type"].(string)
+		seen[typ] = true
+		_, hasPrefix := sig["hash_prefix"]
+		switch typ {
+		case "payout_destination", "email_alias", "payment_account", "pen_name":
+			if hasPrefix {
+				t.Fatalf("identity signal %s exposes hash_prefix: %v", typ, sig)
+			}
+		case "device":
+			if sig["hash_prefix"] != strings.Repeat("e", 12) {
+				t.Fatalf("device hash_prefix = %v, want 12 e's", sig["hash_prefix"])
+			}
+		}
+	}
+	for _, typ := range []string{"payout_destination", "email_alias", "device"} {
+		if !seen[typ] {
+			t.Fatalf("signal %s missing from detail: %s", typ, res.raw)
+		}
+	}
+	if strings.Contains(res.raw, strings.Repeat("c", 12)) {
+		t.Fatal("payout_destination hash prefix leaked in raw response")
+	}
+}

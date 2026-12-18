@@ -23,6 +23,7 @@ package app
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -45,9 +46,54 @@ import (
 )
 
 // signalHash hashes a signal value for storage/comparison.
+// Abuse kinds only (ip/user_agent/device/ip_ua): their raw values
+// are staff-visible anyway (encrypted at rest, 000057) and the
+// hash is shared with abuse_throttles/chapter_access_events, so
+// it stays the legacy unkeyed SHA-256. Identity kinds must go
+// through signalHashFor instead — never call this for them.
 func signalHash(kind, value string) string {
 	sum := sha256.Sum256([]byte("novelovia-signal:" + kind + ":" + value))
 	return hex.EncodeToString(sum[:])
+}
+
+// identitySignalKind reports whether a signal value is a
+// low-entropy identity secret (account number, mailbox, name)
+// that a bare SHA-256 — especially a staff-visible prefix of
+// one — would let an employee brute-force offline.
+func identitySignalKind(kind string) bool {
+	switch kind {
+	case "payout_destination", "payment_account", "email_alias", "pen_name":
+		return true
+	}
+	return false
+}
+
+// signalHashFor is the storage/comparison hash recordSignal
+// uses: keyed HMAC-SHA-256 for identity kinds (same pattern as
+// destinationHash in payout.go — key derived from the signal
+// encryption key, which is the console config key or derived
+// from the JWT secret; rotating it orphans old identity hashes
+// and they re-accumulate on the next record), legacy signalHash
+// for abuse kinds so throttles/honeypot matching is untouched.
+func (s *server) signalHashFor(kind, value string) string {
+	if !identitySignalKind(kind) {
+		return signalHash(kind, value)
+	}
+	key := sha256.Sum256([]byte(s.signalEncryptionKey() + "|identity-signal-hash"))
+	mac := hmac.New(sha256.New, key[:])
+	mac.Write([]byte("novelovia-signal:" + kind + ":" + value))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// signalHashPrefix is the staff-visible hash prefix: identity
+// kinds expose none (defence in depth — even an HMAC prefix is
+// a needless offline oracle if the key ever leaks), abuse kinds
+// keep the 12-char prefix staff use to eyeball shared signals.
+func signalHashPrefix(kind, hash string) string {
+	if identitySignalKind(kind) {
+		return ""
+	}
+	return hash[:min(12, len(hash))]
 }
 
 // botUARe matches automation user-agents. "bot" needs a word
@@ -166,7 +212,7 @@ func (s *server) recordSignal(ctx context.Context, userID, kind, rawValue, count
 	if userID == "" || rawValue == "" {
 		return
 	}
-	hash := signalHash(kind, rawValue)
+	hash := s.signalHashFor(kind, rawValue)
 	var rawEncrypted any
 	if rawSignalKind(kind) {
 		if enc, err := encryptPaymentSecret(s.signalEncryptionKey(), "signal:"+kind, rawValue); err == nil {
@@ -1543,27 +1589,131 @@ func chapterShingles(body string) []string {
 	return out
 }
 
-// fingerprintChapter (re)stores a chapter's shingle hashes.
-func (s *server) fingerprintChapter(ctx context.Context, chapterID, body string) {
-	shingles := chapterShingles(body)
+// chapterBodyHash is the normalized body hash recorded in
+// chapter_fingerprint_state (000073) and in case evidence: SHA-256
+// over the same lowercase, whitespace-collapsed word stream the
+// shingles are built from, so case/whitespace-only edits do not
+// count as a body change but any word change does.
+func chapterBodyHash(body string) string {
+	normalized := strings.Join(
+		strings.Fields(strings.ToLower(body)), " ")
+	sum := sha256.Sum256([]byte(normalized))
+	return hex.EncodeToString(sum[:])
+}
+
+// plagiarismPairAboveThreshold is the Go mirror of the threshold
+// the SQL pair queries apply (shared/sampled counts from
+// chapter_fingerprints). Keep in sync with scanPlagiarism,
+// checkPlagiarismOnPublish, and retireStalePlagiarismCasesTx.
+func plagiarismPairAboveThreshold(shared, accusedSampled, sourceSampled int) bool {
+	if shared < plagiarismMinSharedShingles ||
+		accusedSampled < plagiarismMinSampled ||
+		sourceSampled < plagiarismMinSampled {
+		return false
+	}
+	return float64(shared)/float64(min(accusedSampled, sourceSampled)) >=
+		plagiarismMinSimilarity
+}
+
+// retireStalePlagiarismCasesTx deletes OPEN auto-detected cases
+// involving chapterID whose pair no longer clears the threshold
+// against the CURRENT fingerprints (the body was edited clean, or
+// the other side was). Only 'open' cases are retired: a case staff
+// are already reviewing, or have confirmed/rejected, is never
+// deleted or rewritten here — confirmed cases keep their earnings
+// redirect/debt, rejected pairs are handled by the reopen rule in
+// recordPlagiarismMatch. Claim cases are untouched. Deleting (not
+// rejecting) a stale open case frees the pair's unique index, so
+// re-copying the same source later opens a fresh case instead of
+// being swallowed by the stale one.
+func retireStalePlagiarismCasesTx(ctx context.Context, tx pgx.Tx,
+	chapterID string) error {
+	_, err := tx.Exec(ctx,
+		`DELETE FROM plagiarism_cases pc
+		  WHERE pc.source IN ('auto_publish', 'auto_scan')
+		    AND pc.status = 'open'
+		    AND (pc.accused_chapter_id = $1 OR pc.source_chapter_id = $1)
+		    AND NOT (
+		      (SELECT COUNT(*) FROM chapter_fingerprints a
+		         JOIN chapter_fingerprints b
+		           ON b.shingle_hash = a.shingle_hash
+		        WHERE a.chapter_id = pc.accused_chapter_id
+		          AND b.chapter_id = pc.source_chapter_id) >= $2
+		      AND (SELECT COUNT(*) FROM chapter_fingerprints
+		            WHERE chapter_id = pc.accused_chapter_id) >= $3
+		      AND (SELECT COUNT(*) FROM chapter_fingerprints
+		            WHERE chapter_id = pc.source_chapter_id) >= $3
+		      AND (SELECT COUNT(*) FROM chapter_fingerprints a
+		             JOIN chapter_fingerprints b
+		               ON b.shingle_hash = a.shingle_hash
+		            WHERE a.chapter_id = pc.accused_chapter_id
+		              AND b.chapter_id = pc.source_chapter_id)::float8
+		          / NULLIF(LEAST(
+		              (SELECT COUNT(*) FROM chapter_fingerprints
+		                WHERE chapter_id = pc.accused_chapter_id),
+		              (SELECT COUNT(*) FROM chapter_fingerprints
+		                WHERE chapter_id = pc.source_chapter_id)), 0) >= $4
+		    )`,
+		chapterID, plagiarismMinSharedShingles, plagiarismMinSampled,
+		plagiarismMinSimilarity)
+	return err
+}
+
+// fingerprintChapter (re)stores a chapter's shingle hashes from its
+// CURRENT body and records the body hash in
+// chapter_fingerprint_state (000073), retiring stale open cases in
+// the same transaction. The chapter row is locked and the body
+// re-read inside the tx, so a concurrent edit either commits first
+// (and is what gets fingerprinted) or waits — a fingerprint can
+// never silently describe a superseded body while claiming to be
+// current. Returns the fingerprinted body and false when the
+// chapter is gone, deleted, or no longer published (nothing to
+// fingerprint; a later publish hook/scan covers it).
+func (s *server) fingerprintChapter(ctx context.Context,
+	chapterID string) (string, bool) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return
+		return "", false
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	var body string
+	var published bool
+	if err := tx.QueryRow(ctx,
+		`SELECT body, is_published FROM chapters
+		  WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+		chapterID).Scan(&body, &published); err != nil || !published {
+		return "", false
+	}
+	shingles := chapterShingles(body)
 	if _, err := tx.Exec(ctx,
 		`DELETE FROM chapter_fingerprints WHERE chapter_id = $1`, chapterID); err != nil {
-		return
+		return "", false
 	}
 	if len(shingles) > 0 {
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO chapter_fingerprints (chapter_id, shingle_hash)
 			 SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
 			chapterID, shingles); err != nil {
-			return
+			return "", false
 		}
 	}
-	_ = tx.Commit(ctx)
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO chapter_fingerprint_state
+		   (chapter_id, body_hash, fingerprinted_at)
+		 VALUES ($1, $2, now())
+		 ON CONFLICT (chapter_id) DO UPDATE
+		   SET body_hash = EXCLUDED.body_hash,
+		       fingerprinted_at = EXCLUDED.fingerprinted_at`,
+		chapterID, chapterBodyHash(body)); err != nil {
+		return "", false
+	}
+	if err := retireStalePlagiarismCasesTx(ctx, tx, chapterID); err != nil {
+		return "", false
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", false
+	}
+	return body, true
 }
 
 // scanPlagiarism compares every fingerprinted chapter pair of
@@ -1574,25 +1724,57 @@ func (s *server) fingerprintChapter(ctx context.Context, chapterID, body string)
 // the publish hook can never double-open a pair. Returns counts of
 // newly created cases and flags.
 func (s *server) scanPlagiarism(ctx context.Context) (casesCreated, flagsCreated int) {
-	// Backfill fingerprints for published chapters that lack them
-	// (covers every publish path without hooking each one).
+	// (Re)fingerprint published chapters whose fingerprint is
+	// missing OR stale: no state row yet (never fingerprinted, or
+	// fingerprinted before 000073 recorded body hashes), or the
+	// chapter row changed since it was fingerprinted. The hash
+	// comparison in Go is the verdict — a metadata-only edit
+	// (title/lock/schedule) just refreshes fingerprinted_at so the
+	// chapter is not reselected every scan, while a body edit is
+	// re-fingerprinted even though shingles already exist. This
+	// is the backstop for every publish/edit path; the publish
+	// hooks are the fast path. Oldest-fingerprinted first so a
+	// backlog drains across scans instead of starving.
 	if rows, err := s.pool.Query(ctx,
-		`SELECT c.id::text, c.body FROM chapters c
+		`SELECT c.id::text, c.body, COALESCE(st.body_hash, ''), c.updated_at
+		   FROM chapters c
+		   LEFT JOIN chapter_fingerprint_state st
+		     ON st.chapter_id = c.id
 		  WHERE c.is_published AND c.deleted_at IS NULL
-		    AND NOT EXISTS (SELECT 1 FROM chapter_fingerprints f
-		                     WHERE f.chapter_id = c.id)
+		    AND (st.chapter_id IS NULL
+		         OR c.updated_at > st.fingerprinted_at)
+		  ORDER BY st.fingerprinted_at NULLS FIRST, c.updated_at
 		  LIMIT 500`); err == nil {
-		type ch struct{ id, body string }
+		type ch struct {
+			id, body, storedHash string
+			updatedAt            time.Time
+		}
 		pending := []ch{}
 		for rows.Next() {
 			var c ch
-			if err := rows.Scan(&c.id, &c.body); err == nil {
+			if err := rows.Scan(&c.id, &c.body, &c.storedHash,
+				&c.updatedAt); err == nil {
 				pending = append(pending, c)
 			}
 		}
 		rows.Close()
 		for _, c := range pending {
-			s.fingerprintChapter(ctx, c.id, c.body)
+			if c.storedHash != "" &&
+				c.storedHash == chapterBodyHash(c.body) {
+				// Guard on updated_at: if the chapter changed
+				// after we read it, leave fingerprinted_at
+				// alone so the next scan re-examines it.
+				_, _ = s.pool.Exec(ctx,
+					`UPDATE chapter_fingerprint_state st
+					    SET fingerprinted_at = now()
+					  WHERE st.chapter_id = $1
+					    AND EXISTS (SELECT 1 FROM chapters c
+					                 WHERE c.id = st.chapter_id
+					                   AND c.updated_at = $2)`,
+					c.id, c.updatedAt)
+				continue
+			}
+			s.fingerprintChapter(ctx, c.id)
 		}
 	}
 	// Chapter pairs (different authors) sharing many shingles.

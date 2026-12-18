@@ -356,6 +356,11 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Restoring over a published chapter is a body edit of live
+	// text: re-fingerprint + plagiarism check.
+	if curPublished && chapterBodyHash(verBody) != chapterBodyHash(curBody) {
+		s.checkPlagiarismOnPublish(r.Context(), chapterID)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"chapter": studioChapter{chapterMeta: chapter, Body: verBody},
 	})
@@ -724,6 +729,9 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 	total := 0
 	var currentReplaced *string
 	currentMatches := 0
+	// Published chapters whose body this sweep rewrites get a
+	// plagiarism re-check after commit.
+	changedPublished := []string{}
 	for _, c := range chapters {
 		newBody, count := findReplaceBody(c.body, body.Find, body.Replace)
 		if count == 0 {
@@ -783,10 +791,16 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+		if c.published {
+			changedPublished = append(changedPublished, c.id)
+		}
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	for _, id := range changedPublished {
+		s.checkPlagiarismOnPublish(r.Context(), id)
 	}
 	resp := map[string]any{
 		"dry_run":           body.DryRun,
@@ -1185,6 +1199,20 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 				(t.scheduledAt == nil || !t.scheduledAt.After(now))
 			if !wasLive {
 				s.notifyChapterPublished(r.Context(), t.id, u.ID, u.DisplayName)
+			}
+		}
+	}
+	if body.Action != "draft" {
+		// Plagiarism (re)check for every draft->published
+		// transition (publish or schedule), plus scheduled->live
+		// on publish-now. Already-live chapters keep their
+		// fingerprint; body edits hook separately and the scan
+		// backfill catches anything missed.
+		for _, t := range targets {
+			wasLive := t.published &&
+				(t.scheduledAt == nil || !t.scheduledAt.After(now))
+			if !t.published || (body.Action == "publish" && !wasLive) {
+				s.checkPlagiarismOnPublish(r.Context(), t.id)
 			}
 		}
 	}

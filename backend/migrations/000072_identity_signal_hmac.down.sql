@@ -1,0 +1,11 @@
+-- 000072_identity_signal_hmac down — honest no-op.
+--
+-- The up migration DELETED the old unkeyed identity-signal rows;
+-- deleted data cannot be restored, and resurrecting weak
+-- brute-forceable hashes would re-open the hole this migration
+-- closed. There is also no schema change to undo (signal_hash
+-- stays 64 hex chars; HMAC-SHA-256 fits the existing column).
+-- Rolling back the code alone makes identity signals record
+-- under the old unkeyed hash again and they re-accumulate from
+-- live traffic; rows deleted by the up migration stay deleted.
+SELECT 1;

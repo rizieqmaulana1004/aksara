@@ -546,3 +546,219 @@ func TestPlagiarismClaimRejected(t *testing.T) {
 		t.Fatalf("novel public=%v err=%v, want public (no auto-takedown)", isPublic, err)
 	}
 }
+
+// P1-4 regression: editing a clean PUBLISHED chapter into a copy
+// must be detected by the edit hook itself (no scan), editing it
+// clean again retires the stale OPEN case, and re-copying opens a
+// fresh case (the pair is not swallowed by the retired one).
+func TestPlagiarismEditAfterPublishDetectedAndRetired(t *testing.T) {
+	setup(t)
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%100000000)
+	original := plagBody("editasli"+suffix, 140)
+	clean := plagBody("editbersih"+suffix, 140)
+
+	authorA, _, _ := register(t, "author", "id")
+	plagNovelChapter(t, authorA, "plag-edit-asli-"+suffix, original)
+
+	authorB, _, _ := register(t, "author", "id")
+	slugB := "plag-edit-copy-" + suffix
+	chapterB := plagNovelChapter(t, authorB, slugB, clean)
+	if n := plagCaseCount(t, slugB); n != 0 {
+		t.Fatalf("clean published chapter got %d cases, want 0", n)
+	}
+	patch := "/api/v1/author/novels/" + slugB + "/chapters/1"
+
+	// The bypass: swap the live body for the original's text.
+	res := do(t, "PATCH", patch, authorB, map[string]any{"body": original})
+	if res.status != 200 {
+		t.Fatalf("edit to copy: %d %s", res.status, res.raw)
+	}
+	if n := plagCaseCount(t, slugB); n != 1 {
+		t.Fatalf("after edit-to-copy cases = %d, want 1 (edit hook)", n)
+	}
+	// Fingerprint state tracks the new body (000073).
+	var stateRows int
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT COUNT(*) FROM chapter_fingerprint_state
+		  WHERE chapter_id = $1 AND char_length(body_hash) = 64`,
+		chapterB).Scan(&stateRows); err != nil || stateRows != 1 {
+		t.Fatalf("fingerprint state rows = %d err=%v, want 1", stateRows, err)
+	}
+
+	// Editing clean retires the stale open case.
+	res = do(t, "PATCH", patch, authorB, map[string]any{"body": clean})
+	if res.status != 200 {
+		t.Fatalf("edit back to clean: %d %s", res.status, res.raw)
+	}
+	if n := plagCaseCount(t, slugB); n != 0 {
+		t.Fatalf("after edit-to-clean cases = %d, want 0 (stale retired)", n)
+	}
+
+	// Re-copying the same source opens a fresh case.
+	res = do(t, "PATCH", patch, authorB, map[string]any{"body": original})
+	if res.status != 200 {
+		t.Fatalf("re-copy: %d %s", res.status, res.raw)
+	}
+	if n := plagCaseCount(t, slugB); n != 1 {
+		t.Fatalf("after re-copy cases = %d, want 1", n)
+	}
+}
+
+// P1-4 regression: draft->published via bulk hooks the check, and
+// the scan backfill re-fingerprints a chapter whose body changed
+// behind the hooks' back (simulated with a direct UPDATE, the way
+// an unhooked path would leave it) instead of only backfilling
+// chapters with no fingerprints at all.
+func TestPlagiarismBulkPublishAndScanBackfillOnBodyChange(t *testing.T) {
+	setup(t)
+	adminAccess, _ := makeStaff(t, "admin")
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%100000000)
+	original := plagBody("bulkasli"+suffix, 140)
+
+	authorA, _, _ := register(t, "author", "id")
+	plagNovelChapter(t, authorA, "plag-bulk-asli-"+suffix, original)
+
+	// Draft copy: no case while draft, case on bulk publish.
+	authorB, _, _ := register(t, "author", "id")
+	slugB := "plag-bulk-copy-" + suffix
+	res := do(t, "POST", "/api/v1/author/novels", authorB, map[string]any{
+		"title": "Novel " + slugB, "slug": slugB, "genre": "fantasy",
+		"language": "id", "synopsis": "uji plagiarisme bulk",
+	})
+	if res.status != 201 && res.status != 200 {
+		t.Fatalf("create novel %s: %d %s", slugB, res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/author/novels/"+slugB+"/chapters", authorB,
+		map[string]any{
+			"number": 1, "title": "Bab Satu", "body": original,
+			"is_published": false,
+		})
+	if res.status != 201 && res.status != 200 {
+		t.Fatalf("draft chapter %s: %d %s", slugB, res.status, res.raw)
+	}
+	chapterB := chapterIDOf(t, slugB, 1)
+	if n := plagCaseCount(t, slugB); n != 0 {
+		t.Fatalf("draft copy got %d cases, want 0", n)
+	}
+	res = do(t, "POST", "/api/v1/author/novels/"+slugB+"/chapters/bulk",
+		authorB, map[string]any{
+			"ids": []string{chapterB}, "action": "publish",
+		})
+	if res.status != 200 {
+		t.Fatalf("bulk publish: %d %s", res.status, res.raw)
+	}
+	if n := plagCaseCount(t, slugB); n != 1 {
+		t.Fatalf("after bulk publish cases = %d, want 1 (bulk hook)", n)
+	}
+
+	// Unhooked body change: clean published chapter, body swapped
+	// directly in the DB (fingerprints + state now stale). The
+	// manual scan must re-fingerprint by hash and open the case.
+	authorC, _, _ := register(t, "author", "id")
+	slugC := "plag-scan-copy-" + suffix
+	chapterC := plagNovelChapter(t, authorC, slugC,
+		plagBody("scanbersih"+suffix, 140))
+	if _, err := testPool.Exec(context.Background(),
+		`UPDATE chapters SET body = $2, updated_at = now() WHERE id = $1`,
+		chapterC, original); err != nil {
+		t.Fatal(err)
+	}
+	if n := plagCaseCount(t, slugC); n != 0 {
+		t.Fatalf("before scan cases = %d, want 0", n)
+	}
+	res = do(t, "POST", "/api/v1/admin/plagiarism/scan", adminAccess,
+		map[string]any{})
+	if res.status != 200 {
+		t.Fatalf("manual scan: %d %s", res.status, res.raw)
+	}
+	// >= 1: the swapped body matches both earlier copies (the
+	// original and the bulk-published one), so the scan may open
+	// a case per source pair.
+	if n := plagCaseCount(t, slugC); n < 1 {
+		t.Fatalf("after scan cases = %d, want >= 1 (hash backfill)", n)
+	}
+}
+
+// P1-4 regression: a staff-rejected pair stays rejected across
+// rescans of the same text, reopens when the accused body changes,
+// and a confirmed case is never retired by editing the chapter
+// clean afterwards.
+func TestPlagiarismRejectedReopensOnBodyChangeConfirmedKept(t *testing.T) {
+	setup(t)
+	adminAccess, _ := makeStaff(t, "admin")
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%100000000)
+	original := plagBody("tolakasli"+suffix, 140)
+	clean := plagBody("tolakbersih"+suffix, 140)
+
+	authorA, _, _ := register(t, "author", "id")
+	plagNovelChapter(t, authorA, "plag-tolak-asli-"+suffix, original)
+	authorB, _, _ := register(t, "author", "id")
+	slugB := "plag-tolak-copy-" + suffix
+	plagNovelChapter(t, authorB, slugB, original)
+	if n := plagCaseCount(t, slugB); n != 1 {
+		t.Fatalf("copy cases = %d, want 1", n)
+	}
+	var caseID string
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT pc.id::text FROM plagiarism_cases pc
+		   JOIN novels n ON n.id = pc.accused_novel_id
+		  WHERE n.slug = $1`, slugB).Scan(&caseID); err != nil {
+		t.Fatal(err)
+	}
+	res := do(t, "POST", "/api/v1/admin/plagiarism/cases/"+caseID+"/decide",
+		adminAccess, map[string]any{"decision": "rejected",
+			"reason": "staff menilai bukan plagiarisme"})
+	if res.status != 200 {
+		t.Fatalf("reject case: %d %s", res.status, res.raw)
+	}
+	caseStatus := func() string {
+		t.Helper()
+		var status string
+		if err := testPool.QueryRow(context.Background(),
+			`SELECT status FROM plagiarism_cases WHERE id = $1`,
+			caseID).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		return status
+	}
+	// Rescan of the SAME text: rejection stands, no duplicate.
+	res = do(t, "POST", "/api/v1/admin/plagiarism/scan", adminAccess,
+		map[string]any{})
+	if res.status != 200 {
+		t.Fatalf("manual scan: %d %s", res.status, res.raw)
+	}
+	if s := caseStatus(); s != "rejected" || plagCaseCount(t, slugB) != 1 {
+		t.Fatalf("after rescan status=%q cases=%d, want rejected/1",
+			s, plagCaseCount(t, slugB))
+	}
+	// Body change after rejection (still a copy, new text): the
+	// pair reopens for staff instead of hiding behind the verdict.
+	patch := "/api/v1/author/novels/" + slugB + "/chapters/1"
+	res = do(t, "PATCH", patch, authorB, map[string]any{
+		"body": original + " " + plagBody("tolakasli"+suffix, 5)})
+	if res.status != 200 {
+		t.Fatalf("edit after rejection: %d %s", res.status, res.raw)
+	}
+	if s := caseStatus(); s != "open" || plagCaseCount(t, slugB) != 1 {
+		t.Fatalf("after body change status=%q cases=%d, want open/1",
+			s, plagCaseCount(t, slugB))
+	}
+	// Confirmed cases are actioned history: editing clean must not
+	// retire/delete them. (Status flipped directly; the confirm
+	// money path itself is covered by the claim tests above.)
+	if _, err := testPool.Exec(context.Background(),
+		`UPDATE plagiarism_cases
+		    SET status = 'confirmed', decided_at = now(),
+		        decision_reason = 'terbukti (uji P1-4)'
+		  WHERE id = $1`, caseID); err != nil {
+		t.Fatal(err)
+	}
+	res = do(t, "PATCH", patch, authorB, map[string]any{"body": clean})
+	if res.status != 200 {
+		t.Fatalf("edit clean after confirm: %d %s", res.status, res.raw)
+	}
+	if s := caseStatus(); s != "confirmed" || plagCaseCount(t, slugB) != 1 {
+		t.Fatalf("confirmed case status=%q cases=%d, want confirmed/1",
+			s, plagCaseCount(t, slugB))
+	}
+}

@@ -749,6 +749,12 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Accepted suggestion rewrote a published chapter's body:
+	// re-fingerprint + plagiarism check.
+	if chapterPublished &&
+		chapterBodyHash(newBody) != chapterBodyHash(chapterBody) {
+		s.checkPlagiarismOnPublish(r.Context(), sg.ChapterID)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"suggestion": updated,
 		"chapter":    studioChapter{chapterMeta: chapter, Body: newBody},
@@ -996,6 +1002,13 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Accepted suggestions rewrote published bodies: re-fingerprint
+	// + plagiarism check per changed published chapter.
+	for _, chapterID := range chapterIDs {
+		if st := chapters[chapterID]; st.changed && st.published {
+			s.checkPlagiarismOnPublish(r.Context(), chapterID)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"applied":          applied,

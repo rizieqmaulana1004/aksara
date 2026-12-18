@@ -1759,6 +1759,9 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 	// Acceptance just published the translated chapter: library
 	// readers of that novel get the chapter_new notification.
 	s.notifyChapterPublished(r.Context(), chapterID, u.ID, u.DisplayName)
+	// Draft->published transition: fingerprint + plagiarism check
+	// (translation-vs-original pairs are excluded in the check).
+	s.checkPlagiarismOnPublish(r.Context(), chapterID)
 	writeJSON(w, http.StatusOK, map[string]any{"milestone": m, "contract": updated})
 }
 
@@ -2186,11 +2189,14 @@ func (s *server) chargeRetainer(ctx context.Context, c contract) (charged, alrea
 		return false, false, err
 	}
 	editorAmt, feeAmt := splitFee(amount, feePercent)
-	// Source tracing: editor earned = paid-funded part only.
+	// Source tracing: editor earned = paid-funded part only, and
+	// never when writer == worker (self-paid retainer must not
+	// mint earned; bidding on your own job is refused upstream,
+	// this covers legacy/manual contract rows).
 	comps := coins.SplitSourceComposition(
 		[]int64{editorAmt, feeAmt}, amount, -spendDelta.Paid)
 	if editorAmt > 0 {
-		comp := comps[0]
+		comp := coins.ZeroEarnedIfSelfPaid(comps[0], c.Worker.ID, c.Writer.ID)
 		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
 			UserID: c.Worker.ID, Amount: editorAmt, Kind: coins.KindRetainer,
 			IdempotencyKey: "retainer-pay:" + c.ID + ":" + periodKey,
@@ -3013,6 +3019,14 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	if wentLive {
 		s.notifyChapterPublished(r.Context(), chapter.ID, u.ID, u.DisplayName)
+	}
+	// Plagiarism (re)check: draft->published, scheduled->live, or a
+	// body edit of an already-published chapter (editing a clean
+	// live chapter into a copy must not bypass detection).
+	// Best-effort after commit, never blocks the save.
+	if resultSched.published && (publishing || wentLive ||
+		chapterBodyHash(newBody) != chapterBodyHash(lockBody)) {
+		s.checkPlagiarismOnPublish(r.Context(), chapter.ID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chapter": chapter})
 }

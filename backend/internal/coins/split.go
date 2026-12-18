@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // GrantCoinsTx is the exported transaction core: the caller owns tx and
@@ -295,7 +296,13 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 	// by the reader's PAID coins becomes earned (cashable); the
 	// free-coin part stays spendable-but-not-cashable. The
 	// platform share's earned is absorbed (platform revenue is
-	// never cashable by anyone).
+	// never cashable by anyone). A beneficiary who unlocks their
+	// own work (editor/translator/voice/original author — the
+	// writer is never charged) likewise gets earned = 0 on their
+	// own share: self-paid coins must not become cashable, though
+	// the share itself is still credited. Zeroing here also keeps
+	// a disputed share's dispute_hold at earned = 0, so the later
+	// release cannot forward self-paid earned either.
 	amounts := make([]int64, len(shares))
 	for i, share := range shares {
 		amounts[i] = share.Amount
@@ -314,6 +321,7 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 		if share.Role == "platform" {
 			comp.Earned = 0
 		}
+		comp = ZeroEarnedIfSelfPaid(comp, share.UserID, readerID)
 		meta := map[string]any{
 			"gross": gross, "percent": share.Percent, "role": share.Role,
 			"contract_id": contractID,
@@ -355,6 +363,18 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 // outcome other than "worker" / "writer".
 var ErrInvalidDisputeOutcome = errors.New("coins: dispute outcome must be worker or writer")
 
+// unlockSplitReaderID recovers the paying reader from an unlock
+// split idempotency key (unlock-split:<reader>:<chapter>:<role>),
+// the only place a dispute_hold records who funded it. Returns ""
+// for any other key shape.
+func unlockSplitReaderID(key string) string {
+	parts := strings.Split(key, ":")
+	if len(parts) != 4 || parts[0] != "unlock-split" {
+		return ""
+	}
+	return parts[1]
+}
+
 // ReleaseDisputeHoldsTx releases every unreleased dispute_hold recorded
 // against a contract, inside the caller's transaction: the platform is
 // debited (dispute_release) and the recipient credited (revenue_share)
@@ -380,7 +400,7 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 	}
 	rows, err := tx.QueryContext(ctx,
 		`SELECT h.id::text, h.amount, COALESCE(h.metadata->>'held_for', ''),
-		        COALESCE(h.metadata->>'role', ''),
+		        COALESCE(h.metadata->>'role', ''), h.idempotency_key,
 		        h.paid_amount, h.free_amount, h.earned_amount
 		   FROM coin_ledger h
 		  WHERE h.kind = 'dispute_hold' AND h.ref_type = 'contract'
@@ -394,14 +414,14 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 		return 0, 0, err
 	}
 	type hold struct {
-		id, heldFor, role string
-		amount            int64
-		comp              BucketDelta
+		id, heldFor, role, key string
+		amount                 int64
+		comp                   BucketDelta
 	}
 	var holds []hold
 	for rows.Next() {
 		var hd hold
-		if err := rows.Scan(&hd.id, &hd.amount, &hd.heldFor, &hd.role,
+		if err := rows.Scan(&hd.id, &hd.amount, &hd.heldFor, &hd.role, &hd.key,
 			&hd.comp.Paid, &hd.comp.Free, &hd.comp.Earned); err != nil {
 			rows.Close()
 			return 0, 0, err
@@ -467,11 +487,17 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 		// recipient credit carry the same paid/free/earned, so a
 		// disputed share keeps its cashable part (and only that).
 		// Legacy holds (pre-000054, unbucketed 0/0) count as paid,
-		// earned 0 — untraced, not cashable.
+		// earned 0 — untraced, not cashable. One exception: a hold
+		// funded by the recipient's own unlock (recorded before
+		// distributeUnlockSplit zeroed self-paid earned) must not
+		// forward that earned — the platform debit still removes
+		// it in full, so it is absorbed, never cashable.
 		comp := hd.comp
 		if comp.Paid == 0 && comp.Free == 0 {
 			comp = BucketDelta{Paid: hd.amount}
 		}
+		recipientComp := ZeroEarnedIfSelfPaid(comp, recipient,
+			unlockSplitReaderID(hd.key))
 		debit := BucketDelta{Paid: -comp.Paid, Free: -comp.Free, Earned: -comp.Earned}
 		if _, _, err := grantCoinsTx(ctx, tx, Grant{
 			UserID:         PlatformUserID,
@@ -493,7 +519,7 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 			RefType:        "contract",
 			RefID:          contractID,
 			Metadata:       string(meta),
-			Bucket:         &comp,
+			Bucket:         &recipientComp,
 		}); err != nil {
 			return 0, 0, err
 		}

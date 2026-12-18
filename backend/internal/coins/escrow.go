@@ -21,7 +21,9 @@ import (
 //     coins (purchased or earned) becomes the worker's earned
 //     (cashable) income; the free-funded part is spendable only.
 //     This is what stops "fund a job with check-in coins, pay
-//     yourself, withdraw cash".
+//     yourself, withdraw cash". Funding the worker put in
+//     themselves never becomes their earned either
+//     (escrowSelfFundedEarned).
 //   - Platform fee: same composition, earned absorbed (platform
 //     revenue is never cashable).
 //   - Refund: the employer gets their own composition back —
@@ -117,6 +119,26 @@ func mergeMetadata(raw string, extra map[string]any) string {
 	return string(out)
 }
 
+// escrowSelfFundedEarned strips the self-funded part from a worker
+// release's earned: poolPaid is the pool's total paid funding and
+// selfPaid the part of it the worker themselves put in. A worker
+// releasing their own escrow funding to themselves must not mint
+// cashable coins from purchased ones; funding from anyone else
+// keeps its earned proportionally (floored, fail-closed). Normal
+// contracts cannot be self-deals (bidding on your own job is
+// refused), so this only bites legacy/manual rows.
+func escrowSelfFundedEarned(comp BucketDelta, poolPaid, selfPaid int64) BucketDelta {
+	if selfPaid <= 0 || comp.Earned <= 0 {
+		return comp
+	}
+	if poolPaid <= 0 || selfPaid >= poolPaid {
+		comp.Earned = 0
+		return comp
+	}
+	comp.Earned = comp.Earned * (poolPaid - selfPaid) / poolPaid
+	return comp
+}
+
 // EscrowReleaseTx credits worker + platform fee for one escrow
 // draw with source tracing, inside the caller's transaction.
 func EscrowReleaseTx(ctx context.Context, tx *sql.Tx, r EscrowRelease) error {
@@ -143,6 +165,19 @@ func EscrowReleaseTx(ctx context.Context, tx *sql.Tx, r EscrowRelease) error {
 		[]int64{r.WorkerAmt, r.FeeAmt}, gross, earnedPart)
 	if r.WorkerAmt > 0 {
 		comp := comps[0]
+		if comp.Earned > 0 {
+			// Self-funded escrow must not mint earned (see
+			// escrowSelfFundedEarned).
+			var selfPaid int64
+			if err := tx.QueryRowContext(ctx,
+				`SELECT COALESCE(-SUM(paid_amount), 0) FROM coin_ledger
+				  WHERE kind = 'escrow_hold' AND ref_type = $1
+				    AND ref_id = $2 AND user_id = $3`,
+				r.RefType, r.RefID, r.WorkerID).Scan(&selfPaid); err != nil {
+				return err
+			}
+			comp = escrowSelfFundedEarned(comp, poolPaid, selfPaid)
+		}
 		if _, _, err := grantCoinsTx(ctx, tx, Grant{
 			UserID:         r.WorkerID,
 			Amount:         r.WorkerAmt,

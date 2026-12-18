@@ -5,18 +5,27 @@ package app
 // takedown, and earnings redirect to the original author.
 //
 // How it works:
-//   - Publishing a chapter (createChapter) fingerprints it (sampled
-//     8-word shingles, abuse.go) and compares it against fingerprinted
-//     chapters of OTHER authors. A match over the threshold opens a
-//     review case with evidence (chapter pair, similarity, shared
-//     shingles, capped overlap excerpts) and an abuse-queue flag.
-//     Publishing is NEVER blocked and similarity is NEVER a verdict:
-//     staff decide confirmed/rejected with a reason, audit-logged.
+//   - Every draft->published transition (create, edit, bulk,
+//     milestone accept) and every body edit of a published chapter
+//     (edit, version restore, find-replace, accepted suggestions)
+//     (re)fingerprints it (sampled 8-word shingles, abuse.go) and
+//     compares it against fingerprinted chapters of OTHER authors.
+//     A match over the threshold opens a review case with evidence
+//     (chapter pair, similarity, shared shingles, body hashes,
+//     capped overlap excerpts) and an abuse-queue flag. Editing a
+//     chapter clean retires its stale OPEN auto cases; a rejected
+//     pair reopens only if a body changed since staff judged it;
+//     confirmed cases are never rewritten by detection. Publishing
+//     is NEVER blocked and similarity is NEVER a verdict: staff
+//     decide confirmed/rejected with a reason, audit-logged.
 //   - A scheduled monitor (ticker, default every 6h, env-configurable
 //     and off-able — see loadPlagiarismMonitorSettings) plus the
 //     staff abuse/manual scans run the same comparison over all
-//     chapter pairs, covering publish paths without a hook here
-//     (edit/bulk/scheduled go-live) and sweeping redirect debt.
+//     chapter pairs. Their backfill is hash-based (000073): a
+//     published chapter whose body changed since fingerprinting is
+//     re-fingerprinted, not only chapters with no fingerprints, so
+//     a missed hook delays detection by at most one scan interval
+//     instead of forever. The scans also sweep redirect debt.
 
 //   - A logged-in user who claims to be the original author files a
 //     claim against a novel (link/quote/original novel on platform);
@@ -125,21 +134,55 @@ type plagiarismMatch struct {
 	sourceBody       string
 }
 
+// plagiarismMatchAction decides what a fresh above-threshold
+// detection does to the pair's EXISTING auto case (the insert path
+// handles "no case yet"):
+//   - open/reviewing: "refresh" — staff see current similarity and
+//     evidence for the body as it stands now, status untouched.
+//   - rejected: "reopen" only when either body changed since the
+//     evidence staff judged (hash differs, or a legacy case with
+//     no recorded hash). A rejection of the SAME text stands —
+//     rescans never resurrect it — but editing the chapter into
+//     (more of) a copy after rejection is new evidence, not the
+//     judged text, so it returns to the queue.
+//   - confirmed: "keep" — already actioned (redirect/debt/takedown
+//     are the admin's); detection never rewrites it.
+func plagiarismMatchAction(status, storedAccusedHash, storedSourceHash,
+	newAccusedHash, newSourceHash string) string {
+	switch status {
+	case "open", "reviewing":
+		return "refresh"
+	case "rejected":
+		if storedAccusedHash == "" || storedSourceHash == "" ||
+			storedAccusedHash != newAccusedHash ||
+			storedSourceHash != newSourceHash {
+			return "reopen"
+		}
+	}
+	return "keep"
+}
+
 // recordPlagiarismMatch opens a review case (+ abuse flag) for one
-// detected pair. Deduped by the auto-pair unique index: publish hook
-// and scan, or a staff rejection, can never reopen the same pair.
-// Returns whether a case / flag was newly created.
+// detected pair, or refreshes/reopens the pair's existing auto case
+// per plagiarismMatchAction. Deduped by the auto-pair unique index:
+// publish hook and scan can never double-open the same pair.
+// Returns whether a case was newly created or reopened, and
+// whether an abuse flag was newly created.
 func (s *server) recordPlagiarismMatch(ctx context.Context, m plagiarismMatch) (caseCreated, flagCreated bool) {
+	accusedHash := chapterBodyHash(m.accusedBody)
+	sourceHash := chapterBodyHash(m.sourceBody)
 	evidence := map[string]any{
-		"detector":        "shingle_similarity",
-		"similarity":      m.similarity,
-		"shared_shingles": m.sharedShingles,
-		"accused_sampled": m.accusedSampled,
-		"source_sampled":  m.sourceSampled,
-		"accused_novel":   m.accusedSlug,
-		"accused_chapter": m.accusedNumber,
-		"source_novel":    m.sourceSlug,
-		"source_chapter":  m.sourceNumber,
+		"detector":          "shingle_similarity",
+		"similarity":        m.similarity,
+		"shared_shingles":   m.sharedShingles,
+		"accused_sampled":   m.accusedSampled,
+		"source_sampled":    m.sourceSampled,
+		"accused_novel":     m.accusedSlug,
+		"accused_chapter":   m.accusedNumber,
+		"source_novel":      m.sourceSlug,
+		"source_chapter":    m.sourceNumber,
+		"accused_body_hash": accusedHash,
+		"source_body_hash":  sourceHash,
 		"overlap_excerpts": overlappingExcerpts(m.accusedBody, m.sourceBody,
 			plagiarismMaxExcerpts, plagiarismExcerptMaxWords),
 		"threshold": map[string]any{
@@ -160,12 +203,52 @@ func (s *server) recordPlagiarismMatch(ctx context.Context, m plagiarismMatch) (
 		m.source, m.accusedNovelID, m.accusedChapterID, m.accusedAuthorID,
 		m.sourceNovelID, m.sourceChapterID, m.sourceAuthorID,
 		m.similarity, m.sharedShingles, string(raw)).Scan(&caseID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, false // pair already has a case (any status)
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		log.Printf("novelovia: plagiarism case insert: %v", err)
 		return false, false
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Pair already has an auto case: refresh, reopen, or keep
+		// it exactly as staff left it (plagiarismMatchAction).
+		var status, storedAccusedHash, storedSourceHash string
+		err := s.pool.QueryRow(ctx,
+			`SELECT id::text, status,
+			        COALESCE(evidence->>'accused_body_hash', ''),
+			        COALESCE(evidence->>'source_body_hash', '')
+			   FROM plagiarism_cases
+			  WHERE accused_chapter_id = $1 AND source_chapter_id = $2
+			    AND source IN ('auto_publish', 'auto_scan')`,
+			m.accusedChapterID, m.sourceChapterID).
+			Scan(&caseID, &status, &storedAccusedHash, &storedSourceHash)
+		if err != nil {
+			return false, false
+		}
+		switch plagiarismMatchAction(status, storedAccusedHash,
+			storedSourceHash, accusedHash, sourceHash) {
+		case "refresh":
+			_, _ = s.pool.Exec(ctx,
+				`UPDATE plagiarism_cases
+				    SET similarity = $2, shared_shingles = $3,
+				        evidence = $4::jsonb, updated_at = now()
+				  WHERE id = $1 AND status IN ('open', 'reviewing')`,
+				caseID, m.similarity, m.sharedShingles, string(raw))
+			return false, false
+		case "reopen":
+			tag, err := s.pool.Exec(ctx,
+				`UPDATE plagiarism_cases
+				    SET status = 'open', similarity = $2,
+				        shared_shingles = $3, evidence = $4::jsonb,
+				        decision_reason = '', decided_by = NULL,
+				        decided_at = NULL, updated_at = now()
+				  WHERE id = $1 AND status = 'rejected'`,
+				caseID, m.similarity, m.sharedShingles, string(raw))
+			if err != nil || tag.RowsAffected() == 0 {
+				return false, false
+			}
+			evidence["reopened_after_body_change"] = true
+		default: // keep: confirmed, or rejected same-text
+			return false, false
+		}
 	}
 	score := int(40 + m.similarity*60)
 	if score > 100 {
@@ -195,11 +278,16 @@ const plagiarismPairExclusions = `
   AND NOT (na.original_novel_id IS NOT NULL
            AND na.original_novel_id = nb.original_novel_id)`
 
-// checkPlagiarismOnPublish fingerprints a freshly published chapter
-// and opens review cases for any chapter of another author it
-// overlaps above threshold. Best-effort by design: it runs after the
-// publish commit and must never fail or block publishing — errors
-// are logged and the staff scan remains the backstop.
+// checkPlagiarismOnPublish (re)fingerprints a published chapter and
+// opens review cases for any chapter of another author it overlaps
+// above threshold. Every draft->published transition and every
+// body edit of a published chapter must call it after commit
+// (create, edit, bulk, milestone accept, version restore,
+// find-replace, accepted suggestions); the scheduled scan's
+// hash-based backfill is the backstop for anything missed.
+// Best-effort by design: it runs after the publish commit and must
+// never fail or block publishing — errors are logged and the staff
+// scan remains the backstop.
 func (s *server) checkPlagiarismOnPublish(ctx context.Context, chapterID string) {
 	// WithoutCancel: detection must finish even if the publishing
 	// client disconnects or the request deadline fires.
@@ -219,7 +307,14 @@ func (s *server) checkPlagiarismOnPublish(ctx context.Context, chapterID string)
 	if err != nil || !accusedPublished || accusedSeed {
 		return
 	}
-	s.fingerprintChapter(ctx, chapterID, accusedBody)
+	// Fingerprint the body as committed NOW (locked re-read inside
+	// fingerprintChapter) and judge that text, not a stale copy
+	// read before a concurrent edit.
+	freshBody, ok := s.fingerprintChapter(ctx, chapterID)
+	if !ok {
+		return
+	}
+	accusedBody = freshBody
 	var accusedSampled int
 	if err := s.pool.QueryRow(ctx,
 		`SELECT COUNT(*) FROM chapter_fingerprints WHERE chapter_id = $1`,

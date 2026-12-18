@@ -206,6 +206,15 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 // (unlock split, retainer) read the payer's spend composition from
 // it to credit receivers' earned bucket proportionally.
 func grantCoinsTxDelta(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64, granted bool, delta BucketDelta, err error) {
+	return grantCoinsTxDeltaMode(ctx, tx, g, true)
+}
+
+// grantCoinsTxDeltaMode is grantCoinsTxDelta plus the chargeback
+// debt sweep (clawback_sweep.go). sweep=false is only for the
+// clawback engine's own collection rows, which must not
+// re-trigger the sweep recursively; every other movement sweeps
+// when ShouldSweepChargebackDebt says so.
+func grantCoinsTxDeltaMode(ctx context.Context, tx *sql.Tx, g Grant, sweep bool) (balanceAfter int64, granted bool, delta BucketDelta, err error) {
 
 	// 1. Ensure the balance row exists, then lock it — this serialises
 	//    concurrent grants for the same user, so the check in step 2
@@ -276,28 +285,64 @@ func grantCoinsTxDelta(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter i
 	// Bucket split (000044 + earned 000054): free spent first,
 	// then purchased, earned last; a refund claws paid only. An
 	// explicit source-traced split (revenue credits) is validated
-	// against the same invariants instead.
-	if g.Bucket != nil {
-		delta = *g.Bucket
-		if err := ValidateBucketDelta(g.Amount, delta,
-			paidBalance, freeBalance, earnedBalance); err != nil {
-			return 0, false, BucketDelta{}, err
+	// against the same invariants instead. A closure so the
+	// split can be recomputed after a pre-debit debt sweep.
+	computeDelta := func() (BucketDelta, error) {
+		if g.Bucket != nil {
+			d := *g.Bucket
+			if err := ValidateBucketDelta(g.Amount, d,
+				paidBalance, freeBalance, earnedBalance); err != nil {
+				return BucketDelta{}, err
+			}
+			return d, nil
 		}
-	} else if g.Source != "" {
-		// Source-pinned split (source.go): paid sources credit
-		// paid, ADMOB_REWARD credits free — never caller-chosen.
-		info, _ := LookupSource(g.Source) // validated in validateGrant
-		delta = info.RequiredBucket(g.Amount)
-		if err := ValidateBucketDelta(g.Amount, delta,
-			paidBalance, freeBalance, earnedBalance); err != nil {
-			return 0, false, BucketDelta{}, err
+		if g.Source != "" {
+			// Source-pinned split (source.go): paid sources credit
+			// paid, ADMOB_REWARD credits free — never caller-chosen.
+			info, _ := LookupSource(g.Source) // validated in validateGrant
+			d := info.RequiredBucket(g.Amount)
+			if err := ValidateBucketDelta(g.Amount, d,
+				paidBalance, freeBalance, earnedBalance); err != nil {
+				return BucketDelta{}, err
+			}
+			return d, nil
 		}
-	} else {
-		var err error
-		delta, err = BucketSplitEarned(g.Kind, g.Amount,
+		return BucketSplitEarned(g.Kind, g.Amount,
 			paidBalance, freeBalance, earnedBalance)
+	}
+	delta, err = computeDelta()
+	if err != nil {
+		return 0, false, BucketDelta{}, err
+	}
+
+	// 4a. Chargeback debt sweep before an earned-consuming debit
+	// (clawback_sweep.go): collect first, then judge the debit
+	// against the post-sweep balance. Replays already returned
+	// above, so this only runs for a fresh debit and can never
+	// double-collect on a retry. If the debit no longer fits,
+	// ErrInsufficientBalance rolls the sweep back with the rest
+	// of the caller's transaction — the earned coins stay put
+	// and the debt stays collectable, nothing escapes.
+	if sweep && g.Amount < 0 &&
+		ShouldSweepChargebackDebt(g.Kind, g.Amount, delta) {
+		collected, _, err := sweepChargebackDebtTx(ctx, tx, g.UserID)
 		if err != nil {
 			return 0, false, BucketDelta{}, err
+		}
+		if collected > 0 {
+			if err := tx.QueryRowContext(ctx, LedgerBucketSumsSQL,
+				g.UserID).Scan(&balance, &paidBalance,
+				&freeBalance, &earnedBalance); err != nil {
+				return 0, false, BucketDelta{}, err
+			}
+			newBalance = balance + g.Amount
+			if newBalance < 0 {
+				return 0, false, BucketDelta{}, ErrInsufficientBalance
+			}
+			delta, err = computeDelta()
+			if err != nil {
+				return 0, false, BucketDelta{}, err
+			}
 		}
 	}
 	var insertedAfter int64
@@ -365,6 +410,23 @@ func grantCoinsTxDelta(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter i
 	}
 	if n == 0 {
 		return 0, false, BucketDelta{}, ErrInsufficientBalance
+	}
+
+	// 6. Chargeback debt sweep after a fresh earned credit
+	// (clawback_sweep.go): the new income pays outstanding debt
+	// in this same transaction, before it can be gifted or
+	// spent onward. balanceAfter is the post-sweep balance;
+	// the credit row's own balance_after stays as inserted, and
+	// a replay returns that original value without sweeping
+	// again. The applied delta still describes the credit
+	// itself, for source-tracing callers.
+	if sweep && g.Amount > 0 &&
+		ShouldSweepChargebackDebt(g.Kind, g.Amount, delta) {
+		_, net, err := sweepChargebackDebtTx(ctx, tx, g.UserID)
+		if err != nil {
+			return 0, false, BucketDelta{}, err
+		}
+		insertedAfter += net
 	}
 	return insertedAfter, true, delta, nil
 }

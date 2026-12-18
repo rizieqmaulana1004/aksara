@@ -34,7 +34,12 @@ package app
 // cancelling the request), and whatever is left — already paid out
 // or already spent — stays as debt_coins on the allocation. Debt
 // blocks/reduces payout (payout.go summary + sweep) until collected
-// from a later balance. Every collection is a kind='refund' ledger
+// from a later balance. Since P1-2 the grant cores also sweep
+// (balance-only, same transaction) when fresh earned coins land
+// or earned coins are about to be spent, so new income cannot be
+// gifted/unlocked onward ahead of the debt; see
+// coins/clawback_sweep.go for the shared trigger and lock order.
+// Every collection is a kind='refund' ledger
 // row plus an audit row, keyed by the allocation's cumulative
 // collected total, so webhook replays and admin retries collect
 // only target - collected and can never double-claw.
@@ -842,16 +847,32 @@ func clawBucketDelta(amount, attributedEarnedShare int64,
 func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 	order coinOrder, alloc *clawAllocation, delta int64,
 	source, actorID string) (int64, error) {
+	got, _, err := collectAllocationTxMode(ctx, tx, order, alloc,
+		delta, source, actorID, true)
+	return got, err
+}
+
+// collectAllocationTxMode is collectAllocationTx plus the net
+// balance change its ledger rows caused (for the grant core's
+// post-sweep balanceAfter) and a balance-only mode:
+// collectHolds=false never touches payout_requests, which is
+// what the grant-core sweep uses while it already holds the
+// coin_balances row lock (lock order balance -> allocations,
+// no payout lock; holds cannot be paid out while debt stands
+// and their return is an earned credit that sweeps).
+func collectAllocationTxMode(ctx context.Context, tx pgx.Tx,
+	order coinOrder, alloc *clawAllocation, delta int64,
+	source, actorID string, collectHolds bool) (got, netBalance int64, err error) {
 	if delta <= 0 {
-		return 0, nil
+		return 0, 0, nil
 	}
 	if alloc.Kind == "destroyed" {
 		// Penalty already took these coins; recovered by
 		// definition, no second debit.
-		return delta, nil
+		return delta, 0, nil
 	}
 	if alloc.Kind == "escrow_pool" {
-		return collectEscrowPoolTx(ctx, tx, order, alloc, delta, source)
+		return collectEscrowPoolTxMode(ctx, tx, order, alloc, delta, source)
 	}
 	// Lock payout holds before the balance row (same order as
 	// payout review: payout row -> balance) to avoid deadlocks.
@@ -862,7 +883,7 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 		status string
 	}
 	var holds []payoutHold
-	if alloc.UserID != coins.PlatformUserID {
+	if collectHolds && alloc.UserID != coins.PlatformUserID {
 		rows, err := tx.Query(ctx,
 			`SELECT id::text, coins, rate_idr_per_coin, status
 			   FROM payout_requests
@@ -870,36 +891,36 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 			    AND rate_idr_per_coin IS NOT NULL
 			  ORDER BY created_at, id FOR UPDATE`, alloc.UserID)
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		for rows.Next() {
 			var h payoutHold
 			if err := rows.Scan(&h.id, &h.coins, &h.rate, &h.status); err != nil {
 				rows.Close()
-				return 0, err
+				return 0, 0, err
 			}
 			holds = append(holds, h)
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 	}
 	// Lock + read the balance composition.
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO coin_balances (user_id, balance) VALUES ($1, 0)
 		 ON CONFLICT (user_id) DO NOTHING`, alloc.UserID); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if _, err := tx.Exec(ctx,
 		`SELECT balance FROM coin_balances WHERE user_id = $1 FOR UPDATE`,
 		alloc.UserID); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	totalBal, paidBal, freeBal, earnedBal, err :=
 		coinBalanceSplitEarned(ctx, tx, alloc.UserID)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	collected := int64(0)
 	remaining := delta
@@ -911,7 +932,7 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 	if take := min(remaining, totalBal); take > 0 {
 		debit := clawBucketDelta(take, earnedShare, paidBal, freeBal, earnedBal)
 		after := alloc.Collected + collected + take
-		if _, _, _, err := grantCoinsTxBucket(ctx, tx, alloc.UserID,
+		if _, _, _, err := grantCoinsTxBucketNoSweep(ctx, tx, alloc.UserID,
 			-take, coins.KindRefund,
 			"chargeback-claw:"+order.ID+":"+alloc.SourceKey+":"+clawItoa(after),
 			"coin_order", order.ID,
@@ -922,9 +943,10 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 				"source_key":          alloc.SourceKey,
 				"source_ledger_id":    alloc.metaString("credit_key"),
 			}, &debit); err != nil {
-			return collected, err
+			return collected, netBalance, err
 		}
 		collected += take
+		netBalance -= take
 		remaining -= take
 	}
 	// Consume payout holds: return the held earned coins and claw
@@ -940,7 +962,7 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 			continue
 		}
 		back := coins.BucketDelta{Paid: take, Earned: take}
-		if _, _, _, err := grantCoinsTxBucket(ctx, tx, alloc.UserID,
+		if _, _, _, err := grantCoinsTxBucketNoSweep(ctx, tx, alloc.UserID,
 			take, coins.KindPayoutReturn,
 			"chargeback-payout-return:"+order.ID+":"+alloc.SourceKey+":"+h.id+":"+clawItoa(alloc.Collected+collected+take),
 			"payout_request", h.id,
@@ -948,11 +970,11 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 				"order_id": order.ID, "chargeback_clawback": true,
 				"source_key": alloc.SourceKey,
 			}, &back); err != nil {
-			return collected, err
+			return collected, netBalance, err
 		}
 		debit := coins.BucketDelta{Paid: -take, Earned: -take}
 		after := alloc.Collected + collected + take
-		if _, _, _, err := grantCoinsTxBucket(ctx, tx, alloc.UserID,
+		if _, _, _, err := grantCoinsTxBucketNoSweep(ctx, tx, alloc.UserID,
 			-take, coins.KindRefund,
 			"chargeback-claw:"+order.ID+":"+alloc.SourceKey+":"+clawItoa(after),
 			"coin_order", order.ID,
@@ -963,7 +985,7 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 				"source_key":          alloc.SourceKey,
 				"payout_request_id":   h.id,
 			}, &debit); err != nil {
-			return collected, err
+			return collected, netBalance, err
 		}
 		if take >= h.coins {
 			// Fully consumed: cancel (coins column keeps the
@@ -975,7 +997,7 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 				                    ELSE note || ' | chargeback_clawback' END,
 				        updated_at = now()
 				  WHERE id = $1`, h.id); err != nil {
-				return collected, err
+				return collected, netBalance, err
 			}
 		} else {
 			if _, err := tx.Exec(ctx,
@@ -986,7 +1008,7 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 				                    ELSE note || ' | chargeback_clawback' END,
 				        updated_at = now()
 				  WHERE id = $1`, h.id, take); err != nil {
-				return collected, err
+				return collected, netBalance, err
 			}
 		}
 		auditActor := actorID
@@ -1000,12 +1022,12 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 				"coins_taken": take, "coins_before": h.coins,
 				"status_before": h.status,
 			}); err != nil {
-			return collected, err
+			return collected, netBalance, err
 		}
 		collected += take
 		remaining -= take
 	}
-	return collected, nil
+	return collected, netBalance, nil
 }
 
 func clawItoa(v int64) string {
@@ -1033,13 +1055,16 @@ func clawItoa(v int64) string {
 // is clawed as the chargeback, and the employer's free/earned part
 // of the slice stays theirs. escrow_refunded on the contract row
 // grows by the gross slice, capping every later release path.
-func collectEscrowPoolTx(ctx context.Context, tx pgx.Tx,
+// collectEscrowPoolTxMode also returns the net balance change:
+// the gross slice returns to the employer and the purchased
+// part is clawed, so the balance moves by +(gross-delta).
+func collectEscrowPoolTxMode(ctx context.Context, tx pgx.Tx,
 	order coinOrder, alloc *clawAllocation, delta int64,
-	source string) (int64, error) {
+	source string) (got, netBalance int64, err error) {
 	refType := alloc.metaString("ref_type")
 	refID := alloc.metaString("ref_id")
 	if refType == "" || refID == "" || alloc.Attributed <= 0 {
-		return 0, nil
+		return 0, 0, nil
 	}
 	// Gross slice for this chunk, cumulative-proportional.
 	grossCollected := alloc.metaInt("gross_collected")
@@ -1058,7 +1083,7 @@ func collectEscrowPoolTx(ctx context.Context, tx pgx.Tx,
 		"audiobook_project": "audiobook_projects",
 	}[refType]
 	if table == "" {
-		return 0, nil
+		return 0, 0, nil
 	}
 	tag, err := tx.Exec(ctx,
 		`UPDATE `+table+`
@@ -1067,15 +1092,15 @@ func collectEscrowPoolTx(ctx context.Context, tx pgx.Tx,
 		    AND escrow_total - escrow_released - escrow_refunded >= $2`,
 		refID, grossDelta)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if tag.RowsAffected() != 1 {
-		return 0, nil
+		return 0, 0, nil
 	}
 	// Return the gross slice (purchased part = delta, rest free),
 	// then claw the purchased part.
 	credit := coins.BucketDelta{Paid: delta, Free: grossDelta - delta}
-	if _, _, _, err := grantCoinsTxBucket(ctx, tx, order.UserID,
+	if _, _, _, err := grantCoinsTxBucketNoSweep(ctx, tx, order.UserID,
 		grossDelta, coins.KindEscrowRefund,
 		"chargeback-escrow-return:"+order.ID+":"+alloc.SourceKey+":"+clawItoa(alloc.Collected+delta),
 		refType, refID,
@@ -1084,10 +1109,10 @@ func collectEscrowPoolTx(ctx context.Context, tx pgx.Tx,
 			"escrow_draw": true, "gross": grossDelta,
 			"pool_earned_drawn": 0, "source_key": alloc.SourceKey,
 		}, &credit); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	debit := coins.BucketDelta{Paid: -delta}
-	if _, _, _, err := grantCoinsTxBucket(ctx, tx, order.UserID,
+	if _, _, _, err := grantCoinsTxBucketNoSweep(ctx, tx, order.UserID,
 		-delta, coins.KindRefund,
 		"chargeback-claw:"+order.ID+":"+alloc.SourceKey+":"+clawItoa(alloc.Collected+delta),
 		"coin_order", order.ID,
@@ -1098,13 +1123,13 @@ func collectEscrowPoolTx(ctx context.Context, tx pgx.Tx,
 			"source_key":          alloc.SourceKey,
 			"escrow_gross":        grossDelta,
 		}, &debit); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if alloc.Metadata == nil {
 		alloc.Metadata = map[string]any{}
 	}
 	alloc.Metadata["gross_collected"] = grossCollected + grossDelta
-	return delta, nil
+	return delta, grossDelta - delta, nil
 }
 
 // --- Debt sweep (payout path) ----------------------------------------------
@@ -1124,6 +1149,31 @@ func chargebackDebtCoins(ctx context.Context, q querier, userID string) int64 {
 // before payout request/approval so debt is collected from money
 // that is about to leave, and any remainder blocks the payout.
 func sweepChargebackDebtTx(ctx context.Context, tx pgx.Tx, userID string) (int64, error) {
+	total, _, err := sweepChargebackDebtTxMode(ctx, tx, userID, false)
+	return total, err
+}
+
+// sweepChargebackDebtBalanceOnlyTx is the grant-core sweep
+// (economy.go): collect from the balance only, in the movement's
+// own transaction, while the caller already holds the
+// coin_balances row lock. Allocation rows are locked NOWAIT —
+// if a refund/payout sweep holds them, this movement aborts and
+// retries instead of deadlocking against that transaction's
+// later balance lock. Returns collected + net balance change.
+func sweepChargebackDebtBalanceOnlyTx(ctx context.Context, tx pgx.Tx, userID string) (int64, int64, error) {
+	if userID == coins.PlatformUserID {
+		// Mirror coins.sweepChargebackDebtTx: never collect
+		// platform debt from a balance holding dispute holds.
+		return 0, 0, nil
+	}
+	return sweepChargebackDebtTxMode(ctx, tx, userID, true)
+}
+
+func sweepChargebackDebtTxMode(ctx context.Context, tx pgx.Tx, userID string, balanceOnly bool) (total, netBalance int64, err error) {
+	lockClause := "FOR UPDATE OF a"
+	if balanceOnly {
+		lockClause = "FOR UPDATE OF a NOWAIT"
+	}
 	rows, err := tx.Query(ctx,
 		`SELECT a.id::text, a.order_id::text, a.user_id::text,
 		        a.source_key, a.source_ledger_id::text, a.kind,
@@ -1135,9 +1185,9 @@ func sweepChargebackDebtTx(ctx context.Context, tx pgx.Tx, userID string) (int64
 		   JOIN coin_orders o ON o.id = a.order_id
 		  WHERE a.user_id = $1 AND a.debt_coins > 0
 		  ORDER BY a.created_at, a.id
-		  FOR UPDATE OF a`, userID)
+		  `+lockClause, userID)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	type debtRow struct {
 		alloc clawAllocation
@@ -1156,7 +1206,7 @@ func sweepChargebackDebtTx(ctx context.Context, tx pgx.Tx, userID string) (int64
 			&d.order.UserID, &d.order.Coins, &d.order.PriceIDR,
 			&d.order.Provider); err != nil {
 			rows.Close()
-			return 0, err
+			return 0, 0, err
 		}
 		d.order.ID = d.alloc.OrderID
 		d.alloc.Metadata = map[string]any{}
@@ -1165,16 +1215,17 @@ func sweepChargebackDebtTx(ctx context.Context, tx pgx.Tx, userID string) (int64
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	var total int64
 	for i := range debts {
 		d := &debts[i]
-		got, err := collectAllocationTx(ctx, tx, d.order,
-			&d.alloc, d.alloc.Debt, "chargeback_debt_sweep", "")
+		got, net, err := collectAllocationTxMode(ctx, tx, d.order,
+			&d.alloc, d.alloc.Debt, "chargeback_debt_sweep", "",
+			!balanceOnly)
 		if err != nil {
-			return total, err
+			return total, netBalance, err
 		}
+		netBalance += net
 		if got <= 0 {
 			continue
 		}
@@ -1188,7 +1239,7 @@ func sweepChargebackDebtTx(ctx context.Context, tx pgx.Tx, userID string) (int64
 			  WHERE id = $1`,
 			d.alloc.ID, d.alloc.Collected, d.alloc.Debt,
 			string(metaRaw)); err != nil {
-			return total, err
+			return total, netBalance, err
 		}
 		total += got
 	}
@@ -1196,10 +1247,10 @@ func sweepChargebackDebtTx(ctx context.Context, tx pgx.Tx, userID string) (int64
 		if err := auditAdminTx(ctx, tx, coins.PlatformUserID,
 			"chargeback.debt_sweep", "user", userID,
 			map[string]any{"collected_coins": total}); err != nil {
-			return total, err
+			return total, netBalance, err
 		}
 	}
-	return total, nil
+	return total, netBalance, nil
 }
 
 // sweepChargebackDebt runs the sweep in its own transaction

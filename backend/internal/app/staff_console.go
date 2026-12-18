@@ -1301,7 +1301,10 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 // adminUserSignals lists anti-abuse signals for a user
 // (user_signals). Staff see the decrypted raw IP/UA/device value
 // when stored (000057, encrypted at rest); older rows carry only
-// the 12-char hash prefix and raw_value stays empty.
+// the 12-char hash prefix and raw_value stays empty. Identity
+// kinds (payout_destination, payment_account, email_alias,
+// pen_name) expose no hash_prefix at all: a prefix of a
+// low-entropy identity hash is an offline brute-force oracle.
 func (s *server) adminUserSignals(ctx context.Context, userID string) ([]map[string]any, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT us.signal_type, left(us.signal_hash, 12), us.raw_value_encrypted, us.country,
@@ -1330,10 +1333,13 @@ func (s *server) adminUserSignals(ctx context.Context, userID string) ([]map[str
 		}
 		raw := s.decryptRawSignal(typ, rawEnc)
 		entry := map[string]any{
-			"type": typ, "hash_prefix": hashPrefix, "raw_value": raw, "country": country,
+			"type": typ, "raw_value": raw, "country": country,
 			"vpn_suspected": vpn, "adblock_suspected": adblock,
 			"seen_count": seenCount, "first_seen_at": firstSeen,
 			"last_seen_at": lastSeen, "shared_users": shared,
+		}
+		if prefix := signalHashPrefix(typ, hashPrefix); prefix != "" {
+			entry["hash_prefix"] = prefix
 		}
 		if typ == "user_agent" && raw != "" {
 			device, browser, osName := parseUserAgent(raw)

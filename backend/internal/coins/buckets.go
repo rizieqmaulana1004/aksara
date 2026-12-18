@@ -218,6 +218,19 @@ func SplitSourceComposition(amounts []int64, gross, sourcePaid int64) []BucketDe
 	return out
 }
 
+// ZeroEarnedIfSelfPaid strips the cashable part from a credit whose
+// recipient is the payer themselves: buying your own chapter share,
+// retainer, or other revenue must never mint earned coins (the share
+// itself is still credited, as ordinary paid/free coins). Empty IDs
+// never match, so an unknown payer/recipient cannot accidentally
+// strip a third party's earned.
+func ZeroEarnedIfSelfPaid(comp BucketDelta, recipientID, payerID string) BucketDelta {
+	if recipientID != "" && recipientID == payerID {
+		comp.Earned = 0
+	}
+	return comp
+}
+
 // LedgerBucketSumsSQL is the bucket-derivation aggregate over
 // coin_ledger for one user ($1), shared by both grant cores so the
 // paid/free/earned definition can never drift between them.

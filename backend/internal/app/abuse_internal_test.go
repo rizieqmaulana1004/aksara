@@ -41,3 +41,60 @@ func TestParseUserAgentAndRawSignalEncryption(t *testing.T) {
 		t.Fatalf("nil raw = %q", got)
 	}
 }
+
+// P1-3: identity signals (payout destination etc.) are keyed
+// HMACs, never the legacy unkeyed SHA-256 a staff-visible prefix
+// would let an employee brute-force offline; abuse kinds keep
+// the legacy hash so throttles/honeypot matching is untouched.
+func TestIdentitySignalHashIsKeyedHMAC(t *testing.T) {
+	s := &server{}
+	s.cfg.JWTSecret = "test-secret-for-identity-signal-0123456789"
+	other := &server{}
+	other.cfg.JWTSecret = "different-secret-for-identity-signal-0123"
+
+	for _, kind := range []string{
+		"payout_destination", "payment_account", "email_alias", "pen_name",
+	} {
+		if !identitySignalKind(kind) {
+			t.Fatalf("%s must be an identity kind", kind)
+		}
+		got := s.signalHashFor(kind, "dana|081234567890")
+		if len(got) != 64 {
+			t.Fatalf("%s hash len = %d, want 64 hex", kind, len(got))
+		}
+		if got == signalHash(kind, "dana|081234567890") {
+			t.Fatalf("%s still uses unkeyed signalHash", kind)
+		}
+		// Deterministic under one key (clustering still matches),
+		// different under another key (offline brute-force needs
+		// the server secret, not just method+last4).
+		if again := s.signalHashFor(kind, "dana|081234567890"); again != got {
+			t.Fatalf("%s hash not deterministic", kind)
+		}
+		if other.signalHashFor(kind, "dana|081234567890") == got {
+			t.Fatalf("%s hash does not depend on the key", kind)
+		}
+		// No staff-visible prefix for identity kinds.
+		if prefix := signalHashPrefix(kind, got); prefix != "" {
+			t.Fatalf("%s exposes hash prefix %q", kind, prefix)
+		}
+	}
+	// Kind separation: same value, different identity kind.
+	if s.signalHashFor("payout_destination", "x") ==
+		s.signalHashFor("payment_account", "x") {
+		t.Fatal("identity hash not separated by kind")
+	}
+	// Abuse kinds unchanged: legacy hash + 12-char prefix, so
+	// abuse_throttles / honeypot / chapter events keep matching.
+	for _, kind := range []string{"ip", "user_agent", "device", "ip_ua"} {
+		if identitySignalKind(kind) {
+			t.Fatalf("%s must stay an abuse kind", kind)
+		}
+		if got := s.signalHashFor(kind, "203.0.113.7"); got != signalHash(kind, "203.0.113.7") {
+			t.Fatalf("%s hash changed from legacy signalHash", kind)
+		}
+		if prefix := signalHashPrefix(kind, signalHash(kind, "203.0.113.7")); len(prefix) != 12 {
+			t.Fatalf("%s prefix = %q, want 12 chars", kind, prefix)
+		}
+	}
+}
