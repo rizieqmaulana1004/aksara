@@ -422,7 +422,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [recommendationsMock, setRecommendationsMock] = useState(false);
   const [currentNumber, setCurrentNumber] = useState(number);
   const [scrollPercent, setScrollPercent] = useState(0);
-  const [chapterListOpen, setChapterListOpen] = useState(false);
   const [recommendations, setRecommendations] = useState<Novel[]>([]);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
@@ -479,6 +478,49 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [textWidth, setTextWidth] = useState<"sempit" | "sedang" | "lebar">("sedang");
   const [comfortOpen, setComfortOpen] = useState(false);
   const [chapterSheetOpen, setChapterSheetOpen] = useState(false);
+  // Floating reader bar (Rizieq, 2026-12-18): sinks while
+  // scrolling down, rises on scroll up / swipe from bottom edge,
+  // same pattern as the home bottom nav.
+  const [barVisible, setBarVisible] = useState(true);
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let ticking = false;
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const y = window.scrollY;
+        const delta = y - lastY;
+        if (y < 80) setBarVisible(true);
+        else if (delta > 8) setBarVisible(false);
+        else if (delta < -8) setBarVisible(true);
+        if (Math.abs(delta) > 8) lastY = y;
+      });
+    }
+    let touchStartY: number | null = null;
+    function onTouchStart(e: TouchEvent) {
+      const touch = e.touches[0];
+      touchStartY =
+        touch && touch.clientY > window.innerHeight - 56 ? touch.clientY : null;
+    }
+    function onTouchMove(e: TouchEvent) {
+      if (touchStartY === null) return;
+      const touch = e.touches[0];
+      if (touch && touchStartY - touch.clientY > 24) {
+        setBarVisible(true);
+        touchStartY = null;
+      }
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+    };
+  }, []);
   // Deep link from the author comments inbox:
   // ?comment=<id>[&paragraph=<n>]#comment-<id>
   const [deepLinkComment, setDeepLinkComment] = useState<{
@@ -2157,19 +2199,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     return <AdultHiddenCard loginNext={returnPath} />;
   }
 
-  const novelTitle = segments[0]?.content.novel.title ?? "";
-  const currentSummary = chapters.find((c) => c.number === currentNumber);
   const currentSegment = segments.find((s) => s.number === currentNumber);
-  // Sticky-bar next button state (hidden at end of novel / while
-  // the chapter list is still unknown).
-  const nextAction = readerNextAction({
-    currentNumber,
-    loadedNumbers: segments.map((s) => s.number),
-    chapterNumbers: chapters.map((c) => c.number),
-    tailKind: tail.kind,
-    tailNumber: "number" in tail ? tail.number : null,
-  });
-
   return (
     <article
       className={`mx-auto w-full min-w-0 px-1 pb-28 pt-6 min-[375px]:px-2 sm:pb-32 sm:pt-12 ${
@@ -2180,115 +2210,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             : "max-w-[42rem] lg:max-w-[44rem]"
       }`}
     >
-      {/* Minimal header: novel, current chapter, chapter list, progress.
-          HP (screenshot Maulana, 2026-12-16): judul harus full-width
-          di atas teks bab — tidak boleh menyempit jadi kolom vertikal
-          di samping isi bab, jadi header/judul eksplisit w-full dan
-          baris meta bertumpuk (judul dulu, kontrol di bawahnya). */}
-      <header className="w-full min-w-0">
-        <p className="block w-full min-w-0 break-words px-2 text-center font-reader text-[17px] font-semibold leading-snug text-ink dark:text-white">
-          <Link href={`/novel/${slug}`} className="underline-offset-4 hover:text-ice-deep hover:underline dark:hover:text-ice-bright">
-            {novelTitle}
-          </Link>
-        </p>
-        <div className="mt-3 flex w-full min-w-0 flex-col items-center gap-2 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-3">
-          <p className="aks-meta w-full min-w-0 break-words text-center sm:w-auto sm:max-w-full">
-            {currentSegment
-              ? formatChapterTitle(
-                  currentSegment.content.chapter.chapterLabel,
-                  currentSegment.number,
-                  currentSegment.content.chapter.title,
-                )
-              : currentSummary
-                ? formatChapterTitle(currentSummary.chapterLabel, currentSummary.number, currentSummary.title)
-                : ""}
-          </p>
-          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 sm:gap-3">
-            <button
-              type="button"
-              aria-expanded={chapterListOpen}
-              onClick={() => setChapterListOpen((open) => !open)}
-              className="aks-pill shrink-0"
-            >
-              <span aria-hidden="true" className="mr-1.5">☰</span> {t.chapterList}
-            </button>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={comfortOpen}
-              onClick={() => setComfortOpen(true)}
-              className="aks-pill shrink-0"
-            >
-              <span aria-hidden="true" className="mr-1.5 font-reader font-bold">Aa</span>
-              {lang === "id" ? "Kenyamanan" : "Comfort"}
-            </button>
-          </div>
-        </div>
-        {chapterListOpen && (
-          <nav
-            aria-label={t.chapterList}
-            className="aks-dropdown mx-auto mt-4 max-h-72 max-w-md overflow-y-auto rounded-lg border border-ink/10 bg-white p-1.5 dark:border-white/10 dark:bg-graphite-surface"
-          >
-            {chaptersMock && (
-              <p role="status" className="aks-meta mx-2 mb-2 border-l-2 border-ice-deep/50 py-0.5 pl-2.5 dark:border-ice-bright/50">
-                {mockLabel}
-              </p>
-            )}
-            {chaptersError ? (
-              <div className="px-3 py-3">
-                <p role="alert" className="aks-empty-sub mt-0">
-                  {lang === "id"
-                    ? "Daftar bab gagal dimuat — ini bukan berarti novelnya kosong."
-                    : "The chapter list failed to load — that does not mean the novel is empty."}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setChaptersReloadKey((k) => k + 1)}
-                  className="aks-btn-primary aks-btn-sm mt-3"
-                >
-                  {t.retry}
-                </button>
-              </div>
-            ) : chaptersLoaded && chapters.length === 0 ? (
-              <p className="aks-empty-sub px-3 py-3">
-                {lang === "id" ? "Belum ada bab terbit." : "No published chapters yet."}
-              </p>
-            ) : null}
-            {chapters.map((c) => (
-              <Link
-                key={c.id}
-                href={`/novel/${slug}/chapter/${c.number}`}
-                aria-current={c.number === currentNumber ? "page" : undefined}
-                className={`flex min-h-[40px] items-center justify-between gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${
-                  c.number === currentNumber
-                    ? "font-semibold text-ice-deep dark:text-ice-bright"
-                    : "font-medium text-ink/80 dark:text-white/80"
-                }`}
-              >
-                <span className="min-w-0 truncate">
-                  {formatChapterTitle(c.chapterLabel, c.number, c.title)}
-                </span>
-                {c.isLocked && (
-                  <span className="aks-badge shrink-0 bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                    {t.locked}
-                  </span>
-                )}
-              </Link>
-            ))}
-          </nav>
-        )}
-        <div
-          className="mx-auto mt-6 h-1 max-w-sm overflow-hidden rounded-full bg-ink/[0.08] dark:bg-white/10"
-          role="progressbar"
-          aria-valuenow={scrollPercent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={`${scrollPercent}%`}
-        >
-          <div className="h-full rounded-full bg-ice-calm transition-all dark:bg-ice" style={{ width: `${scrollPercent}%` }} />
-        </div>
-      </header>
-
       {segments.map((segment, segmentIndex) => {
         if (segment.collapsed) {
           return (
@@ -2526,7 +2447,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             </div>
 
             {!segment.mock && segment.commentsOpen && (
-              <section aria-label={t.commentsTitle} className="mt-8 border-t border-ink/10 pt-6 dark:border-white/10">
+              <section id={`chapter-comments-${segment.number}`} aria-label={t.commentsTitle} className="mt-8 scroll-mt-24 border-t border-ink/10 pt-6 dark:border-white/10">
                 <h3 className="aks-h2 flex items-center gap-2">
                   <CommentIcon className="h-5 w-5 text-ink/50 dark:text-white/50" />
                   {t.commentsTitle}
@@ -2691,88 +2612,100 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         </div>
       )}
 
-      {/* Bar bawah sticky (audit UI 2026-12-16; mobile-first
-          2026-12-17): kontrol baca tidak hilang saat scroll jauh.
-          Daftar bab + kenyamanan ikon-saja di HP sempit (label
-          muncul dari sm), posisi di tengah, dan tombol
-          "Berikutnya" primer di kanan — jangkauan ibu jari —
-          yang melompat/menempel bab berikut di tempat (infinite
-          scroll tetap jalan; bukan navigasi halaman). Bar ini
-          satu-satunya bar bawah di reader: bottom nav aplikasi
-          disembunyikan di rute bab (lib/mobileNav.ts), dan
-          artikel+footer memberi padding bawah agar konten/
-          komentar terakhir tidak tertutup. */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur dark:border-white/10 dark:bg-graphite/95">
+      {/* Floating reader bar (Rizieq, 2026-12-18): mengambang
+          seperti bottom nav Beranda — Daftar Bab, Pengaturan,
+          Like, Komen. Tenggelam saat scroll turun, muncul saat
+          scroll naik. Garis progres tipis terpisah di tepi
+          paling bawah, selalu kelihatan, tanpa persen. */}
+      <div
+        className="fixed inset-x-0 bottom-0 z-40 h-[3px] bg-ink/[0.08] dark:bg-white/10"
+        role="progressbar"
+        aria-valuenow={scrollPercent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={lang === "id" ? "Progres membaca" : "Reading progress"}
+      >
         <div
-          className="h-0.5 bg-ink/[0.08] dark:bg-white/10"
-          role="progressbar"
-          aria-valuenow={scrollPercent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={`${scrollPercent}%`}
-        >
-          <div
-            className="h-full bg-ice-calm transition-all dark:bg-ice"
-            style={{ width: `${scrollPercent}%` }}
-          />
-        </div>
-        <div className="mx-auto flex w-full max-w-[44rem] items-center gap-1 px-2 py-1.5 sm:px-4">
+          className="h-full bg-ice-calm transition-all dark:bg-ice"
+          style={{ width: `${scrollPercent}%` }}
+        />
+      </div>
+      <nav
+        aria-label={lang === "id" ? "Kontrol membaca" : "Reading controls"}
+        aria-hidden={!barVisible}
+        inert={!barVisible}
+        style={{
+          transform: barVisible
+            ? "translateY(0)"
+            : "translateY(calc(100% + 1rem))",
+        }}
+        className={`fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto w-auto max-w-md rounded-2xl border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 ${
+          barVisible ? "" : "pointer-events-none"
+        } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
+      >
+        <div className="grid grid-cols-4">
           <button
             type="button"
             aria-haspopup="dialog"
             aria-expanded={chapterSheetOpen}
-            aria-label={t.chapterList}
             onClick={() => setChapterSheetOpen(true)}
-            className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/[0.06] dark:hover:text-ice-bright sm:px-3"
+            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
           >
-            <span aria-hidden="true">☰</span>
-            <span className="hidden sm:inline">{t.chapterList}</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-[22px] w-[22px]">
+              <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+            </svg>
+            {t.chapterList}
           </button>
-          <p className="min-w-0 flex-1 truncate text-center aks-meta font-semibold">
-            {currentSegment
-              ? formatChapterTitle(
-                  currentSegment.content.chapter.chapterLabel,
-                  currentSegment.number,
-                  currentSegment.content.chapter.title,
-                )
-              : currentSummary
-                ? formatChapterTitle(currentSummary.chapterLabel, currentSummary.number, currentSummary.title)
-                : ""}
-            {` · ${scrollPercent}%`}
-          </p>
           <button
             type="button"
             aria-haspopup="dialog"
             aria-expanded={comfortOpen}
-            aria-label={lang === "id" ? "Kenyamanan membaca" : "Reading comfort"}
             onClick={() => setComfortOpen(true)}
-            className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/[0.06] dark:hover:text-ice-bright sm:px-3"
+            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
           >
-            <span aria-hidden="true" className="font-reader text-base font-bold">Aa</span>
-            <span className="hidden sm:inline">
-              {lang === "id" ? "Kenyamanan" : "Comfort"}
-            </span>
+            <span aria-hidden="true" className="flex h-[22px] items-center font-reader text-[17px] font-bold leading-none">Aa</span>
+            {lang === "id" ? "Pengaturan Baca" : "Reading Settings"}
           </button>
-          {nextAction.kind !== "none" && (
-            <button
-              type="button"
-              onClick={goNextChapter}
-              disabled={nextAction.kind === "loading"}
-              aria-label={
-                nextAction.kind === "loading"
-                  ? t.loadingNextChapter
-                  : lang === "id"
-                    ? `Bab berikutnya (${nextAction.number})`
-                    : `Next chapter (${nextAction.number})`
-              }
-              className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg bg-ice-calm px-3 text-sm font-semibold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-60 sm:px-4"
-            >
-              {lang === "id" ? "Berikutnya" : "Next"}
-              <span aria-hidden="true">›</span>
-            </button>
-          )}
+          <div className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink/70 dark:text-white/70">
+            {currentSegment && !currentSegment.mock ? (
+              <LikeButton
+                slug={currentSegment.content.novel.slug}
+                initialLikes={currentSegment.content.novel.likesCount}
+                initialLiked={currentSegment.content.novel.likedByMe}
+                iconOnly
+                className="[&_button]:min-h-0 [&_button]:px-1 [&_button]:py-0"
+              />
+            ) : (
+              <span aria-hidden="true" className="flex h-[22px] items-center text-base">♡</span>
+            )}
+            {lang === "id" ? "Like" : "Like"}
+          </div>
+          <button
+            type="button"
+            aria-expanded={currentSegment?.commentsOpen ?? false}
+            onClick={() => {
+              const target = currentSegment;
+              if (!target) return;
+              setSegments((prev) =>
+                prev.map((seg) =>
+                  seg.number === target.number
+                    ? { ...seg, commentsOpen: true }
+                    : seg,
+                ),
+              );
+              window.setTimeout(() => {
+                document
+                  .getElementById(`chapter-comments-${target.number}`)
+                  ?.scrollIntoView({ block: "start", behavior: "smooth" });
+              }, 80);
+            }}
+            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+          >
+            <CommentIcon className="h-[22px] w-[22px]" />
+            {lang === "id" ? "Komen" : "Comments"}
+          </button>
         </div>
-      </div>
+      </nav>
 
       {chapterSheetOpen &&
         createPortal(

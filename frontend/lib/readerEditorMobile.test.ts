@@ -28,38 +28,21 @@ const preview = read("components/ChapterPreviewClient.tsx");
 const editor = read("components/WriteEditorClient.tsx");
 const graph = read("components/ConflictGraphEditor.tsx");
 
-test("reader title is full-width above the chapter text on phones", () => {
-  assert.ok(reader.includes('<header className="w-full min-w-0">'));
-  assert.ok(
-    reader.includes(
-      "block w-full min-w-0 select-none break-words px-1 text-center font-reader",
-    ),
-    "novel title must be a full-width block",
-  );
-  // Meta row stacks on phones; the chapter title gets the whole
-  // row instead of shrinking between pill + font controls.
-  assert.ok(
-    reader.includes(
-      "flex w-full min-w-0 flex-col items-center gap-2 sm:flex-row",
-    ),
-  );
-  assert.ok(
-    reader.includes(
-      "aks-meta w-full min-w-0 break-words text-center sm:w-auto",
-    ),
-  );
-  assert.ok(
-    !reader.includes("aks-meta min-w-0 truncate"),
-    "squeezed truncate title row must not come back",
-  );
-  // Chapter heading + segment also state full width explicitly.
+test("reader has no top header; floating bar + progress line", () => {
+  // Rizieq 2026-12-18: bagian atas reader dihapus, kontrol pindah
+  // ke floating bar (Daftar Bab/Pengaturan Baca/Like/Komen),
+  // garis progres tipis di paling bawah tanpa persen.
+  assert.ok(!reader.includes('<header className="w-full min-w-0">'));
+  assert.ok(reader.includes("Floating reader bar"));
+  assert.ok(reader.includes('"Pengaturan Baca" : "Reading Settings"'));
+  assert.ok(!reader.includes("· ${scrollPercent}%"), "tanpa persen");
+  // Chapter heading + segment still state full width explicitly.
   assert.ok(reader.includes("block w-full min-w-0 select-none break-words px-1 text-center"));
   assert.ok(reader.includes('className="w-full min-w-0"\n            aria-label={formatChapterTitle('));
   // Preview page (reader-like) titles likewise.
   assert.ok(preview.includes("aks-kicker block w-full min-w-0 break-words text-center"));
   assert.ok(preview.includes("block w-full min-w-0 break-words text-center font-reader"));
 });
-
 test("editor header stacking outranks graph toolbar and floating pin button", () => {
   assert.ok(
     editor.includes(

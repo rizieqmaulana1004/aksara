@@ -252,7 +252,8 @@ test("marketplace public catalogue; gift hidden on own novel; ID labels", () => 
   assert.ok(detail.includes('key: "pekerjaan"') && detail.includes('key: "pesan"') && detail.includes('key: "dokumen"'), "tab kontrak");
   assert.ok(detail.includes("Zona bahaya"), "zona bahaya terpisah");
   const readerBar = read("components/ReaderClient.tsx");
-  assert.ok(readerBar.includes("Bar bawah sticky"), "reader bar bawah sticky");
+  assert.ok(readerBar.includes("Floating reader bar"), "reader floating bar");
+  assert.ok(!readerBar.includes("· ${scrollPercent}%"), "reader tanpa persen");
   assert.ok(readerBar.includes("Kenyamanan membaca"), "sheet kenyamanan");
   const reader = read("components/ReaderClient.tsx");
   assert.ok(reader.includes("authorId={content.novel.authorId}"));
