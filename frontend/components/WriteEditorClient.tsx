@@ -1575,6 +1575,29 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }, 1500);
   }, [serializeBody, updateStats, writeBackup]);
 
+  // Heal mention chips whose stored token label predates the
+  // bracket-preserving serializer (e.g. "[AUDIT] X" saved as
+  // "[AUDIT X"): sync chip labels from the bible entries once
+  // both are loaded; autosave then rewrites the token intact.
+  useEffect(() => {
+    if (loadState !== "ready" || bibleEntries.length === 0) return;
+    const editor = editorRef.current;
+    if (!editor) return;
+    const byId = new Map(bibleEntries.map((entry) => [entry.id, entry.name]));
+    let changed = false;
+    editor
+      .querySelectorAll<HTMLElement>(".nv-bible-token[data-bible-id]")
+      .forEach((token) => {
+        const name = byId.get(token.dataset.bibleId ?? "");
+        if (name && token.dataset.bibleName !== name) {
+          token.dataset.bibleName = name;
+          token.textContent = name;
+          changed = true;
+        }
+      });
+    if (changed) markDirty();
+  }, [bibleEntries, loadState, markDirty]);
+
   // -------------------------------------------------------------------------
   // Load
   // -------------------------------------------------------------------------

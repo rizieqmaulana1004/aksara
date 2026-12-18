@@ -56,3 +56,25 @@ test("chart axis slices to chosen range; private novel has no public link", () =
   assert.match(read("components/StudioHubClient.tsx"), /visiblePoints/);
   assert.match(read("components/StudioNovelManagerClient.tsx"), /novel\.isPublic/);
 });
+
+test("guest Studio/Event nav lands on gate explanation, sub-routes still protected", () => {
+  const shell = read("components/AppShell.tsx");
+  assert.ok(!shell.includes('"/login?next=%2Facara"'), "nav Event must not skip gate");
+  assert.ok(!shell.includes('"/login?next=%2Fstudio"'), "nav Studio must not skip gate");
+  const guard = read("lib/staffGuard.ts");
+  assert.ok(!guard.includes('pathname === "/acara"'));
+  assert.ok(!guard.includes('pathname === "/studio"'));
+  assert.ok(guard.includes('pathname.startsWith("/studio/")'));
+});
+
+test("chapter count label consistent and mention chips heal from bible entries", () => {
+  const dict = read("lib/dictionaries.ts");
+  assert.ok(dict.includes('wr2ColChapters: "Bab terbit (+draf)"'));
+  assert.ok(dict.includes('wr2ColChapters: "Published (+draft)"'));
+  const studio = read("components/WriterStudio.tsx");
+  assert.ok((studio.match(/chapterCountLabel\(/g) ?? []).length >= 5);
+  assert.ok(!studio.includes("formatCount(novel.totalChapters"));
+  const editor = read("components/WriteEditorClient.tsx");
+  assert.ok(editor.includes("Heal mention chips"));
+  assert.ok(editor.includes('querySelectorAll<HTMLElement>(".nv-bible-token[data-bible-id]")'));
+});
