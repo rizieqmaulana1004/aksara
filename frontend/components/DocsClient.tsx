@@ -23,7 +23,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         bullets: [
           "Buka Studio dari sidebar — langsung masuk editor novel/bab terakhir kamu. Belum punya novel? Buat novel pertama dari sana.",
           "Judul bab pakai kolom polos: [label] [nomor] - [judul]. Label bebas: Bab, Ch, Chapter, Episode, Part, Prolog… Nomor terisi otomatis, judul wajib untuk terbit.",
-          "Tulisan tersimpan otomatis (autosave) — statusnya kelihatan di bar atas editor. Target kata per bab bisa diatur di Pengaturan Bab.",
+          "Tulisan tersimpan otomatis (autosave) — statusnya kelihatan di bar atas editor.",
           "Sidebar editor (logo/Daftar bab) berisi daftar bab, draf, dokumen privat, tombol + Tambah, pengaturan novel, penghasilan, dan kontrak. Klik + Tambah: halaman kosong terbuka, lalu popup menanyakan halaman itu jadi apa — Bab, Outline, Struktur Konflik, Catatan, atau Tokoh. (Kata/istilah bukan jenis halaman — kelola terpisah di panel Tokoh & Kata.) Memilih Outline membuka panduan isi dulu (premis & tema → tokoh utama → struktur konflik → akhir cerita, semua bisa dilewati; atau langsung buat outline kosong) lalu outline terisi otomatis dari jawabanmu, sinopsis/genre novel, entri Tokoh, dan graph Struktur Konflik — bagian otomatis ditandai ✦ dan tombol Sinkronkan ulang hanya mengisi yang masih kosong, edit manual tidak ditimpa. Format outline: logline, premis, tema, janji genre, akhir cerita, tokoh utama keinginan/kebutuhan/luka/perubahan, struktur per volume, outline per bab tujuan/konflik/perubahan/hook, Struktur Konflik pohon node visual (node Konflik/Petunjuk/Peristiwa/Tokoh/Pengungkapan/Bab disambung garis menyebabkan/mengarah ke/mengungkap/berhubungan — seret node, hubungkan, rapikan otomatis), Catatan teks bebas. Semuanya dokumen privat penulis (tidak pernah diterbitkan ke pembaca) dan tersimpan otomatis.",
         ],
       },
@@ -111,7 +111,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         bullets: [
           "Setiap bab terbit minimal 700 kata — untuk diterbitkan, dijadwalkan, dan setiap suntingan bab yang sudah terbit (prolog/epilog ikut aturan yang sama). Draf boleh lebih pendek — editor menunjukkan sisa kata yang kurang.",
           "Klik Terbitkan: pilih Gratis atau Terkunci. Kalau terkunci, kamu yang mengatur harga buka babnya dalam koin (1–1.000).",
-          "Jadwal terbit bisa diatur di Pengaturan Bab — bab terjadwal tidak tampil ke pembaca sebelum waktunya, lalu terbit otomatis.",
+          "Jadwal terbit bisa diatur saat menerbitkan bab — bab terjadwal tidak tampil ke pembaca sebelum waktunya, lalu terbit otomatis.",
           "Catatan penulis tampil di akhir bab. Pratinjau menunjukkan tampilan persis seperti yang dibaca pembaca.",
           "Novel mencapai 20 bab terbit? Kamu ditawari membuka lisensi fanfic dan mengatur pembagian pendapatannya; pembuat fanfic dapat mengajukan tawaran balik bila keberatan dengan tarifnya.",
         ],
@@ -185,7 +185,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         bullets: [
           "Open Studio from the sidebar — it goes straight to your last novel/chapter editor. No novel yet? Create your first one there.",
           "Chapter titles use plain columns: [label] [number] - [title]. The label is free: Bab, Ch, Chapter, Episode, Part, Prologue… The number fills itself in; a title is required to publish.",
-          "Writing autosaves — the status shows in the editor top bar. Per-chapter word targets live in Chapter Settings.",
+          "Writing autosaves — the status shows in the editor top bar.",
           "The editor sidebar (logo / chapter list) holds chapters, drafts, private documents, the + Add button, novel settings, earnings, and contracts. Click + Add: a blank page opens, then a popup asks what it becomes — Chapter, Outline, Conflict Structure, Notes, or Character. (Terms aren't a page type — manage them separately in the Characters & Terms panel.) Choosing Outline opens a guided setup first (premise & theme → main characters → conflict structure → ending, all skippable; or create a blank outline directly), then the outline auto-fills from your answers, the novel synopsis/genre, Character entries, and the Conflict Structure graph — auto-filled parts are marked ✦ and Re-sync only fills what's still empty, never overwriting manual edits. Outline format: logline, premise, theme, genre promise, ending, main characters want/need/wound/arc, per-volume structure, chapter beats goal/conflict/change/hook, Conflict Structure is a visual node tree (Conflict/Clue/Event/Character/Revelation/Chapter nodes joined by causes/leads to/reveals/related lines — drag nodes, connect them, auto-layout), Notes are free text. All are private author documents (never published to readers) with autosave.",
         ],
       },
@@ -273,7 +273,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         bullets: [
           "Every chapter needs at least 700 words to publish or schedule (prologue/epilogue included). Drafts may be shorter — the editor shows how many words are still missing.",
           "Tap Publish: choose Free or Locked. If locked, you set the unlock price in coins (1–1,000).",
-          "Schedule publishing in Chapter Settings — a scheduled chapter stays hidden from readers until its time, then publishes automatically.",
+          "Set the schedule when publishing a chapter — a scheduled chapter stays hidden from readers until its time, then publishes automatically.",
           "Author notes show at the chapter's end. Preview shows exactly what readers see.",
           "Reached 20 published chapters? You are offered fanfic licensing with your own revenue split; fanfic creators can counter-offer if they disagree with your rate.",
         ],

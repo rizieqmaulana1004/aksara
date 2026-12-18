@@ -177,8 +177,10 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   assert.ok(editor.includes("const [drawerBottomGroup, setDrawerBottomGroup]"));
   // Rizieq 2026-12-18: gear Pengaturan beside the back-to-Studio
   // link opens writing-comfort settings (focus mode, font size,
-  // spacing, column, tint), NOT chapter settings; Pengaturan Bab
-  // lives back inside Novel Ini. Drawer headline/logo removed,
+  // spacing, column, tint), NOT chapter settings. The Pengaturan
+  // Bab panel is deleted entirely (price/schedule duplicate the
+  // Terbitkan Bab dialog); smart quotes moved into comfort.
+  // Drawer headline/logo removed,
   // close button alone top-right, novel title stays.
   const gearAt = editor.indexOf("<RailIcon path={ICON.gear} />");
   assert.ok(gearAt > backAt, "gear Pengaturan beside back link");
@@ -189,9 +191,16 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
     "gear opens comfort panel",
   );
   assert.ok(
-    editor.includes("label={t.wrSettingsTitle}") &&
-      editor.includes('onClick={() => openToolsPanel("settings")}'),
-    "Pengaturan Bab back inside Novel Ini",
+    !editor.includes('rightPanel === "settings"') &&
+      !editor.includes("wrSettingsTitle") &&
+      !editor.includes('openToolsPanel("settings")'),
+    "Pengaturan Bab panel and entries deleted",
+  );
+  const comfortAt = editor.indexOf('rightPanel === "comfort" && (');
+  const smartAt = editor.indexOf("{t.wrSmartQuotes}");
+  assert.ok(
+    comfortAt > -1 && smartAt > comfortAt,
+    "smart quotes toggle inside comfort panel",
   );
   assert.ok(
     editor.includes("checked={focusMode}") &&

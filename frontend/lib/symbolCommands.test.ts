@@ -98,7 +98,7 @@ test("slash catalog covers every editor action", () => {
   for (const id of [
     "bold", "italic", "underline", "strike", "heading", "quote",
     "divider", "save", "publish",
-    "preview", "focus", "target", "newChapter",
+    "preview", "focus", "newChapter",
     "character", "term", "bible", "help",
   ]) {
     assert.ok(ids.includes(id), `missing /${id}`);

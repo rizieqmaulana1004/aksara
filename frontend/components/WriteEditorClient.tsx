@@ -349,7 +349,6 @@ interface BibleFormState {
 type LoadState = "loading" | "ready" | "error" | "notfound" | "login";
 type SaveStatus = "idle" | "dirty" | "saving" | "saved" | "error";
 type RightPanel =
-  | "settings"
   | "bible"
   | "comfort"
   | "versions"
@@ -396,14 +395,6 @@ function prettifySlug(slug: string): string {
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
-}
-
-function toLocalInputValue(iso: string | null): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** Visible viewport (mobile keyboard shrinks visualViewport). */
@@ -1280,7 +1271,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const menuListRef = useRef<HTMLDivElement>(null);
   const dialogueListRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const wordTargetRef = useRef<HTMLInputElement>(null);
   const loadedKeyRef = useRef<string | null>(null);
   const chapterNumberRef = useRef<number | null>(null);
   const pageKindRef = useRef<PageKind>("chapter");
@@ -3635,7 +3625,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       // Draft or scheduled: dialog first — Publish Now or Schedule
       // Publish (Rizieq, 2026-12-18), plus free/locked + price.
       // A scheduled chapter can reschedule or go live now here;
-      // moving it to draft stays in Pengaturan Bab / chapter menu.
+      // moving it to draft stays in the chapter menu.
       setShowPublish(true);
     }
   }, [isScheduled, saveNow, settings.isPublished]);
@@ -5705,12 +5695,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           setRightPanel("bible");
           break;
         case "settings":
-          if (pageKindRef.current === "chapter") setRightPanel("settings");
-          break;
-        case "target":
-          if (pageKindRef.current !== "chapter") break;
-          setRightPanel("settings");
-          window.setTimeout(() => wordTargetRef.current?.focus(), 350);
+          setRightPanel("comfort");
           break;
         case "publish":
           if (
@@ -5760,7 +5745,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const NON_EDITING_COMMANDS = new Set([
         "versions", "findReplace", "names", "sprint", "sceneGoal",
         "insights", "commentsPanel", "character", "term", "bible",
-        "settings", "target", "publish", "focus", "preview", "save",
+        "settings", "publish", "focus", "preview", "save",
         "newChapter", "help", "synonym",
       ]);
       if (!NON_EDITING_COMMANDS.has(command.id)) markDirty();
@@ -7156,23 +7141,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [bibleEntries],
   );
 
-  const updateSettings = useCallback(
-    (patch: Partial<ChapterSettings>) => {
-      setSettings((prev) => {
-        const next = { ...prev, ...patch };
-        // Free chapters now persist price 0 (paywall invariant), so
-        // locking one must seed a valid price or autosave would be
-        // rejected (locked + price 0). Default 10, author-editable.
-        if (next.isLocked && next.unlockCostCoins < 1) {
-          next.unlockCostCoins = 10;
-        }
-        return next;
-      });
-      markDirty();
-    },
-    [markDirty],
-  );
-
   // -------------------------------------------------------------------------
   // Render
   // -------------------------------------------------------------------------
@@ -7927,17 +7895,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     ...(pageKind === "chapter"
       ? [
           {
-            id: "action-settings",
-            group: cs.groupActions,
-            label: t.wrSettingsTitle,
-            keywords: "pengaturan bab settings publish jadwal target",
-            run: () => setRightPanel("settings" as RightPanel),
-          },
-        ]
-      : []),
-    ...(pageKind === "chapter"
-      ? [
-          {
             id: "action-preview",
             group: cs.groupActions,
             label: t.wrPreview,
@@ -8240,12 +8197,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">◉</span>
                 <span className="min-w-0 flex-1">{t.wrPreview}</span>
               </button>
-              )}
-              {pageKind === "chapter" && (
-                <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setRightPanel("settings"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
-                  <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">⚙</span>
-                  <span className="min-w-0 flex-1">{t.wrSettings}</span>
-                </button>
               )}
               {pageKind === "chapter" && chapterNumber !== null && (
                 <button
@@ -9957,12 +9908,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
             >
               <ul className="space-y-0.5">
-                {pageKind === "chapter" && (
-                  <DrawerRow
-                    label={t.wrSettingsTitle}
-                    onClick={() => openToolsPanel("settings")}
-                  />
-                )}
                 {[
                   { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
                   { href: "/studio?view=earnings", label: t.fanficOffersTitle },
@@ -9986,7 +9931,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {/* Back link + Pengaturan side by side (Rizieq,
               2026-12-18): the gear opens writing-comfort settings
               (focus mode, font size, spacing, column, tint) — NOT
-              chapter settings, which live back in Novel Ini. */}
+              chapter settings panel is gone (Rizieq, 2026-12-18):
+              price/schedule live in the Terbitkan Bab dialog. */}
           <div className="flex shrink-0 items-center gap-1 border-t border-ink/10 bg-white px-2 py-2 [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
             <Link
               href="/studio"
@@ -10137,7 +10083,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                             ? s2("insightsTitle", "Wawasan Penulis", "Author Insights")
                             : rightPanel === "comments"
                               ? s2("quickComments", "Komentar Pembaca", "Reader Comments")
-                              : t.wrSettingsTitle
+                              : cs.comfort
           }
           inert={!rightPanel}
           data-open={Boolean(rightPanel)}
@@ -10163,7 +10109,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                               ? s2("insightsTitle", "Wawasan Penulis", "Author Insights")
                               : rightPanel === "comments"
                                 ? s2("quickComments", "Komentar Pembaca", "Reader Comments")
-                                : t.wrSettingsTitle}
+                                : cs.comfort}
             </h2>
             <button
               type="button"
@@ -10174,159 +10120,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.close} />
             </button>
           </div>
-
-          {rightPanel === "settings" && pageKind === "chapter" && (
-            <div className="min-h-0 flex-1 space-y-6 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-5 [scroll-padding-block:1.25rem]">
-              <fieldset>
-                <legend className={labelClass}>{t.wrAccess}</legend>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  {[
-                    { locked: false, labelText: t.wrFreeChapter },
-                    { locked: true, labelText: t.wrLockedChapter },
-                  ].map((option) => (
-                    <button
-                      key={String(option.locked)}
-                      type="button"
-                      aria-pressed={settings.isLocked === option.locked}
-                      onClick={() => updateSettings({ isLocked: option.locked })}
-                      className={`min-h-[48px] rounded-xl px-3 text-sm font-semibold ring-1 transition active:scale-[0.98] ${
-                        settings.isLocked === option.locked
-                          ? "bg-ice-soft text-ice-deep ring-ice dark:bg-ice/15 dark:text-ice-bright"
-                          : "text-ink/75 ring-ice-deep/20 hover:ring-ice dark:text-white/75 dark:ring-white/20"
-                      }`}
-                    >
-                      {option.labelText}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <div>
-                <label className={labelClass} htmlFor="wr-unlock-cost">
-                  {t.studioUnlockCost}
-                </label>
-                <input
-                  id="wr-unlock-cost"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  disabled={!settings.isLocked}
-                  value={settings.unlockCostCoins}
-                  onChange={(e) =>
-                    updateSettings({
-                      unlockCostCoins: Math.min(
-                        1000,
-                        Math.max(1, Number.parseInt(e.target.value.replace(/\D/g, ""), 10) || 1),
-                      ),
-                    })
-                  }
-                  className={`${inputClass} disabled:opacity-50`}
-                />
-                <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
-                  {t.studioUnlockCostHint}
-                </p>
-              </div>
-              <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 dark:border-white/10">
-                <span className="text-sm font-semibold text-navy dark:text-white">
-                  {t.wrPublishToggle}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={settings.isPublished}
-                  onChange={(e) => {
-                    if (e.target.checked) setShowPublish(true);
-                    else void saveNow({ unpublish: true, manual: true });
-                  }}
-                  className="h-5 w-5 accent-[#0369a1]"
-                />
-              </label>
-              <div>
-                <label className={labelClass} htmlFor="wr-schedule">
-                  {t.wrSchedule}
-                </label>
-                <input
-                  id="wr-schedule"
-                  type="datetime-local"
-                  value={toLocalInputValue(settings.scheduledAt)}
-                  onChange={(e) =>
-                    updateSettings({
-                      scheduledAt: e.target.value
-                        ? new Date(e.target.value).toISOString()
-                        : null,
-                    })
-                  }
-                  className={inputClass}
-                />
-                <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
-                  {t.wrScheduleHint}
-                  {missingChapterWords(wordCount) > 0 &&
-                    ` ${t.pubMinWordsShort.replace("{missing}", missingChapterWords(wordCount).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}.`}
-                </p>
-              </div>
-              <div>
-                <label className={labelClass} htmlFor="wr-word-target">
-                  {t.wrWordTarget}
-                </label>
-                <input
-                  id="wr-word-target"
-                  ref={wordTargetRef}
-                  type="number"
-                  min={0}
-                  step={50}
-                  inputMode="numeric"
-                  value={settings.wordTarget}
-                  onChange={(e) =>
-                    updateSettings({
-                      wordTarget: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
-                    })
-                  }
-                  className={inputClass}
-                />
-                <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
-                  {t.wrWordTargetHint}
-                </p>
-              </div>
-              <div>
-                <label className={labelClass} htmlFor="wr-author-note">
-                  {t.wrAuthorNote}
-                </label>
-                <textarea
-                  id="wr-author-note"
-                  rows={4}
-                  value={settings.authorNote}
-                  placeholder={t.wrAuthorNotePlaceholder}
-                  onChange={(e) => updateSettings({ authorNote: e.target.value })}
-                  className={`${inputClass} resize-y`}
-                />
-                <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
-                  {t.wrAuthorNoteHint}
-                </p>
-              </div>
-              <div className="space-y-2 border-t border-ice-deep/10 pt-5 dark:border-white/10">
-                <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 dark:border-white/10">
-                  <span className="text-sm font-semibold text-navy dark:text-white">
-                    {t.wrSmartQuotes}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={smartQuotes}
-                    onChange={(e) => {
-                      setSmartQuotes(e.target.checked);
-                      savePrefs({ smartQuotes: e.target.checked });
-                    }}
-                    className="h-5 w-5 accent-[#0369a1]"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setRightPanel("comfort")}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-ice-deep/15 px-4 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:border-white/10 dark:text-ice-bright dark:hover:bg-ice/10"
-                >
-                  <span className="font-display">Aa</span>
-                  {cs.comfort}
-                </button>
-              </div>
-            </div>
-          )}
 
           {rightPanel === "comfort" && (
             <div className="min-h-0 flex-1 space-y-6 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-5 [scroll-padding-block:1.25rem]">
@@ -10348,6 +10141,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   onChange={(e) => {
                     setFocusMode(e.target.checked);
                     if (e.target.checked) setRightPanel(null);
+                  }}
+                  className="h-5 w-5 shrink-0 accent-[#0369a1]"
+                />
+              </label>
+              <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
+                <span className="text-sm font-semibold text-navy dark:text-white">
+                  {t.wrSmartQuotes}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={smartQuotes}
+                  onChange={(e) => {
+                    setSmartQuotes(e.target.checked);
+                    savePrefs({ smartQuotes: e.target.checked });
                   }}
                   className="h-5 w-5 shrink-0 accent-[#0369a1]"
                 />
