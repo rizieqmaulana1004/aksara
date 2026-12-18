@@ -203,7 +203,7 @@
      already carry the floor. Checkbox/radio glyphs grow to
      24px and their wrapping label becomes a 40px target. */
   @media (pointer: coarse) {
-    button:not(.nv-box-btn):not(.nv-box-swatch):not(.nv-box-variant),
+    button,
     select,
     summary,
     [role="tab"],
@@ -228,7 +228,7 @@
        controls are the one documented exception — they hug author
        content (chat bubbles/swatches) and growing them overlaps
        the text; the Studio track owns those. */
-    button:not(.nv-box-btn):not(.nv-box-swatch):not(.nv-box-variant),
+    button,
     [role="button"],
     summary,
     select {
@@ -891,17 +891,7 @@
     @apply mb-3 text-left font-sans text-sm font-bold normal-case tracking-normal text-ice-deep dark:text-ice-bright;
   }
   .nv-editor .nv-status-row {
-    @apply relative mb-2 flex items-center gap-2.5 pr-7;
-  }
-  /* Status × : small and centred in its own reserved lane, never
-     overlapping the bar/value (Maulana, 2026-12-16). */
-  .nv-editor .nv-status-row .nv-box-btn {
-    top: 50%;
-    transform: translateY(-50%);
-    height: 1.25rem;
-    width: 1.25rem;
-    font-size: 0.75rem;
-    line-height: 1;
+    @apply relative mb-2 flex items-center gap-2.5;
   }
   .nv-editor .nv-status-label {
     @apply w-14 shrink-0 text-sm font-extrabold uppercase tracking-wide text-ice-deep dark:text-ice-bright;
@@ -943,16 +933,12 @@
     @apply text-center font-semibold;
   }
   .nv-editor .nv-chat-row {
-    /* fit-content so the side/remove controls hug the bubble itself
-       instead of floating at the far edge of a 92%-wide row. The
-       padding reserves room for those controls beside the bubble. */
+    /* fit-content so the bubble hugs its text like a chat bubble;
+       controls live in the customization toolbar, not beside it. */
     @apply relative mb-3 flex w-fit max-w-[92%] flex-col items-start gap-1;
-    padding-right: 3.75rem;
   }
   .nv-editor .nv-chat-row[data-side="right"] {
     @apply ml-auto items-end;
-    padding-right: 0;
-    padding-left: 3.75rem;
   }
   /* Box alignment moves the bubbles too, not just their text. */
   .nv-editor .nv-box[data-align="center"] .nv-chat-row {
@@ -979,30 +965,6 @@
   }
   .nv-editor .nv-chat-row[data-side="right"] .nv-chat-bubble {
     @apply rounded-bl-2xl rounded-br-md border-transparent bg-ice text-navy-deeper;
-  }
-  .nv-editor .nv-box-btn {
-    @apply absolute right-0 top-0 flex h-7 w-7 items-center justify-center rounded-full bg-white/80 text-sm font-extrabold text-ice-deep/70 shadow-sm ring-1 ring-ice-deep/15 transition hover:bg-ice-soft hover:text-ice-deep dark:bg-graphite-surface/90 dark:text-ice-bright/70 dark:ring-white/15 dark:hover:bg-ice/15 dark:hover:text-ice-bright;
-  }
-  /* Chat controls sit beside the bubble (below the sender name),
-     attached to it on the outer side. */
-  .nv-editor .nv-chat-row .nv-box-btn {
-    top: 1.45rem;
-  }
-  .nv-editor .nv-chat-row .nv-box-btn[data-box-action="side"] {
-    right: 1.9rem;
-  }
-  .nv-editor .nv-chat-row[data-side="right"] .nv-box-btn {
-    right: auto;
-    left: 0;
-  }
-  .nv-editor .nv-chat-row[data-side="right"] .nv-box-btn[data-box-action="side"] {
-    left: 1.9rem;
-  }
-  .nv-editor .nv-box-line-row {
-    padding-right: 2rem;
-  }
-  .nv-editor .nv-box-add {
-    @apply mt-1 inline-flex min-h-[36px] items-center rounded-full border border-dashed border-ice-deep/30 px-3.5 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft dark:border-ice/40 dark:text-ice-bright dark:hover:bg-ice/10;
   }
 
 
@@ -1224,14 +1186,6 @@
     background-color: rgba(245, 242, 234, 0.16);
     --tw-ring-color: rgba(245, 242, 234, 0.18);
   }
-  .nv-editor .nv-box[data-box-color] .nv-box-add,
-  .nv-editor .nv-box[data-box-variant] .nv-box-add {
-    border-color: var(--box-border);
-    color: var(--box-strong);
-  }
-  .nv-editor .nv-box[data-box-variant="dark"] .nv-box-add {
-    color: #f5f2ea;
-  }
   /* Chat bubbles always read as bubbles (Rizieq, 2026-12-18):
      even on plain/lined models the bubble keeps its own tinted
      surface, tail, and shadow floating over the text flow, and
@@ -1272,44 +1226,47 @@
     margin-left: auto;
     margin-right: auto;
     align-items: center;
-    padding-left: 3.75rem;
-    padding-right: 3.75rem;
   }
-  /* Style bar: only while the box is the active block. */
-  .nv-editor .nv-box-stylebar {
-    display: none;
+  /* Selected box (Rizieq, 2026-12-18): a box is a bubble object —
+     click to select/edit, thin ice outline marks the selection,
+     and the editor toolbar swaps to box customization. Clicking
+     outside returns to normal narration. */
+  .nv-editor .nv-box {
+    transition: outline-color 120ms ease;
+    outline: 2px solid transparent;
+    outline-offset: 3px;
+    cursor: pointer;
   }
-  .nv-editor .nv-box[data-active="true"] .nv-box-stylebar {
-    @apply mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-ice-deep/10 pt-2.5 font-sans dark:border-white/10;
+  .nv-editor .nv-box[data-active="true"] {
+    outline-color: var(--aks-ice);
+    cursor: text;
   }
-  .nv-editor .nv-box[data-box-variant="dark"] .nv-box-stylebar {
-    border-top-color: rgba(245, 242, 234, 0.18);
-  }
-  .nv-editor .nv-box-stylebar-label {
-    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/55 dark:text-white/55;
-  }
-  .nv-editor .nv-box[data-box-variant="dark"] .nv-box-stylebar-label {
-    color: rgba(245, 242, 234, 0.65);
-  }
-  .nv-editor .nv-box-swatches,
-  .nv-editor .nv-box-variants {
-    @apply inline-flex flex-wrap items-center gap-1.5;
-  }
-  .nv-editor .nv-box-swatch {
-    @apply h-7 w-7 rounded-full ring-1 ring-black/10 transition hover:scale-110 dark:ring-white/20;
-  }
-  .nv-editor .nv-box-swatch[aria-pressed="true"] {
-    @apply ring-2 ring-ice-deep ring-offset-2 ring-offset-white dark:ring-ice-bright dark:ring-offset-graphite;
-  }
-  .nv-editor .nv-box-variant {
-    @apply min-h-[28px] rounded-full border border-ice-deep/20 px-2.5 text-xs font-semibold text-ink/70 transition hover:border-ice-deep/40 dark:border-white/15 dark:text-white/70;
-  }
-  .nv-editor .nv-box[data-box-variant="dark"] .nv-box-variant {
-    border-color: rgba(245, 242, 234, 0.3);
-    color: rgba(245, 242, 234, 0.85);
-  }
-  .nv-editor .nv-box-variant[aria-pressed="true"] {
-    @apply border-ice-deep bg-ice-soft text-ice-deep dark:border-ice-bright dark:bg-ice/15 dark:text-ice-bright;
+  /* Author-chosen text colour (data-box-text-color, payload "tc"):
+     one readable strong tone per palette colour, light + dark.
+     Absent attribute = classic per-kind text, old chapters
+     unchanged. Applies to every text surface in the box, editor
+     and reader alike. */
+  .nv-box[data-box-text-color="ice"] { --box-text: #0369a1; }
+  .dark .nv-box[data-box-text-color="ice"] { --box-text: #7dd3fc; }
+  .nv-box[data-box-text-color="graphite"] { --box-text: #334155; }
+  .dark .nv-box[data-box-text-color="graphite"] { --box-text: #cbd5e1; }
+  .nv-box[data-box-text-color="sand"] { --box-text: #8a6d3b; }
+  .dark .nv-box[data-box-text-color="sand"] { --box-text: #e3c491; }
+  .nv-box[data-box-text-color="sage"] { --box-text: #4c6b4f; }
+  .dark .nv-box[data-box-text-color="sage"] { --box-text: #a9c4a4; }
+  .nv-box[data-box-text-color="rose"] { --box-text: #96505e; }
+  .dark .nv-box[data-box-text-color="rose"] { --box-text: #e3b3bc; }
+  .nv-box[data-box-text-color="plum"] { --box-text: #6d4c7d; }
+  .dark .nv-box[data-box-text-color="plum"] { --box-text: #c4a9dd; }
+  .nv-box[data-box-text-color],
+  .nv-box[data-box-text-color] .nv-box-title,
+  .nv-box[data-box-text-color] .nv-box-name,
+  .nv-box[data-box-text-color] .nv-box-line,
+  .nv-box[data-box-text-color] .nv-chat-bubble,
+  .nv-box[data-box-text-color] .nv-status-name,
+  .nv-box[data-box-text-color] .nv-status-label,
+  .nv-box[data-box-text-color] .nv-status-value {
+    color: var(--box-text);
   }
   /* Empty-editor placeholder (data-empty toggled by the component). */
   .nv-editor[data-empty="true"]::before {

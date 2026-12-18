@@ -36,9 +36,12 @@ test("curated palette and models are fully labelled ID/EN", () => {
 });
 
 test("appearance parses from payload, off-palette values dropped", () => {
-  assert.deepEqual(textBoxAppearanceFromPayload({ c: "sand", m: "dark" }), {
-    color: "sand",
-    variant: "dark",
+  assert.deepEqual(
+    textBoxAppearanceFromPayload({ c: "sand", tc: "plum", m: "dark" }),
+    { color: "sand", textColor: "plum", variant: "dark" },
+  );
+  assert.deepEqual(textBoxAppearanceFromPayload({ textColor: "rose" }), {
+    textColor: "rose",
   });
   assert.deepEqual(
     textBoxAppearanceFromPayload({ color: "sage", model: "lined" }),
@@ -46,7 +49,7 @@ test("appearance parses from payload, off-palette values dropped", () => {
   );
   // Raw colours / CSS / junk can never ride into rendering.
   assert.deepEqual(
-    textBoxAppearanceFromPayload({ c: "#ff0000", m: "url(evil)" }),
+    textBoxAppearanceFromPayload({ c: "#ff0000", tc: "red", m: "url(evil)" }),
     {},
   );
   assert.deepEqual(textBoxAppearanceFromPayload({ c: 42, m: null }), {});
@@ -67,5 +70,13 @@ test("stored fields omit the default colour, keep a chosen model", () => {
   assert.deepEqual(
     textBoxAppearanceFields({ color: "graphite", variant: "plain" }),
     { c: "graphite", m: "plain" },
+  );
+  // Text colour is stored whenever chosen (no default to omit).
+  assert.deepEqual(textBoxAppearanceFields({ textColor: "ice" }), {
+    tc: "ice",
+  });
+  assert.deepEqual(
+    textBoxAppearanceFields({ color: "sand", textColor: "plum" }),
+    { c: "sand", tc: "plum" },
   );
 });

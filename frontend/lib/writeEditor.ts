@@ -10,9 +10,11 @@
 // <div data-kind="divider" contenteditable="false">❦</div>, and boxed
 // templates <div data-kind="chat|document|system|note|status"
 // class="nv-box">
-// with editable name/title/line spans plus contenteditable="false"
-// action buttons (add row, switch side, remove row) that the
-// serializer ignores. Inline:
+// with editable name/title/line spans only — a box is a bubble
+// object (Rizieq, 2026-12-18): click it to select/edit, and its
+// customization (colour, text colour, model, placement, add /
+// remove row, delete) lives in the editor toolbar that swaps in
+// while it is selected, never as chrome inside the box. Inline:
 // <strong>/<em>/<u> and bible token spans
 // <span class="nv-bible-token" contenteditable="false"
 //       data-bible-id="…" data-bible-name="…">Name</span>.
@@ -36,13 +38,6 @@ import {
 } from "./textBoxes";
 import { statusBarPercent, statusSheetRenderData } from "./statusSheet";
 import {
-  DEFAULT_TEXT_BOX_COLOR,
-  DEFAULT_TEXT_BOX_VARIANT,
-  TEXT_BOX_COLORS,
-  TEXT_BOX_COLOR_LABELS,
-  TEXT_BOX_COLOR_SWATCHES,
-  TEXT_BOX_VARIANTS,
-  TEXT_BOX_VARIANT_LABELS,
   isTextBoxColor,
   isTextBoxVariant,
   type TextBoxColor,
@@ -104,58 +99,13 @@ export function inlineToHtml(text: string): string {
 // ---------------------------------------------------------------------------
 
 export interface TextBoxLabels {
-  addBubble: string;
-  addLine: string;
-  toggleSide: string;
-  removeRow: string;
   senderPlaceholder: string;
-  addStat: string;
-  /** Style-bar group label ("Warna & model kotak"). */
-  style: string;
-  colors: Record<TextBoxColor, string>;
-  variants: Record<TextBoxVariant, string>;
-}
-
-function styleLabels(lang: "id" | "en"): Pick<TextBoxLabels, "colors" | "variants"> {
-  const colors = {} as Record<TextBoxColor, string>;
-  for (const color of TEXT_BOX_COLORS) colors[color] = TEXT_BOX_COLOR_LABELS[color][lang];
-  const variants = {} as Record<TextBoxVariant, string>;
-  for (const variant of TEXT_BOX_VARIANTS) {
-    variants[variant] = TEXT_BOX_VARIANT_LABELS[variant][lang];
-  }
-  return { colors, variants };
 }
 
 export const TEXT_BOX_LABELS: Record<"id" | "en", TextBoxLabels> = {
-  id: {
-    addBubble: "+ Pesan",
-    addLine: "+ Baris",
-    toggleSide: "Pindah sisi kiri/kanan",
-    removeRow: "Hapus baris ini",
-    senderPlaceholder: "Nama pengirim",
-    addStat: "+ Stat",
-    style: "Warna & model kotak",
-    ...styleLabels("id"),
-  },
-  en: {
-    addBubble: "+ Message",
-    addLine: "+ Line",
-    toggleSide: "Switch left/right side",
-    removeRow: "Remove this row",
-    senderPlaceholder: "Sender name",
-    addStat: "+ Stat",
-    style: "Box colour & style",
-    ...styleLabels("en"),
-  },
+  id: { senderPlaceholder: "Nama pengirim" },
+  en: { senderPlaceholder: "Sender name" },
 };
-
-function boxActionButton(action: string, label: string, glyph: string): string {
-  return (
-    `<button type="button" class="nv-box-btn" contenteditable="false" ` +
-    `data-box-action="${action}" title="${escapeHtml(label)}" ` +
-    `aria-label="${escapeHtml(label)}">${escapeHtml(glyph)}</button>`
-  );
-}
 
 /** One chat bubble row (also used by the editor's add-bubble action). */
 export function chatBubbleHtml(bubble: ChatBubble, labels: TextBoxLabels): string {
@@ -163,8 +113,6 @@ export function chatBubbleHtml(bubble: ChatBubble, labels: TextBoxLabels): strin
     `<div class="nv-chat-row" data-side="${bubble.side}">` +
     `<span class="nv-box-name" data-placeholder="${escapeHtml(labels.senderPlaceholder)}">${inlineToHtml(bubble.from)}</span>` +
     `<span class="nv-chat-bubble">${inlineToHtml(bubble.text) || "<br>"}</span>` +
-    boxActionButton("side", labels.toggleSide, "⇄") +
-    boxActionButton("remove-row", labels.removeRow, "×") +
     `</div>`
   );
 }
@@ -174,7 +122,6 @@ export function boxLineHtml(text: string, labels: TextBoxLabels): string {
   return (
     `<div class="nv-box-line-row">` +
     `<span class="nv-box-line">${inlineToHtml(text) || "<br>"}</span>` +
-    boxActionButton("remove-row", labels.removeRow, "×") +
     `</div>`
   );
 }
@@ -194,50 +141,18 @@ export function statusRowHtml(
       ? `<span class="nv-status-bar" contenteditable="false" aria-hidden="true"><span class="nv-status-fill" style="width:${percent}%"></span></span>`
       : `<span class="nv-status-bar nv-status-bar-empty" contenteditable="false" aria-hidden="true"></span>`) +
     `<span class="nv-status-value">${escapeHtml(display)}</span>` +
-    boxActionButton("remove-row", labels.removeRow, "×") +
     `</div>`
   );
 }
 
-/**
- * Compact appearance bar inside the box (colour dots + model
- * chips). Editor-only chrome: contenteditable="false", hidden
- * until the box is active (data-active, globals.css), and ignored
- * by the serializer. Clicks land in handleBoxAction
- * ("color"/"variant") in WriteEditorClient.
- */
-export function boxStyleBarHtml(box: TextBox, labels: TextBoxLabels): string {
-  const color = box.color ?? DEFAULT_TEXT_BOX_COLOR;
-  const variant = box.variant ?? DEFAULT_TEXT_BOX_VARIANT;
-  const dots = TEXT_BOX_COLORS.map(
-    (value) =>
-      `<button type="button" class="nv-box-swatch" contenteditable="false" ` +
-      `data-box-action="color" data-value="${value}" ` +
-      `style="background:${TEXT_BOX_COLOR_SWATCHES[value]}" ` +
-      `title="${escapeHtml(labels.colors[value])}" ` +
-      `aria-label="${escapeHtml(labels.colors[value])}" ` +
-      `aria-pressed="${value === color}"></button>`,
-  ).join("");
-  const chips = TEXT_BOX_VARIANTS.map(
-    (value) =>
-      `<button type="button" class="nv-box-variant" contenteditable="false" ` +
-      `data-box-action="variant" data-value="${value}" ` +
-      `aria-pressed="${value === variant}">${escapeHtml(labels.variants[value])}</button>`,
-  ).join("");
-  return (
-    `<div class="nv-box-stylebar" contenteditable="false" role="group" ` +
-    `aria-label="${escapeHtml(labels.style)}">` +
-    `<span class="nv-box-stylebar-label">${escapeHtml(labels.style)}</span>` +
-    `<span class="nv-box-swatches">${dots}</span>` +
-    `<span class="nv-box-variants">${chips}</span></div>`
-  );
-}
-
-/** data-box-color / data-box-variant attrs for a customized box. */
+/** Appearance attrs for a customized box (colour/text/model). */
 function boxLookAttrs(box: TextBox): string {
   const color = box.color ? ` data-box-color="${box.color}"` : "";
+  const textColor = box.textColor
+    ? ` data-box-text-color="${box.textColor}"`
+    : "";
   const variant = box.variant ? ` data-box-variant="${box.variant}"` : "";
-  return color + variant;
+  return color + textColor + variant;
 }
 
 /** Boxed template → editable editor block HTML. */
@@ -245,7 +160,6 @@ export function textBoxToHtml(box: TextBox, labels: TextBoxLabels): string {
   const alignAttr =
     ` data-align="${box.align ?? defaultAlignForKind(box.kind)}"` +
     boxLookAttrs(box);
-  const styleBar = boxStyleBarHtml(box, labels);
   if (box.kind === "status") {
     const data = statusSheetRenderData(box.sheet);
     const rows = box.sheet.stats.map((stat) => statusRowHtml(stat, labels)).join("");
@@ -255,22 +169,19 @@ export function textBoxToHtml(box: TextBox, labels: TextBoxLabels): string {
       `<span class="nv-box-name nv-status-name" data-placeholder="${escapeHtml(labels.senderPlaceholder)}">${inlineToHtml(box.sheet.name)}</span>` +
       `<span class="nv-status-level">${escapeHtml(data.levelLabel ?? "")}</span></div>` +
       `<div class="nv-box-title nv-status-title">${inlineToHtml(box.sheet.title) || "<br>"}</div>` +
-      `${rows}` +
-      `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addStat)}</button>${styleBar}</div>`
+      `${rows}</div>`
     );
   }
   if (box.kind === "chat") {
     const rows = box.bubbles.map((bubble) => chatBubbleHtml(bubble, labels)).join("");
     return (
-      `<div data-kind="chat"${alignAttr} class="nv-box nv-box-chat">${rows}` +
-      `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addBubble)}</button>${styleBar}</div>`
+      `<div data-kind="chat"${alignAttr} class="nv-box nv-box-chat">${rows}</div>`
     );
   }
   const lines = box.lines.map((line) => boxLineHtml(line, labels)).join("");
   return (
     `<div data-kind="${box.kind}"${alignAttr} class="nv-box nv-box-${box.kind}">` +
-    `<div class="nv-box-title">${inlineToHtml(box.title) || "<br>"}</div>${lines}` +
-    `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addLine)}</button>${styleBar}</div>`
+    `<div class="nv-box-title">${inlineToHtml(box.title) || "<br>"}</div>${lines}</div>`
   );
 }
 
@@ -492,15 +403,24 @@ function blockAlignOf(node: DomNodeLike, kind: string): TextAlign {
 }
 
 /** Author-chosen colour/model stamped on the editor box element. */
-function boxLookOf(block: DomNodeLike): { color?: TextBoxColor; variant?: TextBoxVariant } {
+function boxLookOf(block: DomNodeLike): {
+  color?: TextBoxColor;
+  textColor?: TextBoxColor;
+  variant?: TextBoxVariant;
+} {
   const color =
     block.dataset?.boxColor ?? block.getAttribute?.("data-box-color") ?? undefined;
+  const textColor =
+    block.dataset?.boxTextColor ??
+    block.getAttribute?.("data-box-text-color") ??
+    undefined;
   const variant =
     block.dataset?.boxVariant ??
     block.getAttribute?.("data-box-variant") ??
     undefined;
   return {
     ...(isTextBoxColor(color) ? { color } : {}),
+    ...(isTextBoxColor(textColor) ? { textColor } : {}),
     ...(isTextBoxVariant(variant) ? { variant } : {}),
   };
 }
@@ -520,7 +440,6 @@ function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
       for (let i = 0; i < kids.length; i++) {
         const child = kids[i];
         if (child.nodeType !== 1) continue;
-        if (hasClass(child, "nv-box-stylebar")) continue;
         if (hasClass(child, "nv-status-name")) name = inlineOf(child);
         else if (hasClass(child, "nv-status-level")) {
           const digits = (child.textContent ?? "").replace(/[^0-9]/g, "");

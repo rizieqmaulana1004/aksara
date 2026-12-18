@@ -391,8 +391,9 @@ const BOX_LABELS: Record<TextBoxKind, { id: string; en: string }> = {
  * Boxed text template card (chat / document / system / note) —
  * shared by the reader and the editor preview. Flat ice blue,
  * light = white + ice blue, dark = graphite + ice blue. An
- * author-customized colour/model (lib/textBoxStyle.ts) stamps
- * data-box-color / data-box-variant on the same .nv-box element
+ * author-customized colour/text colour/model (lib/textBoxStyle.ts)
+ * stamps data-box-color / data-box-text-color / data-box-variant
+ * on the same .nv-box element
  * the editor uses; app/globals.css maps them to --box-* vars, so
  * reader, preview, and editor render the identical look.
  */
@@ -410,6 +411,7 @@ export function TextBoxCard({
   const alignCls = alignClass(align);
   const lookAttrs = {
     ...(box.color ? { "data-box-color": box.color } : {}),
+    ...(box.textColor ? { "data-box-text-color": box.textColor } : {}),
     ...(box.variant ? { "data-box-variant": box.variant } : {}),
   };
   if (box.kind === "chat") {

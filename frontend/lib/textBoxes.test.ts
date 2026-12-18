@@ -163,17 +163,19 @@ test("status sheet roundtrip through text-box line", () => {
   assert.equal(parseTextBoxLine("::status:: {bukan json}"), null);
 });
 
-test("colour/model appearance roundtrips for every kind", () => {
+test("colour/text-colour/model appearance roundtrips for every kind", () => {
   const boxes: TextBox[] = [
     {
       kind: "chat",
       color: "sage",
+      textColor: "plum",
       variant: "lined",
       bubbles: [{ from: "Raka", side: "right", text: "Hai" }],
     },
     {
       kind: "document",
       color: "sand",
+      textColor: "graphite",
       variant: "card",
       title: "Kontrak",
       lines: ["Pasal 1"],
@@ -181,6 +183,7 @@ test("colour/model appearance roundtrips for every kind", () => {
     {
       kind: "system",
       color: "plum",
+      textColor: "ice",
       variant: "dark",
       title: "Notifikasi Sistem",
       lines: ["Level naik!"],
@@ -188,6 +191,7 @@ test("colour/model appearance roundtrips for every kind", () => {
     {
       kind: "note",
       color: "rose",
+      textColor: "sage",
       variant: "plain",
       title: "Catatan",
       lines: ["Hari ini…"],
@@ -195,6 +199,7 @@ test("colour/model appearance roundtrips for every kind", () => {
     {
       kind: "status",
       color: "graphite",
+      textColor: "sand",
       variant: "dark",
       sheet: {
         name: "Raka",

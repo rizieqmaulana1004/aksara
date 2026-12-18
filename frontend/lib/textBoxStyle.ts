@@ -6,15 +6,16 @@
 // story's mood without breaking the platform's flat, professional
 // look.
 //
-// Storage: two optional fields in the box JSON payload
-// (lib/textBoxes.ts) — "c" colour, "m" model — e.g.
-//   ::sistem:: {"c":"sand","m":"dark","t":"…","l":["…"]}
+// Storage: optional fields in the box JSON payload
+// (lib/textBoxes.ts) — "c" box colour, "tc" text colour,
+// "m" model — e.g.
+//   ::sistem:: {"c":"sand","tc":"plum","m":"dark","t":"…","l":["…"]}
 // Absent fields = the classic ice-blue kind look, so old chapters
 // render byte-identically. Unknown values are dropped on parse
 // (allowlist only; authors can never inject raw colours/CSS).
 //
 // Rendering: editor and reader both stamp data-box-color /
-// data-box-variant on the .nv-box element; app/globals.css maps
+// data-box-text-color / data-box-variant on the .nv-box element; app/globals.css maps
 // them to --box-* custom properties, so what the author picks in
 // the editor is exactly what readers see (light + dark mode).
 //
@@ -32,6 +33,8 @@ export type TextBoxVariant = "plain" | "lined" | "card" | "dark";
 
 export interface TextBoxAppearance {
   color?: TextBoxColor;
+  /** Author-chosen text colour; absent = classic per-kind text. */
+  textColor?: TextBoxColor;
   variant?: TextBoxVariant;
 }
 
@@ -105,16 +108,18 @@ export function isTextBoxVariant(value: unknown): value is TextBoxVariant {
 }
 
 /**
- * Appearance from a parsed box payload ("c"/"m", long aliases
- * "color"/"model" accepted). Anything off-palette is dropped.
+ * Appearance from a parsed box payload ("c"/"tc"/"m", long aliases
+ * "color"/"textColor"/"model" accepted). Off-palette is dropped.
  */
 export function textBoxAppearanceFromPayload(
   data: Record<string, unknown>,
 ): TextBoxAppearance {
   const appearance: TextBoxAppearance = {};
   const color = data.c ?? data.color;
+  const textColor = data.tc ?? data.textColor;
   const variant = data.m ?? data.model ?? data.variant;
   if (isTextBoxColor(color)) appearance.color = color;
+  if (isTextBoxColor(textColor)) appearance.textColor = textColor;
   if (isTextBoxVariant(variant)) appearance.variant = variant;
   return appearance;
 }
@@ -127,11 +132,12 @@ export function textBoxAppearanceFromPayload(
  */
 export function textBoxAppearanceFields(
   appearance: TextBoxAppearance,
-): { c?: TextBoxColor; m?: TextBoxVariant } {
-  const fields: { c?: TextBoxColor; m?: TextBoxVariant } = {};
+): { c?: TextBoxColor; tc?: TextBoxColor; m?: TextBoxVariant } {
+  const fields: { c?: TextBoxColor; tc?: TextBoxColor; m?: TextBoxVariant } = {};
   if (appearance.color && appearance.color !== DEFAULT_TEXT_BOX_COLOR) {
     fields.c = appearance.color;
   }
+  if (appearance.textColor) fields.tc = appearance.textColor;
   if (appearance.variant) fields.m = appearance.variant;
   return fields;
 }

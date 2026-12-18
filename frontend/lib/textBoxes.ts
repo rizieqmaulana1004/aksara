@@ -14,7 +14,8 @@
 //   ::sistem:: {"t":"Notifikasi Sistem","l":["Level naik!"]}
 //   ::catatan:: {"t":"Catatan Harian","l":["Hari ini …"]}
 //   ::status:: {"n":"Raka","lv":12,"s":[{"k":"HP","v":80,"m":100}]}
-// Appearance (colour "c" + model "m", lib/textBoxStyle.ts) rides in
+// Appearance (box colour "c", text colour "tc", model "m";
+// lib/textBoxStyle.ts) rides in
 // the same payload for every kind; absent = classic ice-blue look.
 //              (status sheet, format in lib/statusSheet.ts)
 //
@@ -66,6 +67,7 @@ export interface ChatBubble {
 /** Author-chosen colour/model (lib/textBoxStyle.ts); absent = classic. */
 export interface TextBoxLook {
   color?: TextBoxColor;
+  textColor?: TextBoxColor;
   variant?: TextBoxVariant;
 }
 

@@ -267,6 +267,19 @@ import {
   textBoxTemplate,
   type TextBoxKind,
 } from "@/lib/textBoxes";
+import {
+  DEFAULT_TEXT_BOX_COLOR,
+  DEFAULT_TEXT_BOX_VARIANT,
+  TEXT_BOX_COLORS,
+  TEXT_BOX_COLOR_LABELS,
+  TEXT_BOX_COLOR_SWATCHES,
+  TEXT_BOX_VARIANTS,
+  TEXT_BOX_VARIANT_LABELS,
+  isTextBoxColor,
+  isTextBoxVariant,
+  type TextBoxColor,
+  type TextBoxVariant,
+} from "@/lib/textBoxStyle";
 
 interface WriteEditorClientProps {
   slug: string;
@@ -505,7 +518,31 @@ const ICON = {
     </>
   ),
   refresh: <path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4" />,
+  // Box-customization toolbar (selected text box, 2026-12-18).
+  palette: (
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.9 0-.8-.6-1.3-.6-2.1 0-.9.7-1.5 1.8-1.5H17a4.5 4.5 0 0 0 4.5-4.5C21.5 6.6 17.2 3 12 3z" />
+      <circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="16.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  layers: <path d="m12 3 9 5-9 5-9-5 9-5zM3 13l9 5 9-5" />,
+  position: <path d="M8 7l-4 5 4 5M16 7l4 5-4 5M12 4v16" />,
+  trash: <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7M10 11v6M14 11v6" />,
+  check: <path d="m4.5 12.5 5 5 10-11" />,
+  minus: <path d="M5 12h14" />,
 } as const;
+
+/** Selected text box: the bubble object the caret is inside. */
+interface SelectedBoxInfo {
+  kind: TextBoxKind;
+  color: TextBoxColor;
+  textColor: TextBoxColor | null;
+  variant: TextBoxVariant;
+  /** Chat bubble placement at the caret (chat boxes only). */
+  side: "left" | "right" | "center" | null;
+}
 
 /** Plain-text rendering of a structured doc for the preview pane. */
 function structuredPreviewText(doc: StructuredDoc, t: Dict): string {
@@ -1092,6 +1129,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [quickJumpQuery, setQuickJumpQuery] = useState("");
   const [quickJumpIndex, setQuickJumpIndex] = useState(0);
   const [activeBlockIndex, setActiveBlockIndex] = useState(0);
+  // Selected text box (bubble object): while set, the writing
+  // toolbar swaps to box customization (Rizieq, 2026-12-18).
+  const [selectedBox, setSelectedBox] = useState<SelectedBoxInfo | null>(null);
+  const [boxPanel, setBoxPanel] = useState<"color" | "model" | "position" | null>(null);
+  const [boxDeleteArmed, setBoxDeleteArmed] = useState(false);
   const [preview, setPreview] = useState<{
     body: string;
     heading: string;
@@ -5006,9 +5048,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       const row = holder.firstElementChild as HTMLElement | null;
       if (!row) return;
-      const addButton = box.querySelector("[data-box-action='add']");
       if (afterRow) afterRow.after(row);
-      else if (addButton) addButton.before(row);
       else box.appendChild(row);
       focusBoxField(
         row.querySelector<HTMLElement>(
@@ -5047,80 +5087,204 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     });
   }, []);
 
-  // Clicks on the in-box action buttons (add / switch side / remove).
-  const handleBoxAction = useCallback(
-    (button: HTMLElement): boolean => {
-      const box = button.closest<HTMLElement>(".nv-box");
-      if (!box) return false;
-      const action = button.dataset.boxAction;
-      if (action === "color" || action === "variant") {
-        // Appearance bar: stamp the choice on the box element; the
-        // serializer stores it in the payload ("c"/"m") and the
-        // shared CSS repaints editor + reader identically.
-        const value = button.dataset.value;
-        if (!value) return false;
-        if (action === "color") box.dataset.boxColor = value;
-        else box.dataset.boxVariant = value;
-        box
-          .querySelectorAll<HTMLElement>(`[data-box-action="${action}"]`)
-          .forEach((peer) =>
-            peer.setAttribute(
-              "aria-pressed",
-              String(peer.dataset.value === value),
-            ),
-          );
-        markDirty();
-        return true;
-      }
-      if (action === "add") {
-        addBoxRow(box);
-        return true;
-      }
-      const row = button.closest<HTMLElement>(
+  // --- Selected-box customization toolbar (Rizieq, 2026-12-18) ---
+  // A text box is a bubble object: click it and the caret edits its
+  // contents while the writing toolbar swaps to customization
+  // (colour, text colour, model, placement, add/remove row,
+  // delete). Click outside and normal narration + toolbar return.
+  // Toolbar buttons preventDefault on mousedown, so the selection
+  // (and therefore the box) survives every tap.
+  const currentBox = useCallback((): HTMLElement | null => {
+    const block = currentBlock();
+    if (block?.classList.contains("nv-box")) return block;
+    const saved = savedRangeRef.current;
+    const node =
+      saved?.startContainer instanceof HTMLElement
+        ? saved.startContainer
+        : saved?.startContainer.parentElement;
+    return node?.closest<HTMLElement>(".nv-box") ?? null;
+  }, [currentBlock]);
+
+  const currentBoxRow = useCallback(
+    (box: HTMLElement): HTMLElement | null => {
+      const sel = window.getSelection();
+      const anchor =
+        sel?.anchorNode instanceof HTMLElement
+          ? sel.anchorNode
+          : sel?.anchorNode?.parentElement;
+      const row = anchor?.closest<HTMLElement>(
         ".nv-chat-row, .nv-box-line-row, .nv-status-row",
       );
-      if (action === "side" && row) {
-        row.dataset.side =
-          row.dataset.side === "left"
-            ? "right"
-            : row.dataset.side === "right"
-              ? "center"
-              : "left";
-        markDirty();
-        return true;
-      }
-      if (action === "remove-row" && row) {
-        const rows = box.querySelectorAll(
-          ".nv-chat-row, .nv-box-line-row, .nv-status-row",
-        );
-        if (rows.length <= 1) {
-          // Last row: clear it instead of leaving a broken box.
-          row
-            .querySelectorAll<HTMLElement>(
-              ".nv-box-name, .nv-chat-bubble, .nv-box-line, .nv-status-label, .nv-status-value",
-            )
-            .forEach((field) => {
-              field.innerHTML = "<br>";
-            });
-        } else {
-          const prev = row.previousElementSibling;
-          row.remove();
-          if (prev instanceof HTMLElement) {
-            focusBoxField(
-              prev.querySelector<HTMLElement>(
-                ".nv-chat-bubble, .nv-box-line, .nv-status-label",
-              ),
-            );
-          }
-        }
-        syncStatusBars();
-        markDirty();
-        return true;
-      }
-      return false;
+      if (row && box.contains(row)) return row;
+      const rows = box.querySelectorAll<HTMLElement>(
+        ".nv-chat-row, .nv-box-line-row, .nv-status-row",
+      );
+      return rows[rows.length - 1] ?? null;
     },
-    [addBoxRow, focusBoxField, markDirty, syncStatusBars],
+    [],
   );
+
+  /** Mirror the box element's look into toolbar state. */
+  const syncSelectedBox = useCallback((box: HTMLElement | null) => {
+    if (!box) {
+      setSelectedBox((prev) => (prev === null ? prev : null));
+      setBoxPanel(null);
+      setBoxDeleteArmed(false);
+      return;
+    }
+    const sel = window.getSelection();
+    const anchor =
+      sel?.anchorNode instanceof HTMLElement
+        ? sel.anchorNode
+        : sel?.anchorNode?.parentElement;
+    const row = anchor?.closest<HTMLElement>(".nv-chat-row");
+    const side =
+      box.dataset.kind === "chat"
+        ? row?.dataset.side === "right"
+          ? "right"
+          : row?.dataset.side === "center"
+            ? "center"
+            : "left"
+        : null;
+    const next: SelectedBoxInfo = {
+      kind: (box.dataset.kind as TextBoxKind) ?? "note",
+      color: isTextBoxColor(box.dataset.boxColor)
+        ? box.dataset.boxColor
+        : DEFAULT_TEXT_BOX_COLOR,
+      textColor: isTextBoxColor(box.dataset.boxTextColor)
+        ? box.dataset.boxTextColor
+        : null,
+      variant: isTextBoxVariant(box.dataset.boxVariant)
+        ? box.dataset.boxVariant
+        : DEFAULT_TEXT_BOX_VARIANT,
+      side,
+    };
+    setSelectedBox((prev) =>
+      prev &&
+      prev.kind === next.kind &&
+      prev.color === next.color &&
+      prev.textColor === next.textColor &&
+      prev.variant === next.variant &&
+      prev.side === next.side
+        ? prev
+        : next,
+    );
+  }, []);
+
+  const applyBoxLook = useCallback(
+    (
+      field: "color" | "textColor" | "variant",
+      value: TextBoxColor | TextBoxVariant | null,
+    ) => {
+      const box = currentBox();
+      if (!box) return;
+      // Stamp the choice on the box element; the serializer stores
+      // it in the payload ("c"/"tc"/"m") and the shared CSS
+      // repaints editor + reader identically.
+      if (field === "color") {
+        if (value) box.dataset.boxColor = value;
+        else delete box.dataset.boxColor;
+      } else if (field === "textColor") {
+        if (value) box.dataset.boxTextColor = value;
+        else delete box.dataset.boxTextColor;
+      } else if (value) {
+        box.dataset.boxVariant = value;
+      }
+      syncSelectedBox(box);
+      markDirty();
+    },
+    [currentBox, markDirty, syncSelectedBox],
+  );
+
+  const setBoxSide = useCallback(
+    (side: "left" | "right" | "center") => {
+      const box = currentBox();
+      if (!box || box.dataset.kind !== "chat") return;
+      const row = currentBoxRow(box);
+      if (!row) return;
+      row.dataset.side = side;
+      syncSelectedBox(box);
+      markDirty();
+    },
+    [currentBox, currentBoxRow, markDirty, syncSelectedBox],
+  );
+
+  const addSelectedBoxRow = useCallback(() => {
+    const box = currentBox();
+    if (!box) return;
+    addBoxRow(box, currentBoxRow(box));
+  }, [addBoxRow, currentBox, currentBoxRow]);
+
+  const removeSelectedBoxRow = useCallback(() => {
+    const box = currentBox();
+    if (!box) return;
+    const row = currentBoxRow(box);
+    if (!row) return;
+    const rows = box.querySelectorAll(
+      ".nv-chat-row, .nv-box-line-row, .nv-status-row",
+    );
+    if (rows.length <= 1) {
+      // Last row: clear it instead of leaving a broken box.
+      row
+        .querySelectorAll<HTMLElement>(
+          ".nv-box-name, .nv-chat-bubble, .nv-box-line, .nv-status-label, .nv-status-value",
+        )
+        .forEach((field) => {
+          field.innerHTML = "<br>";
+        });
+      focusBoxField(
+        row.querySelector<HTMLElement>(
+          ".nv-box-name, .nv-chat-bubble, .nv-box-line, .nv-status-label",
+        ),
+      );
+    } else {
+      const prev = row.previousElementSibling;
+      row.remove();
+      if (prev instanceof HTMLElement) {
+        focusBoxField(
+          prev.querySelector<HTMLElement>(
+            ".nv-chat-bubble, .nv-box-line, .nv-status-label",
+          ),
+        );
+      }
+    }
+    syncStatusBars();
+    markDirty();
+  }, [currentBox, currentBoxRow, focusBoxField, markDirty, syncStatusBars]);
+
+  const deleteSelectedBox = useCallback(() => {
+    const box = currentBox();
+    if (!box) return;
+    if (!boxDeleteArmed) {
+      setBoxDeleteArmed(true);
+      return;
+    }
+    setBoxDeleteArmed(false);
+    setBoxPanel(null);
+    // Land the caret on the narration paragraph after (or before)
+    // the box so writing continues seamlessly.
+    let target = box.nextElementSibling;
+    if (!(target instanceof HTMLElement) || isEscapeBlockKind(target.dataset.kind)) {
+      target = box.previousElementSibling;
+    }
+    box.remove();
+    if (target instanceof HTMLElement && !isEscapeBlockKind(target.dataset.kind)) {
+      placeCaret(target, 0);
+    } else {
+      const p = makeEscapeParagraph();
+      editorRef.current?.appendChild(p);
+      placeCaret(p, 0);
+    }
+    setSelectedBox(null);
+    markDirty();
+  }, [boxDeleteArmed, currentBox, makeEscapeParagraph, markDirty, placeCaret]);
+
+  const finishBoxEditing = useCallback(() => {
+    const box = currentBox();
+    setBoxPanel(null);
+    setBoxDeleteArmed(false);
+    if (box) exitBoxToParagraph(box);
+  }, [currentBox, exitBoxToParagraph]);
 
   // Enter inside a box: title/name → first body field; bubble/line →
   // new bubble/line below. Returns true when handled.
@@ -6673,20 +6837,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         const sel = window.getSelection();
         if (!editor || !sel?.rangeCount || !sel.anchorNode) return;
         if (!editor.contains(sel.anchorNode)) {
-          // Caret left the editor: no box stays "active" (its
-          // colour/model bar must not linger).
+          // Caret left the editor: no box stays selected and the
+          // customization toolbar swaps back to writing tools.
           editor.querySelectorAll<HTMLElement>(".nv-box").forEach((box) => {
             if (box.dataset.active !== "false") box.dataset.active = "false";
           });
+          syncSelectedBox(null);
           return;
         }
         savedRangeRef.current = sel.getRangeAt(0).cloneRange();
         const block = currentBlock();
-        // The active text box shows its colour/model style bar.
+        // The selected text box (bubble object) gets the ice
+        // outline and the customization toolbar.
         editor.querySelectorAll<HTMLElement>(".nv-box").forEach((box) => {
           const active = box === block ? "true" : "false";
           if (box.dataset.active !== active) box.dataset.active = active;
         });
+        syncSelectedBox(
+          block?.classList.contains("nv-box") ? block : null,
+        );
         if (block) {
           const index = Array.from(editor.children).indexOf(block);
           if (index >= 0 && index !== activeBlockRef.current) {
@@ -6765,7 +6934,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       cancelAnimationFrame(raf);
       document.removeEventListener("selectionchange", onSelectionChange);
     };
-  }, [currentBlock, lang, scheduleResumeSave]);
+  }, [currentBlock, lang, scheduleResumeSave, syncSelectedBox]);
 
   // Focus mode polish: optionally dim every paragraph except the
   // active one, with a smooth opacity transition. The editor DOM is
@@ -7040,6 +7209,133 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   );
   const railDivider = (
     <span aria-hidden="true" className="my-px h-px w-6 shrink-0 bg-ice-deep/15 max-sm:mx-1 max-sm:h-6 max-sm:w-px dark:bg-white/15" />
+  );
+
+  // Box-customization tools: replace the writing toolbar while a
+  // text box is selected (mobile bottom bar + desktop rail alike).
+  const boxTools: {
+    key: string;
+    label: string;
+    short: string;
+    icon: ReactNode;
+    onClick: () => void;
+    active?: boolean;
+    danger?: boolean;
+  }[] = selectedBox
+    ? [
+        {
+          key: "color",
+          label: t.wrBoxColor,
+          short: t.wrBoxColor,
+          icon: <RailIcon path={ICON.palette} />,
+          onClick: () =>
+            setBoxPanel((panel) => (panel === "color" ? null : "color")),
+          active: boxPanel === "color",
+        },
+        {
+          key: "model",
+          label: t.wrBoxModel,
+          short: t.wrBoxModel,
+          icon: <RailIcon path={ICON.layers} />,
+          onClick: () =>
+            setBoxPanel((panel) => (panel === "model" ? null : "model")),
+          active: boxPanel === "model",
+        },
+        ...(selectedBox.kind === "chat"
+          ? [
+              {
+                key: "position",
+                label: t.wrBoxPosition,
+                short: t.wrBoxPosition,
+                icon: <RailIcon path={ICON.position} />,
+                onClick: () =>
+                  setBoxPanel((panel) =>
+                    panel === "position" ? null : "position",
+                  ),
+                active: boxPanel === "position",
+              },
+            ]
+          : [
+              {
+                key: "align",
+                label: `${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`,
+                short: lang === "id" ? "Rata" : "Align",
+                icon: <AlignIcon align={marks.align} />,
+                onClick: cycleAlign,
+                active: marks.align !== defaultAlignForKind(marks.kind),
+              },
+            ]),
+        {
+          key: "add",
+          label:
+            selectedBox.kind === "chat"
+              ? t.wrBoxAddBubble
+              : selectedBox.kind === "status"
+                ? lang === "id"
+                  ? "+ Stat"
+                  : "+ Stat"
+                : t.wrBoxAddLine,
+          short: t.wrBoxAdd,
+          icon: <RailIcon path={ICON.plus} />,
+          onClick: addSelectedBoxRow,
+        },
+        {
+          key: "remove-row",
+          label: t.wrBoxRemoveRow,
+          short: lang === "id" ? "Baris" : "Row",
+          icon: <RailIcon path={ICON.minus} />,
+          onClick: removeSelectedBoxRow,
+        },
+        {
+          key: "delete",
+          label: boxDeleteArmed ? t.wrBoxDeleteConfirm : t.wrBoxDelete,
+          short: boxDeleteArmed
+            ? t.wrBoxDeleteConfirm
+            : lang === "id"
+              ? "Hapus"
+              : "Delete",
+          icon: <RailIcon path={ICON.trash} />,
+          onClick: deleteSelectedBox,
+          active: boxDeleteArmed,
+          danger: true,
+        },
+        {
+          key: "done",
+          label: t.wrBoxDone,
+          short: t.wrBoxDone,
+          icon: <RailIcon path={ICON.check} />,
+          onClick: finishBoxEditing,
+        },
+      ]
+    : [];
+
+  const boxSwatch = (
+    value: TextBoxColor | null,
+    pressed: boolean,
+    label: string,
+    onPick: () => void,
+  ) => (
+    <button
+      key={value ?? "default"}
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onPick}
+      style={
+        value
+          ? { background: TEXT_BOX_COLOR_SWATCHES[value] }
+          : undefined
+      }
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ring-1 transition active:scale-95 ${
+        value
+          ? "ring-black/10 dark:ring-white/20"
+          : "bg-white text-ink/60 ring-ice-deep/25 dark:bg-graphite dark:text-white/60 dark:ring-white/25"
+      } ${pressed ? "ring-2 ring-ice-deep ring-offset-2 ring-offset-white dark:ring-ice-bright dark:ring-offset-graphite" : ""}`}
+    >
+      {value ? null : "∅"}
+    </button>
   );
 
   const chapterListItem = (chapter: StudioChapterMeta) => {
@@ -8013,9 +8309,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             only its floating graph toolbar over it. */}
         {!focusMode && !isStructureDoc && (
           <nav
-            aria-label={t.wrShortcuts}
+            aria-label={selectedBox ? t.wrBoxToolbar : t.wrShortcuts}
             className="z-30 flex min-h-0 w-11 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1 py-1.5 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:py-1 [&::-webkit-scrollbar]:hidden"
           >
+            {selectedBox ? (
+              <>
+                {boxTools.map((tool) =>
+                  railButton(tool.label, tool.icon, tool.onClick, tool.active),
+                )}
+              </>
+            ) : (
+              <>
             {railButton(`${t.wrBold} (\`${lang === "id" ? "tebal" : "bold"})`, <span className="text-[17px] font-semibold leading-none">B</span>, () => exec("bold"), marks.bold)}
             {railButton(`${t.wrItalic} (\`${lang === "id" ? "miring" : "italic"})`, <span className="font-reader text-[18px] italic leading-none">I</span>, () => exec("italic"), marks.italic)}
             {railButton(`${t.wrUnderline} (\`${t.cmdAliasUnderline})`, <span className="text-[17px] leading-none underline decoration-2 underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
@@ -8041,6 +8345,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
             {railButton(cs.pinDocument, <RailIcon path={ICON.pin} />, () => setPinPickerOpen(true), pin !== null)}
             {railButton(`${cs.quickJump} (Ctrl+P)`, <RailIcon path={ICON.search} />, () => { setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); })}
+              </>
+            )}
           </nav>
         )}
 
@@ -8060,14 +8366,45 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             (keyboardInset), safe-area aware. Desktop uses the rail. */}
         {!focusMode && !isStructureDoc && (
           <nav
-            aria-label={t.wrMobileBarLabel}
+            aria-label={selectedBox ? t.wrBoxToolbar : t.wrMobileBarLabel}
             style={
               keyboardInset > 0
                 ? { transform: `translateY(-${keyboardInset}px)` }
                 : undefined
             }
-            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t border-ice-deep/15 bg-white px-2 pt-1.5 transition-transform duration-150 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:hidden"
+            className={`fixed inset-x-0 bottom-0 z-30 border-t border-ice-deep/15 bg-white px-2 pt-1.5 transition-transform duration-150 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:hidden ${
+              selectedBox
+                ? "flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                : "grid grid-cols-5 gap-1"
+            }`}
           >
+            {selectedBox ? (
+              boxTools.map((tool) => (
+                <button
+                  key={tool.key}
+                  type="button"
+                  aria-label={tool.label}
+                  aria-pressed={tool.active}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={tool.onClick}
+                  className={`flex min-h-[48px] min-w-[56px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 transition active:scale-95 ${
+                    tool.active
+                      ? tool.danger
+                        ? "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300"
+                        : "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
+                      : tool.danger
+                        ? "text-red-600/80 dark:text-red-300/80"
+                        : "text-ink/75 dark:text-white/75"
+                  }`}
+                >
+                  {tool.icon}
+                  <span aria-hidden="true" className="whitespace-nowrap text-[11px] font-semibold leading-none">
+                    {tool.short}
+                  </span>
+                </button>
+              ))
+            ) : (
+              <>
             {/* Dialog is the most-used helper and ~ is buried in
                 phone keyboards — prominent tap button instead
                 (Maulana). Typing , at paragraph start works too. */}
@@ -8169,7 +8506,118 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.redo} />
               <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Ulang" : "Redo"}</span>
             </button>
+              </>
+            )}
           </nav>
+        )}
+
+        {/* Box customization popover: colour (box + text), model,
+            or chat placement for the selected box. Rides above the
+            keyboard with the toolbar on phones. */}
+        {selectedBox && boxPanel && !focusMode && !isStructureDoc && (
+          <div
+            role="group"
+            aria-label={
+              boxPanel === "color"
+                ? t.wrBoxColor
+                : boxPanel === "model"
+                  ? t.wrBoxModel
+                  : t.wrBoxPosition
+            }
+            style={
+              keyboardInset > 0
+                ? { transform: `translateY(-${keyboardInset}px)` }
+                : undefined
+            }
+            className="aks-fade-in aks-menu-panel fixed bottom-[4.75rem] left-2 right-2 z-40 rounded-[10px] border border-ice-deep/15 bg-white p-3 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
+          >
+            {boxPanel === "color" && (
+              <div className="space-y-3">
+                <div>
+                  <p className="pb-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+                    {t.wrBoxColorBox}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {TEXT_BOX_COLORS.map((color) =>
+                      boxSwatch(
+                        color,
+                        selectedBox.color === color,
+                        TEXT_BOX_COLOR_LABELS[color][lang],
+                        () => applyBoxLook("color", color),
+                      ),
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <p className="pb-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+                    {t.wrBoxColorText}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {boxSwatch(
+                      null,
+                      selectedBox.textColor === null,
+                      t.wrBoxColorDefault,
+                      () => applyBoxLook("textColor", null),
+                    )}
+                    {TEXT_BOX_COLORS.map((color) =>
+                      boxSwatch(
+                        color,
+                        selectedBox.textColor === color,
+                        TEXT_BOX_COLOR_LABELS[color][lang],
+                        () => applyBoxLook("textColor", color),
+                      ),
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+            {boxPanel === "model" && (
+              <div className="flex flex-wrap gap-2">
+                {TEXT_BOX_VARIANTS.map((variant) => (
+                  <button
+                    key={variant}
+                    type="button"
+                    aria-pressed={selectedBox.variant === variant}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyBoxLook("variant", variant)}
+                    className={`min-h-[40px] rounded-full border px-3.5 text-sm font-semibold transition active:scale-95 ${
+                      selectedBox.variant === variant
+                        ? "border-ice-deep bg-ice-soft text-ice-deep dark:border-ice-bright dark:bg-ice/15 dark:text-ice-bright"
+                        : "border-ice-deep/20 text-ink/70 dark:border-white/15 dark:text-white/70"
+                    }`}
+                  >
+                    {TEXT_BOX_VARIANT_LABELS[variant][lang]}
+                  </button>
+                ))}
+              </div>
+            )}
+            {boxPanel === "position" && (
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["left", t.wrBoxSideLeft],
+                    ["center", t.wrBoxSideCenter],
+                    ["right", t.wrBoxSideRight],
+                  ] as const
+                ).map(([side, label]) => (
+                  <button
+                    key={side}
+                    type="button"
+                    aria-pressed={selectedBox.side === side}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setBoxSide(side)}
+                    className={`min-h-[40px] flex-1 rounded-full border px-3.5 text-sm font-semibold transition active:scale-95 ${
+                      selectedBox.side === side
+                        ? "border-ice-deep bg-ice-soft text-ice-deep dark:border-ice-bright dark:bg-ice/15 dark:text-ice-bright"
+                        : "border-ice-deep/20 text-ink/70 dark:border-white/15 dark:text-white/70"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {/* Boxed-template picker (rail desktop / bottom bar phone) */}
@@ -8679,11 +9127,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               onKeyUp={onEditorKeyUp}
               onPaste={onEditorPaste}
               onMouseDown={(e) => {
-                // Keep the caret where it is when tapping box buttons.
-                if ((e.target as HTMLElement).closest("[data-box-action]")) {
-                  e.preventDefault();
-                  return;
-                }
                 // Click/tap on blank editor area outside any block
                 // (below/above the text, gaps between blocks): the
                 // browser would drop the caret inside the nearest
@@ -8724,8 +9167,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 }
               }}
               onClick={(e) => {
-                const boxButton = (e.target as HTMLElement).closest<HTMLElement>("[data-box-action]");
-                if (boxButton && handleBoxAction(boxButton)) return;
                 const token = (e.target as HTMLElement).closest<HTMLElement>(".nv-bible-token");
                 if (token) openTokenPopover(token);
                 // Clicking into earlier text pauses centering for
