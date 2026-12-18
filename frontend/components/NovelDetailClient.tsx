@@ -286,7 +286,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               <>
                 {/* Read button left, Baca Nanti beside it;
                     last-read chapter under the row. */}
-                <div className="mt-6 flex items-stretch gap-1.5 sm:gap-2.5">
+                <div className="mt-8 flex items-stretch gap-1.5 sm:gap-2.5">
                   <Link
                     href={`/novel/${novel.slug}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
                     className="aks-btn-primary flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap px-1.5 text-[12px] min-[400px]:px-4 min-[400px]:text-[15px] sm:flex-none sm:min-w-[260px] sm:px-6 sm:text-[16px]"
