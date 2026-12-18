@@ -175,18 +175,32 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   // Opening a bottom group does not close Bab & Dokumen.
   assert.ok(editor.includes("const [chaptersGroupOpen, setChaptersGroupOpen]"));
   assert.ok(editor.includes("const [drawerBottomGroup, setDrawerBottomGroup]"));
-  // Rizieq 2026-12-18: Pengaturan moved out of Novel Ini to beside
-  // the back-to-Studio link, with a gear icon, same panel.
-  assert.ok(
-    !editor.includes(
-      '<DrawerRow label={t.wrSettings} onClick={() => openToolsPanel("settings")} />',
-    ),
-    "Pengaturan no longer inside Novel Ini",
-  );
+  // Rizieq 2026-12-18: gear Pengaturan beside the back-to-Studio
+  // link opens writing-comfort settings (focus mode, font size,
+  // spacing, column, tint), NOT chapter settings; Pengaturan Bab
+  // lives back inside Novel Ini. Drawer headline/logo removed,
+  // close button alone top-right, novel title stays.
   const gearAt = editor.indexOf("<RailIcon path={ICON.gear} />");
   assert.ok(gearAt > backAt, "gear Pengaturan beside back link");
   assert.ok(
-    editor.slice(gearAt, gearAt + 200).includes("{t.wrSettings}"),
-    "gear button labeled Pengaturan",
+    editor.slice(Math.max(0, gearAt - 400), gearAt + 200).includes(
+      'onClick={() => openToolsPanel("comfort")}',
+    ),
+    "gear opens comfort panel",
   );
+  assert.ok(
+    editor.includes("label={t.wrSettingsTitle}") &&
+      editor.includes('onClick={() => openToolsPanel("settings")}'),
+    "Pengaturan Bab back inside Novel Ini",
+  );
+  assert.ok(
+    editor.includes("checked={focusMode}") &&
+      editor.includes("{t.wrFocusDesc}"),
+    "focus mode toggle inside comfort panel",
+  );
+  const drawerAt = editor.indexOf("aks-drawer-panel absolute inset-y-0 left-0");
+  const drawerHead = editor.slice(drawerAt, drawerAt + 900);
+  assert.ok(!drawerHead.includes("<Logo />"), "no logo headline in drawer");
+  assert.ok(drawerHead.includes("justify-end"), "close button top-right");
+  assert.ok(drawerHead.includes("{novelTitle}"), "novel title stays");
 });

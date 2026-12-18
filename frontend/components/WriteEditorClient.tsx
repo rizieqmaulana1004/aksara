@@ -9549,8 +9549,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-open={sidebarOpen}
           className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[320px] max-w-[88vw] flex-col overflow-hidden border-r border-ink/10 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
-          <div className="flex shrink-0 items-center justify-between px-4 pt-4">
-            <Logo />
+          {/* No headline/logo in the drawer (Rizieq, 2026-12-18):
+              close button alone at the top-right corner. */}
+          <div className="flex shrink-0 items-center justify-end px-4 pt-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
@@ -9560,7 +9561,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.close} />
             </button>
           </div>
-          <p className="shrink-0 truncate px-4 pt-3 text-[15px] font-semibold leading-snug text-ink dark:text-white" title={novelTitle}>
+          <p className="shrink-0 truncate px-4 pt-1 text-[15px] font-semibold leading-snug text-ink dark:text-white" title={novelTitle}>
             {novelTitle}
           </p>
           {myNovels.length > 1 && (
@@ -9875,13 +9876,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     setQuickJumpOpen(true);
                   }}
                 />
-                <DrawerRow
-                  label={t.wrFocus}
-                  onClick={() => {
-                    setSidebarOpen(false);
-                    setFocusMode(true);
-                  }}
-                />
                 {pageKind === "chapter" && (
                   <DrawerRow
                     label={t.wrPreview}
@@ -9891,7 +9885,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     }}
                   />
                 )}
-                <DrawerRow label={cs.comfort} onClick={() => openToolsPanel("comfort")} />
                 {pageKind === "chapter" && chapterNumber !== null && (
                   <DrawerRow
                     label={s2("suggestionMode", "Mode Saran", "Suggestions")}
@@ -9964,6 +9957,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
             >
               <ul className="space-y-0.5">
+                {pageKind === "chapter" && (
+                  <DrawerRow
+                    label={t.wrSettingsTitle}
+                    onClick={() => openToolsPanel("settings")}
+                  />
+                )}
                 {[
                   { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
                   { href: "/studio?view=earnings", label: t.fanficOffersTitle },
@@ -9985,8 +9984,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </DrawerGroup>
           </div>
           {/* Back link + Pengaturan side by side (Rizieq,
-              2026-12-18): settings moved out of Novel Ini to the
-              drawer footer with a gear icon; same panel. */}
+              2026-12-18): the gear opens writing-comfort settings
+              (focus mode, font size, spacing, column, tint) — NOT
+              chapter settings, which live back in Novel Ini. */}
           <div className="flex shrink-0 items-center gap-1 border-t border-ink/10 bg-white px-2 py-2 [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
             <Link
               href="/studio"
@@ -9998,16 +9998,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             >
               ← {t.navStudio}
             </Link>
-            {pageKind === "chapter" && (
-              <button
-                type="button"
-                onClick={() => openToolsPanel("settings")}
-                className="flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white [&_svg]:h-[18px] [&_svg]:w-[18px]"
-              >
-                <RailIcon path={ICON.gear} />
-                {t.wrSettings}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => openToolsPanel("comfort")}
+              className="flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white [&_svg]:h-[18px] [&_svg]:w-[18px]"
+            >
+              <RailIcon path={ICON.gear} />
+              {t.wrSettings}
+            </button>
           </div>
         </div>
       </div>
@@ -10335,6 +10333,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <p className="text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
                 {cs.comfortHint}
               </p>
+              <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
+                <span>
+                  <span className="block text-sm font-semibold text-navy dark:text-white">
+                    {t.wrFocus}
+                  </span>
+                  <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    {t.wrFocusDesc}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={focusMode}
+                  onChange={(e) => {
+                    setFocusMode(e.target.checked);
+                    if (e.target.checked) setRightPanel(null);
+                  }}
+                  className="h-5 w-5 shrink-0 accent-[#0369a1]"
+                />
+              </label>
               {comfortSlider(
                 "font-size",
                 cs.fontSize,
