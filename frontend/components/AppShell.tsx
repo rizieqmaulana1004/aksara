@@ -174,10 +174,10 @@ function useNavItems(): NavItem[] {
       active: pathname.startsWith("/komunitas"),
     },
     // Event replaces Perpustakaan in the main nav; the library
-    // moved to the profile menu. Guests log in
-    // first (the events page is account-only).
+    // moved to the profile menu. The events
+    // page itself explains the login gate to guests.
     {
-      href: user ? "/acara" : "/login?next=%2Facara",
+      href: "/acara",
       label: t.navEvent,
       shortLabel: t.navEvent,
       icon: ICONS.events,
@@ -195,7 +195,7 @@ function useNavItems(): NavItem[] {
     // where the user picks Penulis/Editor/Penerjemah/Ilustrator/
     // Voice Over from the panel/cards there.
     {
-      href: user ? "/studio" : "/login?next=%2Fstudio",
+      href: "/studio",
       label: t.navStudio,
       shortLabel: t.navStudio,
       icon: ICONS.studio,
@@ -476,7 +476,7 @@ function SlimFooter() {
         { href: "/jelajahi?sort=updated", label: t.navUpdated },
         // Komunitas feed is public: guests go straight there.
         { href: "/komunitas", label: t.navCommunity },
-        { href: user ? "/acara" : "/login?next=%2Facara", label: t.navEvent },
+        { href: "/acara", label: t.navEvent },
         { href: "/marketplace", label: t.navMarketplace },
         { href: "/contracts", label: t.navContracts },
       ],
@@ -484,7 +484,7 @@ function SlimFooter() {
     {
       title: t.navStudio,
       links: [
-        { href: user ? "/studio" : "/login?next=%2Fstudio", label: t.studioRolesTitle },
+        { href: "/studio", label: t.studioRolesTitle },
         { href: user ? "/studio/writer" : "/login?next=%2Fstudio%2Fwriter", label: t.tabWriterStudio },
         { href: user ? "/studio/editor" : "/login?next=%2Fstudio%2Feditor", label: t.studioOpenEditor },
         { href: user ? "/studio/translator" : "/login?next=%2Fstudio%2Ftranslator", label: t.studioOpenTranslator },

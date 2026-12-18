@@ -32,11 +32,9 @@ export function isStaffOrdinaryPath(pathname: string): boolean {
     pathname.startsWith("/library/") ||
     pathname === "/coins" ||
     pathname.startsWith("/coins/") ||
-    pathname === "/acara" ||
     pathname.startsWith("/acara/") ||
     pathname === "/komunitas" ||
     pathname.startsWith("/komunitas/") ||
-    pathname === "/studio" ||
     pathname.startsWith("/studio/") ||
     pathname === "/marketplace" ||
     pathname.startsWith("/marketplace/") ||
@@ -53,11 +51,9 @@ export function isGuestProtectedPath(pathname: string): boolean {
     pathname.startsWith("/library/") ||
     pathname === "/coins" ||
     pathname.startsWith("/coins/") ||
-    pathname === "/acara" ||
     pathname.startsWith("/acara/") ||
     pathname === "/contracts" ||
     pathname.startsWith("/contracts/") ||
-    pathname === "/studio" ||
     pathname.startsWith("/studio/") ||
     pathname === "/pengaturan" ||
     pathname.startsWith("/pengaturan/") ||

@@ -56,3 +56,39 @@ test("chart axis slices to chosen range; private novel has no public link", () =
   assert.match(read("components/StudioHubClient.tsx"), /visiblePoints/);
   assert.match(read("components/StudioNovelManagerClient.tsx"), /novel\.isPublic/);
 });
+
+test("guest Studio/Event nav lands on gate explanation, sub-routes still protected", () => {
+  const shell = read("components/AppShell.tsx");
+  assert.ok(!shell.includes('"/login?next=%2Facara"'), "nav Event must not skip gate");
+  assert.ok(!shell.includes('"/login?next=%2Fstudio"'), "nav Studio must not skip gate");
+  const guard = read("lib/staffGuard.ts");
+  assert.ok(!guard.includes('pathname === "/acara"'));
+  assert.ok(!guard.includes('pathname === "/studio"'));
+  assert.ok(guard.includes('pathname.startsWith("/studio/")'));
+});
+
+test("chapter count label consistent and mention chips heal from bible entries", () => {
+  const dict = read("lib/dictionaries.ts");
+  assert.ok(dict.includes('wr2ColChapters: "Bab terbit (+draf)"'));
+  assert.ok(dict.includes('wr2ColChapters: "Published (+draft)"'));
+  const studio = read("components/WriterStudio.tsx");
+  assert.ok((studio.match(/chapterCountLabel\(/g) ?? []).length >= 5);
+  assert.ok(!studio.includes("formatCount(novel.totalChapters"));
+  const editor = read("components/WriteEditorClient.tsx");
+  assert.ok(editor.includes("Heal mention chips"));
+  assert.ok(editor.includes('querySelectorAll<HTMLElement>(".nv-bible-token[data-bible-id]")'));
+});
+
+test("every novel cover shows rating, reads, and likes", () => {
+  const card = read("components/NovelCard.tsx");
+  assert.ok(card.includes("formatCount(novel.readsCount, lang)"));
+  assert.ok(card.includes("formatCount(novel.likesCount, lang)"));
+  assert.ok(card.includes("HeartIcon"));
+  assert.ok(!card.includes("absolute right-2 top-2"), "rating pill moved into stats row");
+});
+
+test("novel detail stats align in four columns on mobile", () => {
+  const detail = read("components/NovelDetailClient.tsx");
+  assert.ok(detail.includes("grid grid-cols-4 gap-x-3"));
+  assert.ok(detail.includes("aks-stat-label whitespace-nowrap"));
+});

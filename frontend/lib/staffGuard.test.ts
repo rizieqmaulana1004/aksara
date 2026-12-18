@@ -14,9 +14,8 @@ test("staff are redirected from the whole ordinary surface", () => {
     "/library",
     "/coins",
     "/coins/checkout/abc",
-    "/acara",
+    "/acara/123",
     "/komunitas",
-    "/studio",
     "/studio/editor",
     "/studio/write/x/1",
     "/marketplace",
@@ -58,9 +57,8 @@ test("guests on protected routes redirect to login with next", () => {
   for (const path of [
     "/library",
     "/coins",
-    "/acara",
+    "/acara/123",
     "/contracts",
-    "/studio",
     "/studio/voice",
     "/pengaturan",
     "/marketplace/new",
@@ -76,6 +74,13 @@ test("guests on protected routes redirect to login with next", () => {
     kind: "guest-redirect",
     to: "/login?next=%2Fcoins%3Fsection%3Dorders",
   });
+});
+
+test("Studio/Event landing pages stay open so guests see the gate explanation", () => {
+  for (const path of ["/acara", "/studio"]) {
+    assert.equal(isGuestProtectedPath(path), false, path);
+    assert.equal(routeGuardAction(null, path), null, path);
+  }
 });
 
 test("public routes stay open to guests and ordinary users", () => {

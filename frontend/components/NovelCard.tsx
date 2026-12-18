@@ -13,7 +13,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { formatLikeRating } from "@/components/LikeButton";
+import { formatLikeRating, HeartIcon } from "@/components/LikeButton";
 import { AdultBadge } from "@/components/AdultBadge";
 import { NovelCover } from "@/components/NovelCover";
 import { useQuickView } from "@/components/NovelQuickView";
@@ -63,11 +63,28 @@ export function NovelCard({
   // Rating pill always shows (Maulana 2026-12-16): a novel with
   // no likes yet reads 0,0 instead of losing the badge entirely.
   const rating = formatLikeRating(novel) ?? formatDecimal(0, lang);
+  // Rating + reads + likes on every cover (Rizieq 2026-12-18).
+  const statsRow = (
+    <span className="flex items-center gap-2.5 whitespace-nowrap text-[11px] font-semibold tabular-nums text-white">
+      <span className="flex items-center gap-1">
+        <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
+        {rating}
+      </span>
+      <span className="flex items-center gap-1">
+        <EyeIcon />
+        {formatCount(novel.readsCount, lang)}
+      </span>
+      <span className="flex items-center gap-1">
+        <HeartIcon filled className="h-3 w-3 shrink-0 text-ice-bright" />
+        {formatCount(novel.likesCount, lang)}
+      </span>
+    </span>
+  );
   return (
     <article className="group relative min-w-0">
       <Link
         href={`/novel/${novel.slug}`}
-        aria-label={`${novel.title}${adult ? " (18+)" : ""}, ${formatCount(novel.readsCount, lang)} ${t.readersLabel} — ${t.viewDetail}`}
+        aria-label={`${novel.title}${adult ? " (18+)" : ""}, ${t.mpRating} ${rating}, ${formatCount(novel.readsCount, lang)} ${t.readersLabel}, ${formatCount(novel.likesCount, lang)} ${t.likesLabel} — ${t.viewDetail}`}
         className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
       >
         <span className="relative block">
@@ -80,12 +97,6 @@ export function NovelCard({
             bare
             card
             reserveTopLeft={rank !== undefined || adult}
-            reserveTopRight
-            readsLabel={
-              usableCoverUrl(novel.coverUrl)
-                ? undefined
-                : formatCount(novel.readsCount, lang)
-            }
             alt=""
             className="aspect-[3/4] w-full"
           />
@@ -104,15 +115,10 @@ export function NovelCard({
                 <span className="line-clamp-2 min-h-[2.75rem] break-words font-reader text-[16px] font-bold leading-snug text-white sm:min-h-[2.9375rem] sm:text-[17px]">
                   {novel.title}
                 </span>
-                <span className="mt-1.5 flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-[10px] font-semibold uppercase leading-snug tracking-[0.06em] text-white/75">
-                    {`${novel.author.displayName} `}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums text-white/85">
-                    <EyeIcon />
-                    {formatCount(novel.readsCount, lang)}
-                  </span>
+                <span className="mt-1.5 block min-w-0 truncate text-[10px] font-semibold uppercase leading-snug tracking-[0.06em] text-white/75">
+                  {`${novel.author.displayName} `}
                 </span>
+                <span className="mt-2 block pr-12">{statsRow}</span>
               </span>
             )}
             {(novel.fanficOf || novel.fanficLicenseEnabled) && (
@@ -128,11 +134,11 @@ export function NovelCard({
                 {novel.fanficOf ? t.fanficBadge : t.fanficLicensedBadge}
               </span>
             )}
-            {/* Rating: small pill, top-right corner. */}
-            <span className="absolute right-2 top-2 flex items-center gap-1 whitespace-nowrap rounded bg-graphite/85 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
-              <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
-              {rating}
-            </span>
+            {!usableCoverUrl(novel.coverUrl) && (
+              <span className="absolute bottom-2 left-2 flex h-11 items-center rounded-full bg-graphite/85 px-3">
+                {statsRow}
+              </span>
+            )}
             {/* 18+: small pill, top-left corner (under the rank
                 badge in rankings). */}
             {adult && (

@@ -48,7 +48,7 @@ export function ReportButton({
     return (
       <Link
         href={`/login?next=${encodeURIComponent(pathname)}`}
-        className={`inline-flex min-h-[40px] items-center text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
+        className={`inline-flex min-h-[44px] items-center text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
       >
         {t.report}
       </Link>
@@ -75,7 +75,7 @@ export function ReportButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex min-h-[40px] items-center text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
+        className={`inline-flex min-h-[44px] items-center text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
       >
         {t.report}
       </button>

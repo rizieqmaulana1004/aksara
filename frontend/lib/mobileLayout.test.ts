@@ -258,8 +258,8 @@ test("navbar: Beranda/Komunitas/Event/Pasar Kerja/Studio; Perpustakaan in profil
   assert.ok(navModel.includes('href: "/komunitas"'), "Komunitas in main nav");
   assert.ok(navModel.includes("t.navCommunity"), "Komunitas label in main nav");
   assert.ok(
-    navModel.includes('user ? "/acara" : "/login?next=%2Facara"'),
-    "Event in main nav (guest -> login)",
+    navModel.includes('href: "/acara"'),
+    "Event in main nav (guest sees gate explanation)",
   );
   assert.ok(navModel.includes("t.navEvent"), "Event label in main nav");
   assert.ok(!navModel.includes('"/jelajahi"'), "Jelajahi out of main nav");
@@ -276,9 +276,9 @@ test("navbar: Beranda/Komunitas/Event/Pasar Kerja/Studio; Perpustakaan in profil
   );
   assert.ok(
     shell.includes(
-      '{ href: user ? "/acara" : "/login?next=%2Facara", label: t.navEvent }',
+      '{ href: "/acara", label: t.navEvent }',
     ),
-    "footer Event link with guest login redirect missing",
+    "footer Event link missing",
   );
   assert.ok(
     shell.includes('{ href: "/komunitas", label: t.navCommunity }'),

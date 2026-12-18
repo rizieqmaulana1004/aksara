@@ -100,6 +100,14 @@ const ICONS = {
   download: "M12 4v12m0 0 4-4m-4 4-4-4M4 20h16",
 };
 
+/** "terbit (+draf)" — one format for every chapter-count cell. */
+function chapterCountLabel(
+  novel: Pick<StudioNovel, "publishedChapters" | "draftChapters">,
+  lang: Parameters<typeof formatCount>[1],
+): string {
+  return `${formatCount(novel.publishedChapters, lang)}${novel.draftChapters > 0 ? ` (+${formatCount(novel.draftChapters, lang)})` : ""}`;
+}
+
 function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
   return (
     <svg
@@ -794,7 +802,7 @@ function WorksTable({
               <th scope="col" className="w-[68px] px-1 py-2.5 text-[13px] font-semibold text-ink/60 dark:text-white/60 sm:w-[110px]">
                 {t.wr2ColStatus}
               </th>
-              <th scope="col" className="w-[38px] px-1 py-2.5 text-right text-[13px] font-semibold text-ink/60 dark:text-white/60 sm:w-[72px]">
+              <th scope="col" className="w-[64px] px-1 py-2.5 text-right text-[11px] font-semibold leading-tight text-ink/60 dark:text-white/60 sm:w-[110px] sm:text-[13px]">
                 {t.wr2ColChapters}
               </th>
               <th scope="col" className="w-[80px] px-1.5 py-2.5 sm:w-[116px]">
@@ -834,7 +842,7 @@ function WorksTable({
                   </span>
                 </td>
                 <td className="px-1.5 py-2 text-right tabular-nums text-ink/75 dark:text-white/75">
-                  {formatCount(novel.totalChapters, lang)}
+                  {chapterCountLabel(novel, lang)}
                 </td>
                 <td className="px-3 py-2 text-right">
                   <button
@@ -1433,7 +1441,7 @@ function ManageNovelModal({
           {t.wr2FullSettings}
         </PendingLink>
         <span className="aks-meta tabular-nums">
-          {`${formatCount(current.totalChapters, lang)} ${t.chapters} · ${formatCount(current.readsCount, lang)} ${t.hubDashReaders.toLowerCase()}`}
+          {`${chapterCountLabel(current, lang)} ${t.wr2ColChapters.toLowerCase()} · ${formatCount(current.readsCount, lang)} ${t.hubDashReaders.toLowerCase()}`}
         </span>
       </div>
           </div>
@@ -1543,7 +1551,7 @@ function ReaderStatsDetail({
               <th scope="col" className="w-[76px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60">{t.hubDashReaders}</th>
               <th scope="col" className="hidden w-[64px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60 min-[480px]:table-cell">{t.hubDashLikes}</th>
               <th scope="col" className="w-[64px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60">{t.hubDashRating}</th>
-              <th scope="col" className="w-[56px] px-3 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60">{t.wr2ColChapters}</th>
+              <th scope="col" className="w-[84px] px-2 py-2.5 text-right text-[11px] font-semibold leading-tight text-ink/60 dark:text-white/60 sm:w-[110px] sm:text-sm">{t.wr2ColChapters}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
@@ -1563,7 +1571,7 @@ function ReaderStatsDetail({
                 <td className="px-2 py-2 text-right tabular-nums">
                   {novel.likeRating !== null ? formatDecimal(novel.likeRating, lang) : "—"}
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">{`${formatCount(novel.publishedChapters, lang)}${novel.draftChapters > 0 ? ` (+${formatCount(novel.draftChapters, lang)})` : ""}`}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{chapterCountLabel(novel, lang)}</td>
               </tr>
             ))}
           </tbody>
@@ -2168,7 +2176,7 @@ export function WriterStudio({
               rows={readerAnalysisRows}
               paginate={false}
               columns={[
-                { label: t.wr2ColChapters, value: (row) => row.chapters },
+                { label: t.wr2ColChapters, value: (row) => { const n = novels.find((x) => x.slug === row.slug); return n ? chapterCountLabel(n, lang) : row.chapters; } },
                 { label: t.wr2TotalReaders, value: (row) => row.totalReaders },
               ]}
               onOpen={(slug) => {
@@ -2303,7 +2311,7 @@ export function WriterStudio({
               rows={readerAnalysisRows}
               paginate
               columns={[
-                { label: t.wr2ColChapters, value: (row) => row.chapters },
+                { label: t.wr2ColChapters, value: (row) => { const n = novels.find((x) => x.slug === row.slug); return n ? chapterCountLabel(n, lang) : row.chapters; } },
                 { label: t.wr2TotalReaders, value: (row) => row.totalReaders },
               ]}
               onOpen={(slug) => {
