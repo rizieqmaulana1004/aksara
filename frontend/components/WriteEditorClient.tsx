@@ -268,6 +268,7 @@ import {
 } from "@/lib/writeEditor";
 import { statusBarPercent } from "@/lib/statusSheet";
 import { blankClickSlot, isEscapeBlockKind } from "@/lib/editorEscape";
+import { nextToolbarVisibility } from "@/lib/editorToolbarVisibility";
 import {
   serializeTextBox,
   textBoxTemplate,
@@ -1147,6 +1148,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // Selected text box (bubble object): while set, the writing
   // toolbar swaps to box customization (Rizieq, 2026-12-18).
   const [selectedBox, setSelectedBox] = useState<SelectedBoxInfo | null>(null);
+  // Floating mobile toolbar visibility (Rizieq, 2026-12-18), same
+  // pattern as Struktur Konflik: sinks on scroll down, rises on
+  // scroll up / tap on empty editor area / keyboard opening.
+  // Box customization always stays while a box is selected.
+  const [toolbarVisible, setToolbarVisible] = useState(true);
+  useEffect(() => {
+    if (keyboardInset > 0) setToolbarVisible(true);
+  }, [keyboardInset]);
   const [boxPanel, setBoxPanel] = useState<"color" | "model" | "position" | null>(null);
   const [boxDeleteArmed, setBoxDeleteArmed] = useState(false);
   const [preview, setPreview] = useState<{
@@ -8428,12 +8437,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && !isStructureDoc && (
           <nav
             aria-label={selectedBox ? t.wrBoxToolbar : t.wrMobileBarLabel}
-            style={
-              keyboardInset > 0
-                ? { transform: `translateY(-${keyboardInset}px)` }
-                : undefined
-            }
-            className={`fixed inset-x-0 bottom-0 z-30 border-t border-ice-deep/15 bg-white px-2 pt-1.5 transition-transform duration-150 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:hidden ${
+            aria-hidden={!(toolbarVisible || selectedBox)}
+            inert={!(toolbarVisible || selectedBox)}
+            style={{
+              transform: `translateY(calc(-${keyboardInset}px + ${
+                toolbarVisible || selectedBox ? "0%" : "110%"
+              }))`,
+            }}
+            className={`fixed inset-x-0 bottom-0 z-30 border-t border-ice-deep/15 bg-white px-2 pt-1.5 transition-[transform,opacity] duration-300 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:hidden ${
+              toolbarVisible || selectedBox
+                ? "opacity-100"
+                : "pointer-events-none opacity-0"
+            } ${
               selectedBox
                 ? "flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 : "grid grid-cols-4 gap-1"
@@ -8757,8 +8772,33 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             ) {
               setTypewriterPause("manualScrollUp");
             }
+            setToolbarVisible((visible) =>
+              nextToolbarVisibility({
+                visible,
+                scrollTop: top,
+                lastScrollTop: lastScrollTopRef.current,
+                now: Date.now(),
+                lastProgrammaticAt: programmaticScrollAtRef.current,
+                boxSelected: selectedBox !== null,
+              }),
+            );
             lastScrollTopRef.current = top;
             scheduleResumeSave();
+          }}
+          onClick={(e) => {
+            // Tap on empty editor area (outside the text blocks)
+            // brings the floating toolbar back, like clicking
+            // empty canvas in Struktur Konflik. Selecting text
+            // also brings it back for the format button.
+            const target = e.target as HTMLElement;
+            const selection = window.getSelection();
+            if (
+              target === e.currentTarget ||
+              target === editorRef.current ||
+              (selection && !selection.isCollapsed)
+            ) {
+              setToolbarVisible(true);
+            }
           }}
         >
           <div

@@ -317,3 +317,13 @@ test("phone toolbar bottom row: Urung left, format+Rata centre, Ulang right", ()
     "no duplicate Format button in top row",
   );
 });
+
+test("floating editor toolbar sinks on scroll, rises on empty tap", () => {
+  const editor = read("components/WriteEditorClient.tsx");
+  assert.ok(editor.includes("nextToolbarVisibility({"), "scroll drives visibility");
+  assert.ok(editor.includes("boxSelected: selectedBox !== null"), "box toolbar stays");
+  assert.ok(editor.includes("if (keyboardInset > 0) setToolbarVisible(true)"), "keyboard brings it back");
+  assert.ok(editor.includes("target === editorRef.current"), "empty-area tap shows it");
+  assert.ok(editor.includes("inert={!(toolbarVisible || selectedBox)}"), "hidden toolbar not clickable");
+  assert.ok(editor.includes('"pointer-events-none opacity-0"'), "hidden state inert visually");
+});
