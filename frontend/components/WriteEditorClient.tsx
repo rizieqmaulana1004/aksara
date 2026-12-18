@@ -538,6 +538,14 @@ const ICON = {
   trash: <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7M10 11v6M14 11v6" />,
   check: <path d="m4.5 12.5 5 5 10-11" />,
   minus: <path d="M5 12h14" />,
+  // Gear for Pengaturan beside the back-to-Studio link in the
+  // drawer footer (Rizieq, 2026-12-18).
+  gear: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </>
+  ),
 } as const;
 
 /** Selected text box: the bubble object the caret is inside. */
@@ -9956,9 +9964,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
             >
               <ul className="space-y-0.5">
-                {pageKind === "chapter" && (
-                  <DrawerRow label={t.wrSettings} onClick={() => openToolsPanel("settings")} />
-                )}
                 {[
                   { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
                   { href: "/studio?view=earnings", label: t.fanficOffersTitle },
@@ -9979,17 +9984,30 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </ul>
             </DrawerGroup>
           </div>
-          <div className="shrink-0 border-t border-ink/10 bg-white px-2 py-2 [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
+          {/* Back link + Pengaturan side by side (Rizieq,
+              2026-12-18): settings moved out of Novel Ini to the
+              drawer footer with a gear icon; same panel. */}
+          <div className="flex shrink-0 items-center gap-1 border-t border-ink/10 bg-white px-2 py-2 [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
             <Link
               href="/studio"
               onClick={(e) => {
                 e.preventDefault();
                 void flushAndNavigate("/studio", t.navStudio);
               }}
-              className="flex min-h-[38px] w-full items-center rounded-lg px-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white"
+              className="flex min-h-[38px] min-w-0 flex-1 items-center rounded-lg px-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white"
             >
               ← {t.navStudio}
             </Link>
+            {pageKind === "chapter" && (
+              <button
+                type="button"
+                onClick={() => openToolsPanel("settings")}
+                className="flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white [&_svg]:h-[18px] [&_svg]:w-[18px]"
+              >
+                <RailIcon path={ICON.gear} />
+                {t.wrSettings}
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -175,4 +175,18 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   // Opening a bottom group does not close Bab & Dokumen.
   assert.ok(editor.includes("const [chaptersGroupOpen, setChaptersGroupOpen]"));
   assert.ok(editor.includes("const [drawerBottomGroup, setDrawerBottomGroup]"));
+  // Rizieq 2026-12-18: Pengaturan moved out of Novel Ini to beside
+  // the back-to-Studio link, with a gear icon, same panel.
+  assert.ok(
+    !editor.includes(
+      '<DrawerRow label={t.wrSettings} onClick={() => openToolsPanel("settings")} />',
+    ),
+    "Pengaturan no longer inside Novel Ini",
+  );
+  const gearAt = editor.indexOf("<RailIcon path={ICON.gear} />");
+  assert.ok(gearAt > backAt, "gear Pengaturan beside back link");
+  assert.ok(
+    editor.slice(gearAt, gearAt + 200).includes("{t.wrSettings}"),
+    "gear button labeled Pengaturan",
+  );
 });
