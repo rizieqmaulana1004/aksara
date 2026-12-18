@@ -214,7 +214,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             {novel.title}
           </h1>
           {/* oleh <pen name> left, Report right corner. */}
-          <div className="mt-2 flex items-center justify-between gap-3">
+          <div className="mt-2 flex items-center justify-between gap-3 lg:justify-start lg:gap-5">
             <p className="min-w-0 truncate text-[15px] text-ink/70 dark:text-white/70">
               {`${t.by} `}
               {novel.author.id ? (
@@ -230,7 +230,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 </span>
               )}
             </p>
-            <ReportButton targetType="novel" targetId={novel.id} withIcon className="shrink-0" />
+            <ReportButton targetType="novel" targetId={novel.id} withIcon className="shrink-0 lg:border-l lg:border-ink/15 lg:pl-5 dark:lg:border-white/15" />
           </div>
           {novel.fanficOf && (
             <p className="mt-1 text-center text-sm font-semibold lg:text-left text-ice-deep dark:text-ice-bright">
@@ -245,24 +245,24 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           )}
           {/* Labeled stats block (readers/likes/chapters), rating
               lives on the cover badge. */}
-          <dl className="mt-5 grid w-full grid-cols-3 gap-3">
-            <div className="text-center">
+          <dl className="mt-5 grid w-full grid-cols-3 gap-3 lg:flex lg:gap-14">
+            <div className="text-center lg:text-left">
               <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.readersLabel}</dt>
-              <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+              <dd className="mt-0.5 flex items-center justify-center gap-1.5 lg:justify-start text-[17px] font-bold tabular-nums">
                 <EyeIcon className="h-5 w-5 shrink-0 text-ice" />
                 {formatCount(novel.readsCount, lang)}
               </dd>
             </div>
-            <div className="text-center">
+            <div className="text-center lg:text-left">
               <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.likesLabel}</dt>
-              <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+              <dd className="mt-0.5 flex items-center justify-center gap-1.5 lg:justify-start text-[17px] font-bold tabular-nums">
                 <HeartIcon filled className="h-5 w-5 shrink-0 text-danger dark:text-danger-bright" />
                 {formatCount(novel.likesCount, lang)}
               </dd>
             </div>
-            <div className="text-center">
+            <div className="text-center lg:text-left">
               <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.chapters}</dt>
-              <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+              <dd className="mt-0.5 flex items-center justify-center gap-1.5 lg:justify-start text-[17px] font-bold tabular-nums">
                 <BookIcon className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright" />
                 {formatCount(novel.totalChapters, lang)}
               </dd>
