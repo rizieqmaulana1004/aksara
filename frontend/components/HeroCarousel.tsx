@@ -24,6 +24,7 @@ import { AdultBadge } from "@/components/AdultBadge";
 import { formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
+import { useLibrary } from "@/lib/library";
 import type { PromoSlide } from "@/lib/heroSlides";
 import { usableCoverUrl } from "@/lib/coverArt";
 import { isAdultNovel, type Novel } from "@/lib/mock";
@@ -48,8 +49,8 @@ const SWIPE_THRESHOLD_PX = 48;
 /**
  * Novel hero slide (Rizieq, 2026-12-18): the cover is the full-bleed
  * background, anime-site style — label chips, big title, two-line
- * synopsis, one compact meta line, and a single Detail button.
- * No Baca / library / like / menu actions here. A flat graphite
+ * synopsis, one compact meta line, and Baca + Detail buttons.
+ * No library / like / menu actions here. A flat graphite
  * scrim (no gradient) keeps white text readable on light and dark
  * covers alike; typographic covers render their ground/frame as
  * the backdrop so the frame is never empty.
@@ -64,6 +65,7 @@ function NovelHeroLayout({
   chips,
   synopsis,
   meta,
+  readChapter = 1,
 }: {
   slug: string;
   title: string;
@@ -74,8 +76,16 @@ function NovelHeroLayout({
   chips: string[];
   synopsis?: string;
   meta: ReactNode;
+  /** First readable chapter; null hides Baca (novel has no chapters). */
+  readChapter?: number | null;
 }) {
   const { t } = useI18n();
+  const { entryFor } = useLibrary();
+  // Same Baca path as the detail action bar: continue from last-read
+  // chapter when the library knows one, else the first chapter.
+  // Guests land on the chapter route's login gate, as everywhere.
+  const lastRead = entryFor(slug)?.lastRead ?? null;
+  const bacaChapter = lastRead?.chapterNumber ?? readChapter;
   const artUrl = usableCoverUrl(coverUrl);
   return (
     <div className="relative h-full w-full flex-1 overflow-hidden bg-graphite">
@@ -129,12 +139,22 @@ function NovelHeroLayout({
           <p className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/80">
             {meta}
           </p>
-          <Link
-            href={`/novel/${slug}`}
-            className="aks-btn-primary mt-5 px-6"
-          >
-            {t.viewDetail}
-          </Link>
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
+            {bacaChapter !== null && bacaChapter > 0 && (
+              <Link
+                href={`/novel/${slug}/chapter/${bacaChapter}`}
+                className="aks-btn-primary whitespace-nowrap px-6"
+              >
+                {`${lastRead ? t.continueReading : t.readNow} →`}
+              </Link>
+            )}
+            <Link
+              href={`/novel/${slug}`}
+              className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-md border border-white/50 px-5 text-sm font-semibold text-white transition hover:bg-white/10"
+            >
+              {t.viewDetail}
+            </Link>
+          </div>
         </div>
       </div>
     </div>
@@ -158,6 +178,11 @@ function NovelSlide({ novel }: { novel: Novel }) {
         novelStatusLabel(t, novel.status),
       ]}
       synopsis={novel.synopsis}
+      readChapter={
+        novel.totalChapters > 0 || (novel.latestChapterNumber ?? 0) > 0
+          ? 1
+          : null
+      }
       meta={
         <>
           <span className="font-semibold text-white">
@@ -244,7 +269,7 @@ function BannerSlideView({ slide }: { slide: PromoSlide }) {
 
 /** kind='novel': admin-recommended novel — same full-bleed cover
  * layout as the editor's-pick slide; slide kicker/body can override
- * the label and synopsis. Only the Detail button, like every novel
+ * the label and synopsis. Baca + Detail buttons, like every novel
  * hero slide. */
 function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
   const { lang } = useI18n();

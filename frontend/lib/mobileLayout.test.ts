@@ -149,7 +149,7 @@ test("shared button system and audited surfaces keep >=44px targets", () => {
   }
 });
 
-test("hero novel slide: full-bleed cover, single Detail button", () => {
+test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
   const hero = read("components/HeroCarousel.tsx");
   assert.ok(hero.includes("h-[500px]"), "hero slides share one fixed frame height");
   assert.ok(
@@ -158,6 +158,11 @@ test("hero novel slide: full-bleed cover, single Detail button", () => {
   );
   assert.ok(hero.includes("bg-graphite/65"), "flat scrim keeps hero text readable");
   assert.ok(hero.includes("t.viewDetail"), "novel hero has a Detail button");
+  assert.ok(hero.includes("t.readNow"), "novel hero has a Baca button");
+  assert.ok(
+    hero.includes("/chapter/${bacaChapter}"),
+    "Baca goes to the chapter route (login gate for guests)",
+  );
   assert.ok(
     hero.includes("line-clamp-2 break-words font-reader text-[30px]"),
     "hero novel title max 2 lines at every size, ellipsis beyond",
@@ -165,7 +170,7 @@ test("hero novel slide: full-bleed cover, single Detail button", () => {
   assert.ok(!hero.includes("line-clamp-3 break-words font-reader"), "no 3-line hero title");
   assert.ok(
     !hero.includes("NovelActionBar"),
-    "no Baca/library/like/menu actions on the novel hero slide",
+    "no library/like/menu actions on the novel hero slide",
   );
   const detail = read("components/NovelDetailClient.tsx");
   assert.ok(detail.includes("grid-cols-[104px_minmax(0,1fr)]"));
