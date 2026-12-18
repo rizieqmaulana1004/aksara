@@ -258,3 +258,18 @@ test("beranda bawah tidak kopong: grafik kosong garis dasar rata", () => {
     "no-works state is a tidy card, not loose text",
   );
 });
+
+test("manajemen novel langsung judul, deskripsi ringkas", () => {
+  const manager = read("components/StudioNovelManagerClient.tsx");
+  const dict = read("lib/dictionaries.ts");
+  assert.ok(!manager.includes("studioManageNovelsTitle"), "no page label");
+  assert.ok(!manager.includes("studioBackToStudio"), "back button gone");
+  assert.ok(!manager.includes("angka akan muncul"), "status line short");
+  assert.ok(!manager.includes("studioDetailSummary"), "pointless detail note gone");
+  assert.ok(
+    manager.includes('className="mt-8 border-b aks-divider"'),
+    "accordion group full width",
+  );
+  assert.ok(dict.includes('studioNoChapters: "Belum ada bab."'));
+  assert.ok(dict.includes('studioNoCoverYetHint: "Pasang lowongan untuk ilustrator."'));
+});

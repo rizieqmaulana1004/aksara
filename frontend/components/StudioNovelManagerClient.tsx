@@ -37,7 +37,6 @@ import {
   LoadingCards,
   NovelFormFields,
   novelStatusLabel,
-  StudioHeader,
   StudioSection,
   primaryButtonClass,
   studioGenreLabel,
@@ -147,29 +146,24 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       : `${t.tabManageNovel} — Novelovia`;
   }, [t, novel]);
 
+  // Langsung ke isi: judul novel saja, tanpa label halaman dan
+  // tombol Kembali ke Studio / Novel Saya (Rizieq).
   const header = (
-    <StudioHeader
-      title={novel?.title ?? t.studioMetadataTitle}
-      subtitle={novel ? t.studioManageNovelsTitle : t.studioManageNovelsSubtitle}
-      actions={
-        <>
-          <PendingLink href="/studio/writer" className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
-            {t.studioBackToStudio}
-          </PendingLink>
-          <PendingLink href="/studio/novels" className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
-            {t.studioOpenWriter}
-          </PendingLink>
-          {novel && novel.isPublic && (
-            <PendingLink
-              href={`/novel/${encodeURIComponent(novel.slug)}`}
-              className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
-            >
-              {t.studioViewPublic}
-            </PendingLink>
-          )}
-        </>
-      }
-    />
+    <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1 pt-6 sm:pt-8">
+      {novel && (
+        <h1 className="aks-page-title min-w-0 flex-1 basis-64 break-words">
+          {novel.title}
+        </h1>
+      )}
+      {novel && novel.isPublic && (
+        <PendingLink
+          href={`/novel/${encodeURIComponent(novel.slug)}`}
+          className="inline-flex min-h-[44px] shrink-0 items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+        >
+          {t.studioViewPublic}
+        </PendingLink>
+      )}
+    </div>
   );
 
   if (authLoading || (user && novel === null && !error && !notFound && !needsLogin)) {
@@ -304,11 +298,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
           {novel.readsCount === 0 &&
             novel.earningsCoins === 0 &&
             !formatLikeRating(novel) &&
-            ` · ${
-              lang === "id"
-                ? "belum ada pembaca — angka akan muncul setelah bab pertama terbit"
-                : "no readers yet — stats appear after the first chapter is published"
-            }`}
+            ` · ${lang === "id" ? "belum ada pembaca" : "no readers yet"}`}
         </p>
       )}
       {notice && <SuccessBox message={notice} />}
@@ -329,7 +319,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               <button
                 type="button"
                 onClick={() => setShowNewChapter(true)}
-                className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+                className="aks-btn-secondary shrink-0"
               >
                 {t.studioNewChapter}
               </button>
@@ -482,6 +472,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
           </div>
         )}
       </StudioSection>
+
+      {/* Pengaturan: satu grup accordion rata selebar halaman. */}
+      <div className="mt-8 border-b aks-divider">
       {novel && (
         <AccordionSection
           title={t.visibilityLabel}
@@ -493,11 +486,11 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
             <p className="max-w-xl text-sm font-semibold text-ink/70 dark:text-white/70">
               {novel.isPublic
                 ? lang === "id"
-                  ? "Publik — novel ini tampil di katalog dan pencarian."
-                  : "Public — this novel appears in the catalog and search."
+                  ? "Tampil di katalog dan pencarian."
+                  : "Shown in the catalog and search."
                 : lang === "id"
-                  ? "Draf privat — hanya kamu yang bisa melihatnya. Otomatis publik saat bab pertama terbit, atau tampilkan sekarang."
-                  : "Private draft — only you can see it. It goes public automatically when the first chapter is published, or show it now."}
+                  ? "Hanya kamu yang bisa melihatnya. Publik otomatis saat bab pertama terbit."
+                  : "Only you can see it. Goes public automatically when the first chapter is published."}
             </p>
             <button
               type="button"
@@ -583,9 +576,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   {t.studioEditDetail}
                 </button>
               </div>
-              <p className="mt-2 aks-meta">
-                {t.studioDetailSummary}
-              </p>
             </div>
           ) : (
           <form onSubmit={onSaveMeta} noValidate>
@@ -695,7 +685,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
           </div>
         </AccordionSection>
       )}
-
+      </div>
     </div>
   );
 }
@@ -715,26 +705,26 @@ function AccordionSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mt-2 border-t aks-divider">
+    <section className="border-t aks-divider">
       <button
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex min-h-[52px] w-full items-center justify-between gap-3 py-2 text-left"
+        className="flex min-h-[56px] w-full items-center justify-between gap-3 py-2 text-left"
       >
-        <span className="min-w-0">
-          <span className="aks-h2">{title}</span>
+        <span className="aks-h2 min-w-0">{title}</span>
+        <span className="flex shrink-0 items-center gap-3">
           {summary && !open && (
-            <span className="ml-2 aks-meta font-semibold">
+            <span className="aks-meta font-semibold">
               {summary}
             </span>
           )}
-        </span>
-        <span
-          aria-hidden="true"
-          className={`shrink-0 text-ice-deep transition-transform dark:text-ice-bright ${open ? "rotate-180" : ""}`}
-        >
-          ▾
+          <span
+            aria-hidden="true"
+            className={`text-ice-deep transition-transform dark:text-ice-bright ${open ? "rotate-180" : ""}`}
+          >
+            ▾
+          </span>
         </span>
       </button>
       {open && <div className="min-w-0 pb-5">{children}</div>}
