@@ -127,6 +127,15 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
     ui.includes("flex-1 basis-0 justify-center"),
     "tab sama lebar rata tengah",
   );
+  // Desktop dilebarkan mengisi halaman, HP tidak berubah
+  // (Rizieq, 2026-12-19): basis 880px tetap untuk <lg,
+  // lg+ naik ke 1200px tanpa padding horizontal ganda.
+  assert.ok(
+    writer.includes(
+      "max-w-[880px] min-w-0 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:max-w-[1200px] lg:px-0",
+    ),
+    "desktop lebar 1200px, HP tetap 880px",
+  );
   assert.ok(writer.includes("text-center"), "headline centered");
   assert.ok(writer.includes("ICONS.pen"), "blue pen icon");
   assert.ok(writer.includes("snap-x"), "reader carousel slides");

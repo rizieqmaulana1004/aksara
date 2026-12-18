@@ -2126,8 +2126,13 @@ export function WriterStudio({
   const go = (nextTab: WriterTab, part: WriterPart | null = null) =>
     onNavigate({ tab: nextTab, part });
 
+  // HP/tablet: kolom 880px seperti semula (sudah bagus).
+  // Desktop lg+: lebar mengisi halaman (shell max-w-7xl) —
+  // 880px di layar lebar menyisakan ruang kosong kiri-kanan
+  // (Rizieq, 2026-12-19). Padding horizontal lg dicabut
+  // karena main AppShell sudah px-8 di lg.
   return (
-    <div className="mx-auto w-full max-w-[880px] min-w-0 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:pb-16">
+    <div className="mx-auto w-full max-w-[880px] min-w-0 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:max-w-[1200px] lg:px-0 lg:pb-16">
       <h1 className="flex items-center justify-center gap-2.5 text-center font-reader text-[30px] font-bold leading-tight text-ink dark:text-white sm:text-[34px]">
         <span className="text-ice-calm dark:text-ice">
           <Icon d={ICONS.pen} className="h-8 w-8" />
