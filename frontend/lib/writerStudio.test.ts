@@ -246,3 +246,15 @@ test("dictionaries: wr2 keys exist in ID and EN", () => {
   assert.ok(dict.includes('wr2Range1: "1 day"'));
   assert.ok(dict.includes('wr2Range30: "1 month"'));
 });
+
+test("beranda bawah tidak kopong: grafik kosong garis dasar rata", () => {
+  const writer = read("components/WriterStudio.tsx");
+  assert.ok(
+    writer.includes("border-ice-calm/50"),
+    "empty chart flat baseline fills chart area",
+  );
+  assert.ok(
+    writer.includes('aks-card aks-meta mt-3 px-4 py-5 text-center'),
+    "no-works state is a tidy card, not loose text",
+  );
+});

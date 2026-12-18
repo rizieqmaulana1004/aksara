@@ -385,7 +385,9 @@ function chartState(
 ): ReactNode {
   if (error) {
     return (
-      <span className="aks-meta flex min-h-[96px] items-center">{errorText}</span>
+      <span className="aks-meta flex min-h-[96px] items-center justify-center rounded-lg bg-ink/[0.03] px-4 text-center dark:bg-white/5">
+        {errorText}
+      </span>
     );
   }
   if (loading) {
@@ -397,8 +399,19 @@ function chartState(
     );
   }
   if (empty) {
+    // Honest empty chart: flat baseline at zero filling the chart
+    // area, so the section reads as "no data yet", not a hollow
+    // gap under Analisis Pendapatan (Rizieq, 2026-12-18).
     return (
-      <span className="aks-meta flex min-h-[96px] items-center">{emptyText}</span>
+      <span className="relative block h-24 overflow-hidden rounded-lg bg-ink/[0.03] dark:bg-white/5">
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-3 bottom-3 border-t-2 border-ice-calm/50 dark:border-ice/50"
+        />
+        <span className="aks-meta absolute inset-0 flex items-center justify-center px-4 text-center">
+          {emptyText}
+        </span>
+      </span>
     );
   }
   return <Sparkline values={values} />;
@@ -562,7 +575,7 @@ function CryptoCarousel<T extends { id: string; title: string }>({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   if (items.length === 0) {
-    return <p className="aks-meta mt-3">{t.wr2NoWorks}</p>;
+    return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
   }
   return (
     <div className="mt-3 min-w-0">
@@ -640,7 +653,7 @@ function AnalysisList({
   const current = clampPage(page, rows.length);
   const visible = paginate ? pageSlice(rows, current) : rows.slice(0, 5);
   if (rows.length === 0) {
-    return <p className="aks-meta mt-3">{t.wr2NoWorks}</p>;
+    return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
   }
   return (
     <div className="mt-3 min-w-0">
@@ -788,7 +801,7 @@ function WorksTable({
   const current = clampPage(page, sorted.length);
   const rows = preview ? sorted.slice(0, 5) : pageSlice(sorted, current);
   if (sorted.length === 0) {
-    return <p className="aks-meta mt-3">{t.wr2NoWorks}</p>;
+    return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
   }
   return (
     <div className="mt-3 min-w-0">
@@ -1469,7 +1482,7 @@ function ReaderStatsDetail({
     sorted.find((n) => n.slug === selectedSlug) ?? sorted[0] ?? null;
   const { series, error, retry } = useReaderSeries(selected?.slug ?? null, days);
   if (sorted.length === 0) {
-    return <p className="aks-meta mt-3">{t.wr2NoWorks}</p>;
+    return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
   }
   return (
     <div className="mt-3 min-w-0">
@@ -1611,7 +1624,7 @@ function IncomeStatsDetail({
     days,
   );
   if (sorted.length === 0) {
-    return <p className="aks-meta mt-3">{t.wr2NoWorks}</p>;
+    return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
   }
   const values = series?.points.map((p) => p.coins) ?? [];
   const analysis = selected ? analysisBySlug.get(selected.slug) : undefined;
