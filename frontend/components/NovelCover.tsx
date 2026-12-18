@@ -254,8 +254,8 @@ export function NovelCover({
                   and the title clipped mid-line (audit 2026-12-16). */}
               <span
                 className={`aks-cover-author line-clamp-2 min-h-[2.6em] w-full break-words text-[length:clamp(8px,6.5cqw,11px)] font-semibold uppercase leading-snug tracking-[0.04em] ${
-                  reserveTopLeft ? "pl-7" : ""
-                } ${reserveTopRight ? "pr-10" : ""} ${variant.meta}`}
+                  reserveTopLeft ? "pl-10" : ""
+                } ${reserveTopRight ? "pr-14" : ""} ${variant.meta}`}
               >
                 {author ?? ""}
               </span>

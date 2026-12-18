@@ -287,7 +287,7 @@ const id = {
   // Reader
   loginRequired: "Masuk untuk membaca bab ini.",
   loginRequiredBody:
-    "Membaca bab di Novelovia memerlukan akun. Sesi mungkin sudah berakhir. Setelah masuk, halaman ini akan dibuka kembali.",
+    "Membaca bab di Novelovia memerlukan akun, termasuk bab gratis. Masuk atau daftar dulu, setelah itu halaman ini akan dibuka kembali.",
   loginToRead: "Masuk untuk Membaca",
   loadingChapter: "Memuat bab…",
   chapterLockedTitle: "Bab ini terkunci",
@@ -3702,7 +3702,7 @@ const en: Dict = {
   submitting: "Working…",
   loginRequired: "Log in first to read this chapter.",
   loginRequiredBody:
-    "Reading chapters on Novelovia requires an account. Your session may have ended. After you log in, this page will reopen.",
+    "Reading chapters on Novelovia requires an account, including free chapters. Log in or sign up first, then this page will reopen.",
   loginToRead: "Log in to Read",
   loadingChapter: "Loading chapter…",
   chapterLockedTitle: "This chapter is locked",

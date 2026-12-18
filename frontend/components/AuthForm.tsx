@@ -2,7 +2,7 @@
 
 // Login + register surfaces.
 //
-// Register flow: /register opens a chooser dialog (Pembaca vs
+// Register flow: /register opens an inline chooser (Pembaca vs
 // Creator; ?type=reader|creator skips straight to the form, ref
 // and next are preserved either way). The form collects full name
 // (locked after registration — it is the Creator payout holder
@@ -21,7 +21,6 @@
 import { Logo } from "@/components/Logo";
 import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { PageLoader } from "@/components/LogoLoader";
-import { ModalShell } from "@/components/ModalShell";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -824,11 +823,8 @@ function RegisterForm({
   const [accountType, setAccountType] = useState<AccountType | null>(
     initialType,
   );
-  // Chooser dialog opens on arrival unless ?type= already chose;
-  // "Ganti tipe akun" reopens it from the form.
-  const [chooserOpen, setChooserOpen] = useState(initialType === null);
-  const [chooserSelection, setChooserSelection] =
-    useState<AccountType | null>(initialType);
+  // One chooser only (audit klik user): inline cards, no dialog
+  // stacked over the same choice. "Ganti tipe akun" returns here.
   const [step, setStep] = useState<1 | 2>(1);
 
   const [fullName, setFullName] = useState("");
@@ -858,8 +854,6 @@ function RegisterForm({
 
   function chooseType(type: AccountType) {
     setAccountType(type);
-    setChooserSelection(type);
-    setChooserOpen(false);
     setStep(1);
     setError(null);
   }
@@ -987,44 +981,6 @@ function RegisterForm({
         </>
       }
     >
-      {chooserOpen && (
-        <ModalShell
-          label={t.registerChooseTitle}
-          onClose={() => setChooserOpen(false)}
-          panelClassName="max-w-lg"
-        >
-          <h2 className="aks-section-title">{t.registerChooseTitle}</h2>
-          <p className="aks-meta mt-1.5 leading-6">
-            {t.registerChooseSubtitle}
-          </p>
-          <div className="mt-5">
-            <AccountTypeCards
-              selected={chooserSelection}
-              onSelect={setChooserSelection}
-            />
-          </div>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled={chooserSelection === null}
-              onClick={() => {
-                if (chooserSelection) chooseType(chooserSelection);
-              }}
-              className="aks-btn-primary flex-1 disabled:opacity-50"
-            >
-              {t.registerContinue}
-            </button>
-            <button
-              type="button"
-              onClick={() => setChooserOpen(false)}
-              className="aks-btn-secondary"
-            >
-              {t.cancel}
-            </button>
-          </div>
-        </ModalShell>
-      )}
-
       {verifyNotice ? (
         <VerifyNotice email={verifyNotice} next={next} />
       ) : accountType === null ? (
@@ -1056,10 +1012,7 @@ function RegisterForm({
             )}
             <button
               type="button"
-              onClick={() => {
-                setChooserSelection(accountType);
-                setChooserOpen(true);
-              }}
+              onClick={() => setAccountType(null)}
               className="aks-btn-ghost aks-btn-sm"
             >
               {t.registerChangeType}

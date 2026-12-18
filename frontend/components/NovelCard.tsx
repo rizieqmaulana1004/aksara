@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { formatLikeRating } from "@/components/LikeButton";
 import { AdultBadge } from "@/components/AdultBadge";
 import { NovelCover } from "@/components/NovelCover";
+import { useQuickView } from "@/components/NovelQuickView";
 import { usableCoverUrl } from "@/lib/coverArt";
 import { formatCount, formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
 import { isAdultNovel, type Novel } from "@/lib/mock";
@@ -57,12 +58,13 @@ export function NovelCard({
   footer?: ReactNode;
 }) {
   const { t, lang } = useI18n();
+  const { open } = useQuickView();
   const adult = isAdultNovel(novel);
   // Rating pill always shows (Maulana 2026-12-16): a novel with
   // no likes yet reads 0,0 instead of losing the badge entirely.
   const rating = formatLikeRating(novel) ?? formatDecimal(0, lang);
   return (
-    <article className="group min-w-0">
+    <article className="group relative min-w-0">
       <Link
         href={`/novel/${novel.slug}`}
         aria-label={`${novel.title}${adult ? " (18+)" : ""}, ${formatCount(novel.readsCount, lang)} ${t.readersLabel} — ${t.viewDetail}`}
@@ -104,7 +106,7 @@ export function NovelCard({
                 </span>
                 <span className="mt-1.5 flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-[10px] font-semibold uppercase leading-snug tracking-[0.06em] text-white/75">
-                    {novel.author.displayName}
+                    {`${novel.author.displayName} `}
                   </span>
                   <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums text-white/85">
                     <EyeIcon />
@@ -149,6 +151,18 @@ export function NovelCard({
           )}
         </span>
       </Link>
+      {/* Tap target for quick view (audit klik user): cover tap
+          goes to detail, this 44px eye button opens the summary
+          modal — hover-only affordances do not exist on phones. */}
+      <button
+        type="button"
+        onClick={() => open(novel)}
+        aria-haspopup="dialog"
+        aria-label={`${t.quickView}: ${novel.title}`}
+        className="absolute bottom-2 right-2 flex h-11 w-11 items-center justify-center rounded-full bg-graphite/85 text-white transition hover:bg-graphite focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+      >
+        <EyeIcon />
+      </button>
       {footer}
     </article>
   );
