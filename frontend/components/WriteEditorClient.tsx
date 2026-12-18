@@ -9554,6 +9554,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               {t.wrAddMenu}
             </button>
           </div>
+          {/* Chapter order has its OWN scroll container (Rizieq,
+              2026-12-18): hundreds of chapters scroll here only.
+              Logo/title/+ Tambah above and Alat Tulis/Novel Ini +
+              back/gear below are shrink-0 outside it, so they stay
+              put; overscroll-contain stops scroll chaining. */}
           <div data-drawer-scroll onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-6 pt-2 [scroll-padding-block:1rem] [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 hover:[&::-webkit-scrollbar-thumb]:bg-ice-deep/50 dark:[&::-webkit-scrollbar-thumb]:bg-white/25 dark:hover:[&::-webkit-scrollbar-thumb]:bg-white/40">
             {/* Chapter list directly, no "Bab & Dokumen" section
                 header (Rizieq, 2026-12-18): the drawer opens

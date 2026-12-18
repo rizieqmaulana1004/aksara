@@ -153,8 +153,36 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   // Rizieq 2026-12-18: dropdown tertutup posisinya di bawah, di
   // atas tombol kembali; dibuka dia naik. Chapter list keeps its
   // own scroll area above the pinned bottom groups.
-  const scrollAt = editor.indexOf("data-drawer-scroll");
-  const bottomAt = editor.indexOf("data-drawer-bottom-groups");
+  const panelAt = editor.indexOf("aks-drawer-panel absolute");
+  const scrollAt = editor.indexOf("data-drawer-scroll", panelAt);
+  const bottomAt = editor.indexOf("data-drawer-bottom-groups", panelAt);
+  // Chapter order scrolls in its OWN container (Rizieq 2026-12-18):
+  // panel is a fixed-height flex column with overflow hidden, the
+  // chapter area is the only flex-1 min-h-0 overflow-y-auto block
+  // with overscroll containment, and header/footer chrome is
+  // shrink-0 outside it — hundreds of chapters never move them.
+  assert.ok(
+    editor.includes(
+      'className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[320px] max-w-[88vw] flex-col overflow-hidden',
+    ),
+    "drawer panel fixed flex column, no page scroll",
+  );
+  assert.ok(
+    editor.includes(
+      'data-drawer-scroll onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain',
+    ),
+    "chapter list own scroll container with overscroll containment",
+  );
+  const logoAt = editor.indexOf('<Logo markClassName="h-7 w-7"', panelAt);
+  const addAt = editor.indexOf("onClick={openNewPagePicker}", panelAt);
+  assert.ok(logoAt > -1 && logoAt < scrollAt, "logo above scroll container");
+  assert.ok(addAt > -1 && addAt < scrollAt, "+ Tambah above scroll container");
+  assert.ok(
+    editor.includes(
+      'className="flex shrink-0 items-center gap-1 border-t border-ink/10 bg-white px-2 py-2',
+    ),
+    "back + gear footer shrink-0 below scroll container",
+  );
   const toolsAt = editor.indexOf("title={t.fixWritingTools}");
   const backAt = editor.indexOf("← {t.navStudio}");
   assert.ok(scrollAt > -1 && bottomAt > scrollAt, "bottom groups after chapter scroll area");
