@@ -277,35 +277,16 @@ export function StudioNewNovelClient() {
     void fetchTags().then(setFacets);
   }, []);
 
-  const header = (
-    <StudioHeader
-      title={t.studioNewNovel}
-      subtitle={t.studioNovelsEmptyHint}
-      actions={
-        <>
-          <PendingLink href="/studio/writer" className={secondaryButtonClass}>
-            {t.studioBackToStudio}
-          </PendingLink>
-          <PendingLink href="/studio/novels" className={secondaryButtonClass}>
-            {t.studioOpenWriter}
-          </PendingLink>
-        </>
-      }
-    />
-  );
-
   if (authLoading) {
     return (
-      <div className="pb-4">
-        {header}
+      <div className="pb-4 pt-6 sm:pt-8">
         <LoadingCards count={2} />
       </div>
     );
   }
   if (!user) {
     return (
-      <div className="pb-4">
-        {header}
+      <div className="pb-4 pt-6 sm:pt-8">
         <LoginPrompt next="/studio/novels/new" />
       </div>
     );
@@ -340,10 +321,9 @@ export function StudioNewNovelClient() {
   }
 
   return (
-    <div className="pb-4">
-      {header}
+    <div className="pb-4 pt-6 sm:pt-8">
       {created && <SuccessBox message={t.studioSaved} />}
-      <form onSubmit={onSubmit} noValidate className="mt-6 max-w-4xl border-t aks-divider pt-6">
+      <form onSubmit={onSubmit} noValidate className="max-w-4xl">
         <NovelFormFields
           value={value}
           onChange={(patch) => setValue((v) => ({ ...v, ...patch }))}
