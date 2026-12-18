@@ -132,10 +132,10 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
 
       {/* Header: flat ground, cover + meta. No blurred backdrop. */}
       <section className="border-b border-ink/15 pb-8 text-ink dark:border-white/15 dark:text-white">
-        {/* Phones: cover beside genre/title/byline, stats and
-            actions full width below — no empty right column. */}
-        <div className="grid grid-cols-[104px_minmax(0,1fr)] items-start gap-x-4 gap-y-6 sm:grid-cols-[208px_minmax(0,1fr)] sm:gap-x-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-10">
-          <div className="relative w-full shrink-0 sm:row-span-2">
+        {/* Reference layout: cover on top, title below it, then
+            author left / Report right on one row. */}
+        <div className="mx-auto max-w-3xl">
+          <div className="relative mx-auto w-[176px] shrink-0 sm:w-[208px]">
             <NovelCover
               title={novel.title}
               author={novel.author.displayName}
@@ -149,17 +149,11 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               <AdultBadge className="absolute left-2 top-2" />
             )}
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ice-deep dark:text-ice-bright">
-              {`${genreLabel(t, novel.genre)} · `}
-              <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
-                {`${novel.language === "id" && novel.country === "ID" ? countryName(novel.country, lang) : `${novel.language === "en" ? t.languageEn : t.languageId} · ${countryName(novel.country, lang)}`} · ${novelStatusLabel(t, novel.status)}`}
-              </span>
-            </p>
-            <h1 className="mt-3 break-words font-reader text-[26px] font-bold leading-[1.12] tracking-[-0.01em] text-balance sm:text-[44px]">
-              {novel.title}
-            </h1>
-            <p className="mt-3 text-[15px] text-ink/70 dark:text-white/70">
+          <h1 className="mt-6 break-words text-center font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-balance sm:text-[44px]">
+            {novel.title}
+          </h1>
+          <div className="mt-2 flex items-center justify-between gap-4">
+            <p className="min-w-0 text-[15px] text-ink/70 dark:text-white/70">
               {`${t.by} `}
               {novel.author.id ? (
                 <Link
@@ -174,20 +168,20 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 </span>
               )}
             </p>
-            {novel.fanficOf && (
-              <p className="mt-2 text-sm font-semibold text-ice-deep dark:text-ice-bright">
-                {`${t.fanficOf} `}
-                <Link href={`/novel/${novel.fanficOf.slug}`} className="underline-offset-2 hover:underline">
-                  {novel.fanficOf.title}
-                </Link>
-                <span className="font-semibold opacity-80">
-                  {` ${t.fanficByOriginal.replace("{name}", novel.fanficOf.authorName)}`}
-                </span>
-              </p>
-            )}
-
+            <ReportButton targetType="novel" targetId={novel.id} withIcon className="shrink-0" />
           </div>
-          <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
+          {novel.fanficOf && (
+            <p className="mt-1 text-sm font-semibold text-ice-deep dark:text-ice-bright">
+              {`${t.fanficOf} `}
+              <Link href={`/novel/${novel.fanficOf.slug}`} className="underline-offset-2 hover:underline">
+                {novel.fanficOf.title}
+              </Link>
+              <span className="font-semibold opacity-80">
+                {` ${t.fanficByOriginal.replace("{name}", novel.fanficOf.authorName)}`}
+              </span>
+            </p>
+          )}
+          <div className="min-w-0">
             {novel.isPublic === false && (
               <p role="status" className="mt-4 inline-flex rounded-md bg-ice-soft px-3 py-1.5 text-[13px] font-medium leading-5 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                 {lang === "id"
@@ -279,7 +273,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   shareCard: novel.shareCard,
                 }}
               />
-              <ReportButton targetType="novel" targetId={novel.id} />
               <PlagiarismClaimButton
                 novelId={novel.id}
                 slug={novel.slug}
@@ -348,60 +341,51 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       )}
 
         </div>
-      {/* Classification: one compact definition list — facet name in
-          the left column, its tags as plain links on the right. */}
-      {novel.tags.length > 0 && (
-        <section aria-label={t.classification} className="mt-12 min-w-0 lg:mt-10">
-          <h2 className="aks-section-title">{t.classification}</h2>
-          <dl
-            className={`mt-4 border-t border-ink/10 dark:border-white/10 ${
-              novel.synopsis.trim() === "" && !novel.fanficLicenseEnabled
-                ? "lg:grid lg:grid-cols-2 lg:gap-x-14"
-                : ""
-            }`}
-          >
-            {[
-              // Known facets first in canonical order, then any
-              // admin-added facet present on this novel (genre is
-              // the primary category, shown separately).
-              ...FACET_ORDER,
-              ...[...new Set(novel.tags.map((tag) => tag.facet))].filter(
-                (facet) =>
-                  facet !== "genre" &&
-                  !(FACET_ORDER as readonly string[]).includes(facet),
-              ),
-            ].map((facet) => {
-              const tags = novel.tags.filter((tag) => tag.facet === facet);
-              if (tags.length === 0) return null;
-              return (
-                <div
-                  key={facet}
-                  className="grid gap-1 border-b border-ink/[0.07] py-3 dark:border-white/[0.07] sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-5"
+      {/* Classification as clickable tags (reference layout):
+          every chip lands on Jelajahi with that filter active —
+          genre/status/language/country use their browse params,
+          facet tags use ?tags=<slug> (parseBrowseFilters). */}
+      <section aria-label={t.classification} className="mt-12 min-w-0 lg:mt-10">
+        <h2 className="aks-section-title">{t.classification}</h2>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link href={`/jelajahi?genre=${encodeURIComponent(novel.genre)}`} className="inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 text-sm font-semibold text-white transition hover:bg-ice-deep">
+            {genreLabel(t, novel.genre)}
+          </Link>
+          <Link href={`/jelajahi?status=${encodeURIComponent(novel.status)}`} className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-4 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright">
+            {novelStatusLabel(t, novel.status)}
+          </Link>
+          <Link href={`/jelajahi?language=${novel.language}`} className="inline-flex min-h-[40px] items-center rounded-full bg-ink/[0.06] px-4 text-sm font-semibold text-ink/80 transition hover:bg-ink/10 dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-white/[0.14]">
+            {novel.language === "en" ? t.languageEn : t.languageId}
+          </Link>
+          {novel.country && (
+            <Link href={`/jelajahi?country=${encodeURIComponent(novel.country)}`} className="inline-flex min-h-[40px] items-center rounded-full bg-ink/[0.06] px-4 text-sm font-semibold text-ink/80 transition hover:bg-ink/10 dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-white/[0.14]">
+              {countryName(novel.country, lang)}
+            </Link>
+          )}
+          {isAdultNovel(novel) && (
+            <span className="inline-flex min-h-[40px] items-center rounded-full bg-danger px-4 text-sm font-bold text-white">18+</span>
+          )}
+          {[
+            ...FACET_ORDER,
+            ...[...new Set(novel.tags.map((tag) => tag.facet))].filter(
+              (facet) => facet !== "genre" && !(FACET_ORDER as readonly string[]).includes(facet),
+            ),
+          ].flatMap((facet) =>
+            novel.tags
+              .filter((tag) => tag.facet === facet)
+              .map((tag) => (
+                <Link
+                  key={`${facet}-${tag.slug}`}
+                  href={`/jelajahi?tags=${encodeURIComponent(tag.slug)}`}
+                  title={FACET_LABEL_KEY[facet] ? String(t[FACET_LABEL_KEY[facet]]) : facet.replace(/_/g, " ")}
+                  className="inline-flex min-h-[40px] items-center rounded-full bg-ink/[0.06] px-4 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
                 >
-                  <dt className="aks-stat-label pt-1">
-                    {FACET_LABEL_KEY[facet] ? String(t[FACET_LABEL_KEY[facet]]) : facet.replace(/_/g, " ")}
-                  </dt>
-                  <dd className="flex flex-wrap items-baseline gap-x-1 text-[15px] font-medium text-ink/85 dark:text-white/85">
-                    {tags.map((tag, i) => (
-                      <span key={tag.slug} className="inline-flex items-baseline">
-                        {i > 0 && (
-                          <span aria-hidden="true" className="mx-1.5 text-ink/30 dark:text-white/30">{" · "}</span>
-                        )}
-                        <Link
-                          href={`/jelajahi?tags=${tag.slug}`}
-                          className="inline-flex min-h-[40px] items-center underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
-                        >
-                          {tagLabel(tag, lang)}
-                        </Link>
-                      </span>
-                    ))}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        </section>
-      )}
+                  {tagLabel(tag, lang)}
+                </Link>
+              )),
+          )}
+        </div>
+      </section>
 
       </div>
 

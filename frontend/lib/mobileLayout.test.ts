@@ -173,7 +173,13 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
     "no library/like/menu actions on the novel hero slide",
   );
   const detail = read("components/NovelDetailClient.tsx");
-  assert.ok(detail.includes("grid-cols-[104px_minmax(0,1fr)]"));
+  // Reference layout: cover on top, title below, author left /
+  // Report right, classification chips link to Jelajahi filters.
+  assert.ok(detail.includes('mx-auto w-[176px]'), "detail cover centered on top");
+  assert.ok(detail.includes("justify-between"), "author left, report right row");
+  assert.ok(detail.includes("withIcon"), "report carries the red ! icon");
+  assert.ok(detail.includes("/jelajahi?genre="), "genre chip filters Jelajahi");
+  assert.ok(detail.includes("/jelajahi?tags="), "tag chips filter Jelajahi");
 });
 
 test("zero rating means no rating, never 0,0", () => {

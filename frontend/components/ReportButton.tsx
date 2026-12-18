@@ -15,14 +15,26 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { submitReport, type ReportTargetType } from "@/lib/platformApi";
 
+function ReportIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="h-4 w-4 shrink-0 text-danger dark:text-danger-bright">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v6" />
+      <path d="M12 16.5h.01" />
+    </svg>
+  );
+}
+
 export function ReportButton({
   targetType,
   targetId,
   className = "",
+  withIcon = false,
 }: {
   targetType: ReportTargetType;
   targetId: string;
   className?: string;
+  withIcon?: boolean;
 }) {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -48,8 +60,9 @@ export function ReportButton({
     return (
       <Link
         href={`/login?next=${encodeURIComponent(pathname)}`}
-        className={`inline-flex min-h-[44px] items-center text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
+        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
       >
+        {withIcon && <ReportIcon />}
         {t.report}
       </Link>
     );
@@ -75,8 +88,9 @@ export function ReportButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex min-h-[44px] items-center text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
+        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
       >
+        {withIcon && <ReportIcon />}
         {t.report}
       </button>
     );
