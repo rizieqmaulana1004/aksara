@@ -1911,9 +1911,10 @@ function ExportPickerModal({
 }
 
 /**
- * Jadwal Rilis (Rizieq, 2026-12-18): upcoming scheduled
- * chapters across the author's novels, soonest first,
- * replacing Fanshub on tab Karya (Fanshub moved to Chat).
+ * Jadwal Rilis (Rizieq, 2026-12-18): reminder only, at the
+ * top of tab Karya so it is seen first. Upcoming scheduled
+ * chapters across the author's novels, soonest first; making
+ * or changing a schedule happens in the editor, never here.
  * Real rows from /author/scheduled-chapters; click opens the
  * novel's Kelola modal. Times shown in Asia/Jakarta.
  */
@@ -1951,7 +1952,7 @@ function ReleaseSchedule({ onOpen }: { onOpen: (slug: string) => void }) {
         {rows === null ? (
           <p className="aks-meta px-4 py-5">…</p>
         ) : rows.length === 0 ? (
-          <p className="aks-meta px-4 py-5">{t.wr2NoScheduled}</p>
+          <p className="aks-meta px-4 py-3.5">{t.wr2NoScheduled}</p>
         ) : (
           <>
             <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
@@ -2245,20 +2246,20 @@ export function WriterStudio({
 
       {tab === "works" && (
         <div role="tabpanel" id="writer-panel-works" aria-labelledby="writer-tab-works">
-          <div className="mt-6">
-            <WorksActions novels={novels} onImport={onImport} />
-          </div>
-          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-10 scroll-mt-24">
-            <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} />
-            <WorksTable novels={novels} onManage={setManageNovel} />
-          </section>
-          <section id="writer-part-schedule" aria-label={t.wr2Schedule} className="mt-10 scroll-mt-24">
+          <section id="writer-part-schedule" aria-label={t.wr2Schedule} className="mt-6 scroll-mt-24">
             <ReleaseSchedule
               onOpen={(slug) => {
                 const novel = novels.find((n) => n.slug === slug);
                 if (novel) setManageNovel(novel);
               }}
             />
+          </section>
+          <div className="mt-8">
+            <WorksActions novels={novels} onImport={onImport} />
+          </div>
+          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-10 scroll-mt-24">
+            <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} />
+            <WorksTable novels={novels} onManage={setManageNovel} />
           </section>
           <section id="writer-part-work-analysis" aria-label={t.wr2WorkAnalysis} className="mt-10 scroll-mt-24">
             <SectionHead title={t.wr2WorkAnalysis} moreLabel={t.wr2SeeAll} />

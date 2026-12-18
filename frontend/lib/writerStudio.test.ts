@@ -148,17 +148,18 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   assert.ok(writer.includes("removeNovelCover"), "cover remove");
   assert.ok(writer.includes("deleteChapter"), "chapter delete");
   assert.ok(writer.includes("isPublic"), "publish/unpublish");
-  // Karya tab: action buttons, Kelola Karya, Jadwal Rilis
-  // (Fanshub moved to Chat 2026-12-18), Analisis Karya. Ruang
+  // Karya tab: Jadwal Rilis reminder first (Rizieq 2026-12-18,
+  // Fanshub moved to Chat), action buttons, Kelola Karya,
+  // Analisis Karya. Ruang
   // Kerja / Lowongan & Kontrak / Antrean lama are gone.
   const works = writer.slice(
     writer.indexOf('{tab === "works"'),
     writer.indexOf('{tab === "stats"'),
   );
   const worksOrder = [
+    'id="writer-part-schedule"',
     "WorksActions",
     'id="writer-part-manage"',
-    'id="writer-part-schedule"',
     'id="writer-part-work-analysis"',
   ].map((id) => works.indexOf(id));
   assert.ok(
