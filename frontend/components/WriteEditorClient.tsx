@@ -8434,7 +8434,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             className={`fixed inset-x-0 bottom-0 z-30 border-t border-ice-deep/15 bg-white px-2 pt-1.5 transition-transform duration-150 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:hidden ${
               selectedBox
                 ? "flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                : "grid grid-cols-5 gap-1"
+                : "grid grid-cols-4 gap-1"
             }`}
           >
             {selectedBox ? (
@@ -8482,7 +8482,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               [
                 { char: "/" as const, label: t.wrSymbolSlashDesc, short: lang === "id" ? "Perintah" : "Command" },
                 { char: "@" as const, label: t.wrMentionDesc, short: lang === "id" ? "Tokoh" : "Mention" },
-                { char: "`" as const, label: t.wrSymbolFormatDesc, short: "Format" },
               ]
             ).map((item) => (
               <button
@@ -8511,8 +8510,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Kotak" : "Box"}</span>
             </button>
             {/* Bottom row spread full width (Rizieq): Urung left,
-                format + Rata centre, Ulang right. Format spans two
-                of the five columns so "Garis bawah" fits. */}
+                format + Rata centre, Ulang right. Four equal columns,
+                same as the Dialog/Perintah/Tokoh/Kotak row above —
+                no Format button there, it duplicated the cycling
+                format button here (backtick menu still works). */}
             <button
               type="button"
               aria-label={t.wrUndo}
@@ -8531,7 +8532,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               aria-pressed={formatMode !== "none"}
               onMouseDown={(e) => e.preventDefault()}
               onClick={cycleInlineFormat}
-              className={`col-span-2 flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${formatMode !== "none" ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${formatMode !== "none" ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               {formatModeIcon}
               <span aria-hidden="true" className="whitespace-nowrap text-[11px] font-semibold leading-none">{formatModeLabel}</span>

@@ -226,5 +226,12 @@ test("phone toolbar bottom row: Urung left, format+Rata centre, Ulang right", ()
   assert.ok(undoAt > -1 && undoAt < fmtAt, "Urung left of format");
   assert.ok(fmtAt < alignAt, "format then Rata in centre");
   assert.ok(alignAt < redoAt, "Ulang rightmost");
-  assert.ok(row.includes("col-span-2"), "format spans two of five columns");
+  assert.ok(
+    editor.includes('"grid grid-cols-4 gap-1"'),
+    "toolbar rows four equal columns, full width",
+  );
+  assert.ok(
+    !editor.includes('short: "Format"'),
+    "no duplicate Format button in top row",
+  );
 });
