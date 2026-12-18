@@ -33,3 +33,16 @@ test("register chooser is inline only, no stacked dialog", () => {
   assert.doesNotMatch(auth, /chooserOpen/);
   assert.match(auth, /onClick=\{\(\) => setAccountType\(null\)\}/);
 });
+
+test("studio/event gates explain before login, no silent redirect", () => {
+  assert.match(read("components/EventsClient.tsx"), /gateEventTitle/);
+  assert.match(read("components/StudioHubClient.tsx"), /gateStudioTitle/);
+  assert.doesNotMatch(read("components/EventsClient.tsx"), /LoginPrompt redirect/);
+  assert.doesNotMatch(read("components/StudioHubClient.tsx"), /LoginPrompt redirect/);
+});
+
+test("filter sections start closed and compact on phones", () => {
+  const bar = read("components/FilterBar.tsx");
+  assert.match(bar, /useState<string \| null>\(null\)/);
+  assert.match(bar, /min-h-\[44px\]/);
+});

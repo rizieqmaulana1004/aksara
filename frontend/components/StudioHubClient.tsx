@@ -804,7 +804,7 @@ export function StudioHubClient({
     return (
       <div className={studioPageClass}>
         <StudioHeader title={pageTitle} subtitle={t.studioLoginBody} />
-        <LoginPrompt redirect next={isWriterStudio ? "/studio/writer" : "/studio"} />
+        <LoginPrompt next={isWriterStudio ? "/studio/writer" : "/studio"} title={t.gateStudioTitle} description={t.gateStudioBody} />
       </div>
     );
   }

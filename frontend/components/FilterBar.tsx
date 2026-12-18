@@ -120,13 +120,13 @@ function Section({
       )
     : options;
   return (
-    <fieldset className="mb-6 min-w-0 break-inside-avoid">
+    <fieldset className="mb-1 min-w-0 break-inside-avoid border-b border-ink/10 pb-1 dark:border-white/10 sm:mb-6 sm:border-b-0 sm:pb-0">
       <legend className="float-left w-full">
         <button
           type="button"
           aria-expanded={open}
           onClick={onToggle}
-          className="flex min-h-[40px] w-full items-center gap-2 rounded-md px-1 text-left text-sm font-semibold text-ink transition-colors hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
+          className="flex min-h-[44px] w-full items-center gap-2 rounded-md px-1 text-left text-sm font-semibold text-ink transition-colors hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
         >
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {selected > 0 && (
@@ -243,9 +243,9 @@ export function FilterBar({
   // until Terapkan. Reset clears the draft, closing discards it.
   const [draft, setDraft] = useState<BrowseFilters>(filters);
   // Accordion: exactly one section open at a time (or none).
-  const [openSection, setOpenSection] = useState<string | null>(
-    "filter-genre",
-  );
+  // All sections start closed: a dozen open groups read as a wall
+  // on phones; the user opens the one they need (audit klik user).
+  const [openSection, setOpenSection] = useState<string | null>(null);
   const sectionProps = (name: string) => ({
     open: openSection === name,
     onToggle: () =>
@@ -407,7 +407,7 @@ export function FilterBar({
       {/* Columns, not grid: a tall open section in a grid row left
           the other columns of that row empty (audit #5). Sections
           pack down each column instead. */}
-      <div className="mt-5 gap-x-8 sm:columns-2 lg:columns-3">
+      <div className="mt-3 gap-x-8 sm:mt-5 sm:columns-2 lg:columns-3">
         <Section
           title={t.genreFilterLabel}
           type="radio"
