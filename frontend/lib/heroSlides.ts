@@ -59,7 +59,7 @@ export const PROMO_SLIDES: PromoSlide[] = [
   {
     kind: "promo",
     id: "marketplace-global",
-    kicker: { id: "Pasar Kerja", en: "Marketplace" },
+    kicker: { id: "Pekerjaan", en: "Jobs" },
     title: {
       id: "Terjemahkan Novelmu",
       en: "Get Your Novel Translated",
@@ -68,7 +68,7 @@ export const PROMO_SLIDES: PromoSlide[] = [
       id: "Rekrut penerjemah dan editor di Novelovia: bayar per 1.000 kata, bagi hasil, atau lelang. Dana ditahan (escrow) sampai pekerjaan diterima; biaya platform 30%.",
       en: "Hire translators and editors on Novelovia: pay per 1,000 words, share revenue, or run an auction. Funds are held in escrow until the work is accepted; the platform fee is 30%.",
     },
-    ctaLabel: { id: "Buka Pasar Kerja", en: "Open the Marketplace" },
+    ctaLabel: { id: "Buka Pekerjaan", en: "Open Jobs" },
     ctaHref: "/marketplace",
     secondaryLabel: { id: "Pasang Lowongan", en: "Post a Job" },
     secondaryHref: "/marketplace/new",

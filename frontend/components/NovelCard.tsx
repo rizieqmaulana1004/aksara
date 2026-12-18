@@ -46,11 +46,13 @@ function EyeIcon() {
   );
 }
 
-// Corner stat: icon + count, no fill. White with a soft dark
-// shadow halo stays readable on pale typographic covers and on
-// dark art alike.
+// Corner stat: icon + count, no fill. Icons are coloured
+// (Rizieq 2026-12-18: "warna ikonnya berwarna aja"): amber star,
+// pink heart, ice-blue eye, red 18+. Counts stay white with a
+// soft dark shadow halo so they read on pale typographic
+// covers and on dark art alike.
 const cornerStat =
-  "absolute flex items-center gap-1 text-[11px] font-semibold leading-none tabular-nums text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.75),0_0_8px_rgba(0,0,0,0.45)] [&_svg]:[filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.75))]";
+  "absolute flex items-center gap-1 text-[11px] font-semibold leading-none tabular-nums [text-shadow:0_1px_3px_rgba(0,0,0,0.75),0_0_8px_rgba(0,0,0,0.45)] [&_svg]:[filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.75))]";
 
 export function NovelCard({
   novel,
@@ -124,22 +126,24 @@ export function NovelCard({
             {/* 18+: top-left corner, plain text no fill (under
                 the rank badge in rankings). */}
             {adult && (
-              <span className={`${cornerStat} left-2 ${rank !== undefined ? "top-11" : "top-2"}`}>
+              <span
+                className={`${cornerStat} left-2 font-bold text-danger-bright ${rank !== undefined ? "top-11" : "top-2"}`}
+              >
                 18+
               </span>
             )}
             {/* Rating: top-right, always incl. 0,0. */}
-            <span className={`${cornerStat} right-2 top-2`}>
-              <StarIcon className="h-3 w-3 shrink-0" />
+            <span className={`${cornerStat} right-2 top-2 text-white`}>
+              <StarIcon className="h-3 w-3 shrink-0 text-warning-bright" />
               {rating}
             </span>
             {/* Likes: bottom-left. */}
-            <span className={`${cornerStat} bottom-2 left-2`}>
-              <HeartIcon className="h-3 w-3 shrink-0" />
+            <span className={`${cornerStat} bottom-2 left-2 text-white`}>
+              <HeartIcon filled className="h-3 w-3 shrink-0 text-rose-500" />
               {formatCount(novel.likesCount, lang)}
             </span>
             {/* Readers: bottom-right. */}
-            <span className={`${cornerStat} bottom-2 right-2`}>
+            <span className={`${cornerStat} bottom-2 right-2 text-white [&_svg]:text-ice`}>
               <EyeIcon />
               {formatCount(novel.readsCount, lang)}
             </span>

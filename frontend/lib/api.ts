@@ -2191,7 +2191,7 @@ function toAdminHeroSlide(api: ApiHeroSlide): AdminHeroSlide {
 
 const KICKER_FALLBACK: Record<HeroSlideKind, { id: string; en: string }> = {
   event: { id: "Event", en: "Event" },
-  marketplace: { id: "Pasar Kerja", en: "Marketplace" },
+  marketplace: { id: "Pekerjaan", en: "Jobs" },
   custom: { id: "Novelovia", en: "Novelovia" },
   novel: { id: "Pilihan Editor", en: "Editor's Pick" },
   banner: { id: "Novelovia", en: "Novelovia" },
