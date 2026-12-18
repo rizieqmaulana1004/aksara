@@ -184,9 +184,9 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       <section className="border-b border-ink/15 pb-8 text-ink dark:border-white/15 dark:text-white">
         {/* Reference layout: cover on top, title below it, then
             author left / Report right on one row. */}
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-3xl lg:flex lg:max-w-none lg:items-start lg:gap-12">
           {/* Cover plain (no title overlay) and larger. */}
-          <div className="relative mx-auto w-[208px] shrink-0 sm:w-[240px]">
+          <div className="relative mx-auto w-[208px] shrink-0 sm:w-[240px] lg:mx-0 lg:w-[280px]">
             <NovelCover
               title={novel.title}
               author={novel.author.displayName}
@@ -201,11 +201,12 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               <AdultBadge className="absolute left-2 top-2" />
             )}
           </div>
-          <h1 className="mt-6 break-words text-center font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-balance sm:text-[44px]">
+          <div className="min-w-0 flex-1">
+          <h1 className="mt-6 break-words text-center lg:mt-0 lg:text-left font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-balance sm:text-[44px]">
             {novel.title}
           </h1>
           {/* Pen name under the title, no "oleh". */}
-          <p className="mt-2 text-center text-[15px] text-ink/70 dark:text-white/70">
+          <p className="mt-2 text-center text-[15px] lg:text-left text-ink/70 dark:text-white/70">
             {novel.author.id ? (
               <Link
                 href={`/users/${novel.author.id}`}
@@ -220,7 +221,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             )}
           </p>
           {novel.fanficOf && (
-            <p className="mt-1 text-center text-sm font-semibold text-ice-deep dark:text-ice-bright">
+            <p className="mt-1 text-center text-sm font-semibold lg:text-left text-ice-deep dark:text-ice-bright">
               {`${t.fanficOf} `}
               <Link href={`/novel/${novel.fanficOf.slug}`} className="underline-offset-2 hover:underline">
                 {novel.fanficOf.title}
@@ -271,12 +272,12 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 {/* Big read button; last-read chapter under it. */}
                 <Link
                   href={`/novel/${novel.slug}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
-                  className="aks-btn-primary mt-6 flex min-h-[52px] w-full items-center justify-center text-[16px]"
+                  className="aks-btn-primary mt-6 flex min-h-[52px] w-full items-center justify-center text-[16px] lg:w-auto lg:min-w-[340px] lg:px-10"
                 >
                   {`${lastRead ? t.continueReadingLong : t.startReading} →`}
                 </Link>
                 {lastRead && (
-                  <p className="mt-3 text-center text-[14px] text-ink/75 dark:text-white/75">
+                  <p className="mt-3 text-center text-[14px] lg:text-left text-ink/75 dark:text-white/75">
                     <span className="aks-meta">{`${t.lastReadChapter}: `}</span>
                     <Link
                       href={`/novel/${novel.slug}/chapter/${lastRead.chapterNumber}`}
@@ -331,6 +332,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 authorId={novel.author.id}
               />
             </div>
+          </div>
           </div>
         </div>
       </section>
