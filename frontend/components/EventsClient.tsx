@@ -343,7 +343,7 @@ export function EventsClient() {
   };
 
   if (!authLoading && !user) {
-    return <LoginPrompt redirect next="/acara" />;
+    return <LoginPrompt next="/acara" title={t.gateEventTitle} description={t.gateEventBody} />;
   }
 
   const emptyLabel =

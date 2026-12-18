@@ -501,8 +501,13 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
 export function LoginPrompt({
   next,
   redirect = false,
+  title,
+  description,
 }: {
   next: string;
+  /** Why login is needed, shown instead of an unexplained redirect. */
+  title?: string;
+  description?: string;
   /** Account-only surfaces (Event/Studio/Kontrak/post job): guests
    *  go straight to login like the nav does, instead of landing on
    *  an empty shell/prompt when opening the URL directly. The
@@ -517,8 +522,8 @@ export function LoginPrompt({
   return (
     <StateBlock
       kind="login"
-      title={t.mpLoginRequired}
-      description={t.noAccount}
+      title={title ?? t.mpLoginRequired}
+      description={description ?? t.noAccount}
       className="mx-auto my-16 max-w-md"
       primary={{
         label: t.login,
