@@ -8293,10 +8293,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             }
             className={
               settings.isPublished && !isScheduled
-                ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+                ? "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-ice-soft px-3 text-[13px] font-semibold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
                 : missingChapterWords(wordCount) > 0
-                  ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
-                  : "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]"
+                  ? "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-ice-soft px-3 text-[13px] font-semibold leading-none text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
+                  : "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-ice-calm px-3 text-[13px] font-semibold leading-none text-white transition hover:bg-ice-deep active:scale-[0.98]"
             }
           >
             {isScheduled
@@ -11073,7 +11073,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => applySynonym(synonym)}
-                className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+                className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-3 text-[13px] font-semibold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
               >
                 {synonym}
               </button>

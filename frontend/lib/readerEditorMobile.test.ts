@@ -327,3 +327,16 @@ test("floating editor toolbar sinks on scroll, rises on empty tap", () => {
   assert.ok(editor.includes("inert={!(toolbarVisible || selectedBox)}"), "hidden toolbar not clickable");
   assert.ok(editor.includes('"pointer-events-none opacity-0"'), "hidden state inert visually");
 });
+
+test("publish button compact in editor top bar", () => {
+  const editor = read("components/WriteEditorClient.tsx");
+  const at = editor.indexOf("onClick={() => void publishToggle()}");
+  assert.ok(at > -1, "publish toggle present");
+  const btn = editor.slice(at, at + 1600);
+  assert.ok(btn.includes("min-h-[36px]"), "compact height, still tappable");
+  assert.ok(btn.includes("px-3 text-[13px]"), "slimmer padding and label");
+  assert.ok(!btn.includes("rounded-full"), "no bulky pill");
+  assert.ok(btn.includes("t.wrPublish"), "Terbitkan label stays");
+  assert.ok(btn.includes("t.wrUnpublish"), "Jadikan Draf label stays");
+  assert.ok(btn.includes('"Terjadwal"'), "Terjadwal label stays");
+});
