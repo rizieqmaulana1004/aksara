@@ -7,6 +7,7 @@ import {
   pageCount,
   pageSlice,
   paginationWindow,
+  legacyFanshubChatUrl,
   resolveWriterLocation,
   writerLocationUrl,
 } from "./writerStudio.ts";
@@ -15,9 +16,21 @@ const read = (path: string) =>
   readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", () => {
+  // Fanshub moved to Chat (2026-12-18): legacy links redirect
+  // there; resolveWriterLocation only keeps a sensible fallback.
+  assert.equal(legacyFanshubChatUrl(null, "queue", null), "/chat?tab=fanshub");
+  assert.equal(
+    legacyFanshubChatUrl(null, null, "comments"),
+    "/chat?tab=fanshub",
+  );
+  assert.equal(
+    legacyFanshubChatUrl("fanshub", null, null),
+    "/chat?tab=fanshub",
+  );
+  assert.equal(legacyFanshubChatUrl("manage", "workspace", null), null);
   assert.deepEqual(resolveWriterLocation(null, null, "queue", null), {
     tab: "works",
-    part: "fanshub",
+    part: "schedule",
   });
   assert.deepEqual(resolveWriterLocation(null, null, "workspace", null), {
     tab: "works",
@@ -41,7 +54,7 @@ test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", ()
   });
   assert.deepEqual(resolveWriterLocation(null, null, null, "comments"), {
     tab: "works",
-    part: "fanshub",
+    part: "schedule",
   });
   assert.deepEqual(resolveWriterLocation("stats", "readers", null, null), {
     tab: "stats",
@@ -135,8 +148,8 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   assert.ok(writer.includes("removeNovelCover"), "cover remove");
   assert.ok(writer.includes("deleteChapter"), "chapter delete");
   assert.ok(writer.includes("isPublic"), "publish/unpublish");
-  // Karya tab (Maulana, 2026-12-17): only action buttons, Kelola
-  // Karya, Fanshub card, Analisis Karya — in that order. Ruang
+  // Karya tab: action buttons, Kelola Karya, Jadwal Rilis
+  // (Fanshub moved to Chat 2026-12-18), Analisis Karya. Ruang
   // Kerja / Lowongan & Kontrak / Antrean lama are gone.
   const works = writer.slice(
     writer.indexOf('{tab === "works"'),
@@ -145,7 +158,7 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   const worksOrder = [
     "WorksActions",
     'id="writer-part-manage"',
-    'id="writer-part-fanshub"',
+    'id="writer-part-schedule"',
     'id="writer-part-work-analysis"',
   ].map((id) => works.indexOf(id));
   assert.ok(
@@ -157,10 +170,12 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   }
   for (const key of [
     "wr2CreateNovel",
+    "wr2Schedule",
+    "wr2NoScheduled",
     "wr2CreateFanfic",
     "wr2Import",
     "wr2Export",
-    "wr2Fanshub",
+    "wr2Schedule",
     "wr2WorkAnalysis",
     "wr2ColRating",
     "wr2ColLikes",
@@ -171,8 +186,14 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   }
   assert.ok(writer.includes("grid-cols-2"), "actions 2 rows on phone");
   assert.ok(writer.includes("lg:grid-cols-4"), "actions one row on desktop");
-  assert.ok(writer.includes("fetchAuthorComments"), "fanshub real inbox");
-  assert.ok(writer.includes("replyToAuthorComment"), "fanshub inline reply");
+  assert.ok(writer.includes("fetchScheduledChapters"), "jadwal rilis real rows");
+  assert.ok(!writer.includes("fetchAuthorComments"), "fanshub left writer studio");
+  const fanshub = read("components/FanshubPanel.tsx");
+  assert.ok(fanshub.includes("fetchAuthorComments"), "fanshub real inbox in chat");
+  assert.ok(fanshub.includes("replyToAuthorComment"), "fanshub inline reply in chat");
+  const chat = read("components/ChatClient.tsx");
+  assert.ok(chat.includes("FanshubPanel"), "chat renders fanshub tab");
+  assert.ok(chat.includes("chat.tabFanshub"), "chat fanshub tab label");
   assert.ok(writer.includes("CreateFanficButton"), "fanfic existing flow");
   assert.ok(writer.includes("downloadNovelExport"), "export existing formats");
   const hub = read("components/StudioHubClient.tsx");
@@ -200,7 +221,7 @@ test("dictionaries: wr2 keys exist in ID and EN", () => {
     "wr2CreateFanfic",
     "wr2Import",
     "wr2Export",
-    "wr2Fanshub",
+    "wr2Schedule",
     "wr2WorkAnalysis",
   ]) {
     assert.equal(dict.split(`${key}:`).length - 1, 2, key);

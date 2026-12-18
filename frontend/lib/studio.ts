@@ -2365,3 +2365,47 @@ export async function searchTalent(filters?: {
     sampleUrl: card.sample_url ?? null,
   }));
 }
+
+export interface ScheduledChapter {
+  novelSlug: string;
+  novelTitle: string;
+  coverUrl: string | null;
+  chapterId: string;
+  number: number;
+  chapterLabel: string;
+  title: string;
+  isLocked: boolean;
+  scheduledAt: string;
+}
+
+/** Jadwal Rilis: own future scheduled chapters, soonest first. */
+export async function fetchScheduledChapters(
+  limit = 50,
+): Promise<ScheduledChapter[]> {
+  const data = await authFetch<{
+    chapters?:
+      | {
+          novel_slug: string;
+          novel_title: string;
+          cover_url?: string | null;
+          chapter_id: string;
+          number: number;
+          chapter_label?: string | null;
+          title: string;
+          is_locked?: boolean | null;
+          scheduled_at: string;
+        }[]
+      | null;
+  }>(`/api/v1/author/scheduled-chapters?limit=${limit}`);
+  return (data.chapters ?? []).map((c) => ({
+    novelSlug: c.novel_slug,
+    novelTitle: c.novel_title,
+    coverUrl: c.cover_url ?? null,
+    chapterId: c.chapter_id,
+    number: c.number,
+    chapterLabel: c.chapter_label?.trim() || "Bab",
+    title: c.title,
+    isLocked: Boolean(c.is_locked),
+    scheduledAt: c.scheduled_at,
+  }));
+}

@@ -650,6 +650,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/author/novels", s.myAuthorNovels)
 			r.Get("/author/novels/analysis", s.authorNovelsAnalysis)
+			r.Get("/author/scheduled-chapters", s.authorScheduledChapters)
 			r.Post("/audiobook/jobs", s.createAudiobookJob)
 			r.Post("/cover-jobs", s.createCoverJob)
 			// Creating a fanfic; license state checked in handler.

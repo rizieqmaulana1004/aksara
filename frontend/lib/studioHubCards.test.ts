@@ -49,16 +49,15 @@ test("writer stats/performance/contracts live in writer studio, not hub", () => 
     assert.ok(!summary.includes(banned), `hub must not render ${banned}`);
   }
   // Maulana (2026-12-17): tab Karya hanya tombol, Kelola Karya,
-  // Fanshub, Analisis Karya — Antrean/Lowongan/Ruang Kerja lama
+  // Jadwal Rilis, Analisis Karya (Fanshub ke Chat 2026-12-18) — Antrean/Lowongan/Ruang Kerja lama
   // dihapus dari Studio Penulis.
   for (const gone of ["const queueContent", "const jobsContent", "const workspaceContent"]) {
     assert.ok(!hub.includes(gone), `${gone} removed`);
   }
-  const profile = hub.slice(
-    hub.indexOf("const profileContent"),
-    hub.indexOf("const writerSectionContent"),
-  );
-  assert.ok(profile.includes("novelPerfBlock"), "performance in writer profile");
+  // Profil & Portofolio removed 2026-12-18; Performa novel is
+  // passed to WriterStudio tab Karya as blocks.performance.
+  assert.ok(!hub.includes("const profileContent"), "profile section removed");
+  assert.ok(hub.includes("performance: novelPerfBlock"), "performance in tab Karya");
 });
 
 test("write-new and continue-writing actions live in writer studio, not hub", () => {

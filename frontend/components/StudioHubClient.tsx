@@ -100,6 +100,7 @@ import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 import { PayoutLinkCard } from "./PayoutPanel";
 import { WriterStudio } from "./WriterStudio";
 import {
+  legacyFanshubChatUrl,
   resolveWriterLocation,
   writerLocationUrl,
   type WriterLocation,
@@ -393,6 +394,15 @@ export function StudioHubClient({
         ) {
           window.setTimeout(() => scrollToEarnings(), 350);
         }
+        return;
+      }
+      const fanshubUrl = legacyFanshubChatUrl(
+        query.get("part"),
+        query.get("section"),
+        query.get("view"),
+      );
+      if (fanshubUrl) {
+        router.replace(fanshubUrl);
         return;
       }
       setWriterLoc(writerLocationFromUrl());

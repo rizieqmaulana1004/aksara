@@ -11,7 +11,7 @@ export type WriterPart =
   | "manage"
   | "income"
   | "analysis"
-  | "fanshub"
+  | "schedule"
   | "work-analysis"
   | "performance";
 
@@ -29,7 +29,10 @@ export function resolveWriterLocation(
   sectionParam: string | null,
   viewParam: string | null,
 ): WriterLocation {
-  if (viewParam === "comments") return { tab: "works", part: "fanshub" };
+  // Fanshub moved to Chat (2026-12-18); legacy comment links
+  // redirect there via legacyFanshubChatUrl, this is only the
+  // fallback landing if that redirect is skipped.
+  if (viewParam === "comments") return { tab: "works", part: "schedule" };
   if (viewParam === "dashboard") return { tab: "works", part: "manage" };
   if (viewParam === "earnings") return { tab: "stats", part: "income" };
   // Profil & Portofolio removed 2026-12-18; Performa novel now lives
@@ -44,7 +47,7 @@ export function resolveWriterLocation(
   }
   switch (sectionParam) {
     case "queue":
-      return { tab: "works", part: "fanshub" };
+      return { tab: "works", part: "schedule" };
     case "workspace":
       return { tab: "works", part: "manage" };
     case "jobs":
@@ -65,10 +68,31 @@ function isWriterPart(value: string | null): value is WriterPart {
     value === "manage" ||
     value === "income" ||
     value === "analysis" ||
-    value === "fanshub" ||
+    value === "schedule" ||
     value === "work-analysis" ||
     value === "performance"
   );
+}
+
+/**
+ * Legacy Fanshub deep links (section=queue, view=comments,
+ * part=fanshub) now live in Chat's Fanshub tab (Rizieq,
+ * 2026-12-18). Returns the chat URL, or null when the params
+ * are not a Fanshub link.
+ */
+export function legacyFanshubChatUrl(
+  partParam: string | null,
+  sectionParam: string | null,
+  viewParam: string | null,
+): string | null {
+  if (
+    partParam === "fanshub" ||
+    sectionParam === "queue" ||
+    viewParam === "comments"
+  ) {
+    return "/chat?tab=fanshub";
+  }
+  return null;
 }
 
 export function writerLocationUrl(loc: WriterLocation): string {

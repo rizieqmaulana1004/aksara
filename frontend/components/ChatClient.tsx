@@ -52,6 +52,8 @@ import {
 } from "@/lib/chatHelpers";
 import { useI18n } from "@/lib/i18n";
 import { ModalShell } from "@/components/ModalShell";
+import { UnderlineTabs } from "@/components/MarketplaceUi";
+import { FanshubPanel } from "@/components/FanshubPanel";
 
 const INBOX_LIMIT = 30;
 const MAX_BODY = 2000;
@@ -286,6 +288,16 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const selectedId = searchParams.get("c");
+  // Fanshub merged into Chat (Rizieq, 2026-12-18): second tab
+  // beside conversations, authors only (deep link still lands
+  // on the panel with its honest empty state for non-authors).
+  const chatTab: "messages" | "fanshub" =
+    !admin && searchParams.get("tab") === "fanshub" ? "fanshub" : "messages";
+  const isAuthor = (user?.roles ?? []).includes("author");
+  const showTabs = !admin && (isAuthor || chatTab === "fanshub");
+  const selectChatTab = (next: "messages" | "fanshub") => {
+    router.replace(next === "fanshub" ? "/chat?tab=fanshub" : "/chat");
+  };
 
   // Inbox: server search (debounced) + 30-per-page pagination.
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -777,6 +789,34 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
   );
 
   return (
+    <div>
+      {showTabs && (
+        <div className="mb-4">
+          <UnderlineTabs
+            idPrefix="chat"
+            label={t["chat.title"]}
+            tabs={[
+              {
+                key: "messages" as const,
+                label: t["chat.tabMessages"],
+                icon: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z",
+              },
+              {
+                key: "fanshub" as const,
+                label: t["chat.tabFanshub"],
+                icon: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z",
+              },
+            ]}
+            active={chatTab}
+            onChange={selectChatTab}
+          />
+        </div>
+      )}
+      {chatTab === "fanshub" ? (
+        <div role="tabpanel" id="chat-panel-fanshub" aria-labelledby="chat-tab-fanshub">
+          <FanshubPanel />
+        </div>
+      ) : (
     <div className="grid gap-4 lg:h-[calc(100dvh-12.5rem)] lg:min-h-[520px] lg:grid-cols-[340px_minmax(0,1fr)]">
       {/* Inbox */}
       <section
@@ -1502,6 +1542,8 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
             </button>
           </div>
         </ModalShell>
+      )}
+    </div>
       )}
     </div>
   );

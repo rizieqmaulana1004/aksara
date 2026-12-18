@@ -31,6 +31,7 @@ import {
   fetchNovelEarningsSeries,
   fetchNovelAnalysis,
   fetchReaderSeries,
+  fetchScheduledChapters,
   fetchStudioChapters,
   patchNovel,
   removeNovelCover,
@@ -39,6 +40,7 @@ import {
   type SeriesDays,
   type NovelAnalysis,
   type ReaderSeries,
+  type ScheduledChapter,
   type StudioChapterMeta,
   type StudioNovel,
 } from "@/lib/studio";
@@ -56,12 +58,8 @@ import {
 } from "@/lib/writerStudio";
 import {
   downloadNovelExport,
-  fetchAuthorComments,
   fetchNovels,
   fetchTags,
-  markAuthorCommentRead,
-  replyToAuthorComment,
-  type AuthorInboxComment,
   type NovelExportFormat,
 } from "@/lib/api";
 import type { Novel } from "@/lib/mock";
@@ -100,7 +98,6 @@ const ICONS = {
   x: "M18 6 6 18M6 6l12 12",
   plus: "M12 5v14M5 12h14",
   download: "M12 4v12m0 0 4-4m-4 4-4-4M4 20h16",
-  reply: "M9 17l-5-5 5-5M4 12h9a7 7 0 0 1 7 7v1",
 };
 
 function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
@@ -1691,25 +1688,6 @@ function IncomeStatsDetail({
   );
 }
 
-/** Relative time, short (Fanshub list). */
-function relativeTime(iso: string, lang: "id" | "en"): string {
-  const then = new Date(iso).getTime();
-  if (!Number.isFinite(then)) return "";
-  const diff = Math.max(0, Date.now() - then);
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return lang === "id" ? "baru saja" : "just now";
-  if (minutes < 60) return `${minutes} ${lang === "id" ? "mnt" : "min"}`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} ${lang === "id" ? "jam" : "h"}`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days} ${lang === "id" ? "hari" : "d"}`;
-  return new Date(iso).toLocaleDateString(lang === "id" ? "id-ID" : "en-US", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 /**
  * Tab Karya action buttons (Maulana, 2026-12-17): Buat Novel,
  * Buat Fanfic, Import Naskah, Export Naskah. Phone 2x2, desktop
@@ -1933,240 +1911,80 @@ function ExportPickerModal({
 }
 
 /**
- * Fanshub (Maulana, 2026-12-17): one card with reader comments
- * on the author's works — book, comment, time, reply icon —
- * plus like/comment totals. Real inbox data, existing reply
- * and mark-read endpoints.
+ * Jadwal Rilis (Rizieq, 2026-12-18): upcoming scheduled
+ * chapters across the author's novels, soonest first,
+ * replacing Fanshub on tab Karya (Fanshub moved to Chat).
+ * Real rows from /author/scheduled-chapters; click opens the
+ * novel's Kelola modal. Times shown in Asia/Jakarta.
  */
-function Fanshub({ analysis }: { analysis: NovelAnalysis[] }) {
+function ReleaseSchedule({ onOpen }: { onOpen: (slug: string) => void }) {
   const { t, lang } = useI18n();
-  const [comments, setComments] = useState<AuthorInboxComment[] | null>(null);
-  const [unread, setUnread] = useState(0);
+  const [rows, setRows] = useState<ScheduledChapter[] | null>(null);
   const [page, setPage] = useState(1);
-  const [replyTo, setReplyTo] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    fetchAuthorComments({ limit: 100 })
-      .then((res) => {
-        if (cancelled) return;
-        setComments(res.comments);
-        setUnread(res.unreadCount);
+    fetchScheduledChapters(100)
+      .then((chapters) => {
+        if (!cancelled) setRows(chapters);
       })
       .catch(() => {
-        if (!cancelled) setComments([]);
+        if (!cancelled) setRows([]);
       });
     return () => {
       cancelled = true;
     };
   }, []);
-  const totalLikes = analysis.reduce((sum, row) => sum + row.likes, 0);
-  const totalComments = analysis.reduce((sum, row) => sum + row.comments, 0);
-  const current = clampPage(page, comments?.length ?? 0);
-  const visible = comments ? pageSlice(comments, current) : [];
-  const sendReply = async (comment: AuthorInboxComment) => {
-    if (!draft.trim() || busy) return;
-    setBusy(true);
-    setError(false);
-    try {
-      const reply = await replyToAuthorComment(comment.id, draft.trim());
-      setComments((prev) =>
-        (prev ?? []).map((c) =>
-          c.id === comment.id
-            ? { ...c, replies: [...c.replies, reply], replyCount: c.replyCount + 1, isRead: true }
-            : c,
-        ),
-      );
-      if (!comment.isRead) setUnread((n) => Math.max(0, n - 1));
-      setDraft("");
-      setReplyTo(null);
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const openReply = (comment: AuthorInboxComment) => {
-    setReplyTo(replyTo === comment.id ? null : comment.id);
-    setDraft("");
-    setError(false);
-    if (!comment.isRead) {
-      void markAuthorCommentRead(comment.id).catch(() => {});
-      setComments((prev) =>
-        (prev ?? []).map((c) => (c.id === comment.id ? { ...c, isRead: true } : c)),
-      );
-      setUnread((n) => Math.max(0, n - 1));
-    }
-  };
+  const current = clampPage(page, rows?.length ?? 0);
+  const visible = rows ? pageSlice(rows, current) : [];
+  const releaseLabel = (iso: string) =>
+    new Date(iso).toLocaleString(lang === "id" ? "id-ID" : "en-US", {
+      timeZone: "Asia/Jakarta",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   return (
     <>
-      <SectionHead title={t.wr2Fanshub} moreLabel={t.wr2SeeAll} />
+      <SectionHead title={t.wr2Schedule} moreLabel={t.wr2SeeAll} />
       <div className="mt-3 overflow-hidden rounded-2xl border aks-divider bg-white dark:bg-graphite-surface">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b aks-divider px-4 py-3">
-        <span className="aks-meta tabular-nums">
-          <strong className="text-ink dark:text-white">{`${t.wr2TotalLikes}: ${formatCount(totalLikes, lang)}`}</strong>
-        </span>
-        <span className="aks-meta tabular-nums">
-          <strong className="text-ink dark:text-white">{`${t.wr2TotalComments}: ${formatCount(totalComments, lang)}`}</strong>
-        </span>
-        {unread > 0 && (
-          <span className="aks-meta tabular-nums">
-            <strong className="text-ice-deep dark:text-ice-bright">{`${t.wr2Unread}: ${formatCount(unread, lang)}`}</strong>
-          </span>
-        )}
-      </div>
-      {comments === null ? (
-        <p className="aks-meta px-4 py-5">…</p>
-      ) : comments.length === 0 ? (
-        <p className="aks-meta px-4 py-5">{t.wr2NoComments}</p>
-      ) : (
-        <>
-          <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07] sm:hidden">
-            {visible.map((comment) => (
-              <li key={comment.id} className={comment.isRead ? "px-4 py-3" : "bg-ice-soft/60 px-4 py-3 dark:bg-ice/10"}>
-                <div className="flex min-w-0 items-start gap-2">
-                  <div className="min-w-0 grow">
-                    <p className="truncate font-semibold text-ink/85 dark:text-white/85">{comment.author.displayName}</p>
-                    <p className="mt-0.5 line-clamp-3 break-words text-sm text-ink/75 dark:text-white/75">{comment.body}</p>
-                    {comment.replies.length > 0 && (
-                      <p className="aks-meta mt-1 line-clamp-1">↳ {comment.replies[comment.replies.length - 1].body}</p>
-                    )}
-                    <p className="aks-meta mt-1 truncate">
-                      {comment.novelTitle}
-                      {comment.chapterNumber !== null ? ` · ${comment.chapterLabel} ${comment.chapterNumber}` : ""}
-                      {` · ${relativeTime(comment.createdAt, lang)}`}
-                    </p>
-                  </div>
+        {rows === null ? (
+          <p className="aks-meta px-4 py-5">…</p>
+        ) : rows.length === 0 ? (
+          <p className="aks-meta px-4 py-5">{t.wr2NoScheduled}</p>
+        ) : (
+          <>
+            <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+              {visible.map((row) => (
+                <li key={row.chapterId}>
                   <button
                     type="button"
-                    onClick={() => openReply(comment)}
-                    aria-label={`${t.wr2Reply}: ${comment.author.displayName}`}
-                    aria-expanded={replyTo === comment.id}
-                    title={t.wr2Reply}
-                    className="aks-icon-btn shrink-0 text-ice-deep dark:text-ice-bright"
+                    onClick={() => onOpen(row.novelSlug)}
+                    className="flex min-h-[52px] w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
                   >
-                    <Icon d={ICONS.reply} className="h-5 w-5" />
+                    <span className="min-w-0 grow">
+                      <span className="block truncate font-semibold text-ink dark:text-white">
+                        {row.novelTitle}
+                      </span>
+                      <span className="aks-meta block truncate">
+                        {formatChapterTitle(row.chapterLabel, row.number, row.title)}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="aks-meta block">{t.wr2ColRelease}</span>
+                      <span className="block text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
+                        {releaseLabel(row.scheduledAt)}
+                      </span>
+                    </span>
                   </button>
-                </div>
-                {replyTo === comment.id && (
-                  <div className="mt-2">
-                    <div className="flex min-w-0 items-end gap-2">
-                      <textarea
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        placeholder={t.wr2ReplyPlaceholder}
-                        aria-label={t.wr2ReplyPlaceholder}
-                        rows={2}
-                        className="aks-input min-h-[44px] min-w-0 grow"
-                      />
-                      <button
-                        type="button"
-                        disabled={busy || !draft.trim()}
-                        onClick={() => void sendReply(comment)}
-                        className="aks-btn-primary min-h-[44px] shrink-0"
-                      >
-                        {t.wr2SendReply}
-                      </button>
-                    </div>
-                    {error && (
-                      <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
-                        {t.wr2ReplyError}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-          <div className="hidden overflow-x-auto sm:block">
-            <table className="w-full min-w-[520px] table-fixed text-left text-sm">
-              <thead>
-                <tr className="border-b aks-divider bg-ink/[0.02] dark:bg-white/[0.03]">
-                  <th scope="col" className="w-[26%] px-4 py-2.5 font-semibold text-ink/60 dark:text-white/60">{t.wr2ColBook}</th>
-                  <th scope="col" className="px-2 py-2.5 font-semibold text-ink/60 dark:text-white/60">{t.wr2ColComment}</th>
-                  <th scope="col" className="w-[76px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60">{t.wr2ColTime}</th>
-                  <th scope="col" className="w-[52px] px-2 py-2.5">
-                    <span className="sr-only">{t.wr2Reply}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-                {visible.map((comment) => (
-                  <Fragment key={comment.id}>
-                    <tr className={comment.isRead ? "" : "bg-ice-soft/60 dark:bg-ice/10"}>
-                      <td className="min-w-0 px-4 py-2.5 align-top">
-                        <span className="block truncate font-semibold text-ink dark:text-white">{comment.novelTitle}</span>
-                        <span className="aks-meta block truncate">
-                          {comment.chapterLabel}
-                          {comment.chapterNumber !== null ? ` ${comment.chapterNumber}` : ""}
-                        </span>
-                      </td>
-                      <td className="min-w-0 px-2 py-2.5 align-top">
-                        <span className="block truncate font-semibold text-ink/80 dark:text-white/80">{comment.author.displayName}</span>
-                        <span className="line-clamp-2 break-words text-ink/75 dark:text-white/75">{comment.body}</span>
-                        {comment.replies.length > 0 && (
-                          <span className="aks-meta mt-0.5 block line-clamp-1">
-                            ↳ {comment.replies[comment.replies.length - 1].body}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-2 py-2.5 text-right align-top tabular-nums text-ink/60 dark:text-white/60">
-                        {relativeTime(comment.createdAt, lang)}
-                      </td>
-                      <td className="px-2 py-1.5 text-right align-top">
-                        <button
-                          type="button"
-                          onClick={() => openReply(comment)}
-                          aria-label={`${t.wr2Reply}: ${comment.author.displayName}`}
-                          aria-expanded={replyTo === comment.id}
-                          title={t.wr2Reply}
-                          className="aks-icon-btn text-ice-deep dark:text-ice-bright"
-                        >
-                          <Icon d={ICONS.reply} className="h-5 w-5" />
-                        </button>
-                      </td>
-                    </tr>
-                    {replyTo === comment.id && (
-                      <tr key={`${comment.id}-reply`}>
-                        <td colSpan={4} className="px-4 py-3">
-                          <div className="flex min-w-0 items-end gap-2">
-                            <textarea
-                              value={draft}
-                              onChange={(e) => setDraft(e.target.value)}
-                              placeholder={t.wr2ReplyPlaceholder}
-                              aria-label={t.wr2ReplyPlaceholder}
-                              rows={2}
-                              className="aks-input min-h-[44px] min-w-0 grow"
-                            />
-                            <button
-                              type="button"
-                              disabled={busy || !draft.trim()}
-                              onClick={() => void sendReply(comment)}
-                              className="aks-btn-primary min-h-[44px] shrink-0"
-                            >
-                              {t.wr2SendReply}
-                            </button>
-                          </div>
-                          {error && (
-                            <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
-                              {t.wr2ReplyError}
-                            </p>
-                          )}
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="px-4 pb-3">
-            <Pagination page={current} total={comments.length} onPage={setPage} />
-          </div>
-        </>
-      )}
+                </li>
+              ))}
+            </ul>
+            <div className="px-4 pb-3">
+              <Pagination page={current} total={rows.length} onPage={setPage} />
+            </div>
+          </>
+        )}
       </div>
     </>
   );
@@ -2434,8 +2252,13 @@ export function WriterStudio({
             <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} />
             <WorksTable novels={novels} onManage={setManageNovel} />
           </section>
-          <section id="writer-part-fanshub" aria-label={t.wr2Fanshub} className="mt-10 scroll-mt-24">
-            <Fanshub analysis={analysisRows} />
+          <section id="writer-part-schedule" aria-label={t.wr2Schedule} className="mt-10 scroll-mt-24">
+            <ReleaseSchedule
+              onOpen={(slug) => {
+                const novel = novels.find((n) => n.slug === slug);
+                if (novel) setManageNovel(novel);
+              }}
+            />
           </section>
           <section id="writer-part-work-analysis" aria-label={t.wr2WorkAnalysis} className="mt-10 scroll-mt-24">
             <SectionHead title={t.wr2WorkAnalysis} moreLabel={t.wr2SeeAll} />
