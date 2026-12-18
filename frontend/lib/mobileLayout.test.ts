@@ -185,6 +185,8 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
   assert.ok(detail.includes("{t.by}"), "oleh + pen name left, report right");
   assert.ok(detail.includes("absolute right-2 top-2") && detail.includes("bg-ice-calm"), "rating badge top-right of detail cover");
   assert.ok(detail.includes("t.readersLabel") && detail.includes("t.likesLabel"), "labeled stats block readers/likes/chapters");
+  assert.ok(detail.includes("grid w-full grid-cols-3") && !detail.includes("max-w-md grid-cols-3"), "stats spread full page width, not bunched left");
+  assert.equal((detail.match(/className="text-center"/g) || []).length >= 3, true, "each stat centered in its column");
   assert.ok(detail.includes("readLater"), "Baca Nanti button beside read button");
   assert.ok(
     detail.includes('h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap'),

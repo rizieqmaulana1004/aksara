@@ -238,24 +238,24 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           )}
           {/* Labeled stats block (readers/likes/chapters), rating
               lives on the cover badge. */}
-          <dl className="mt-5 grid max-w-md grid-cols-3 gap-3">
-            <div>
+          <dl className="mt-5 grid w-full grid-cols-3 gap-3">
+            <div className="text-center">
               <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.readersLabel}</dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 text-[17px] font-bold tabular-nums">
+              <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
                 <EyeIcon className="h-5 w-5 shrink-0 text-ice" />
                 {formatCount(novel.readsCount, lang)}
               </dd>
             </div>
-            <div>
+            <div className="text-center">
               <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.likesLabel}</dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 text-[17px] font-bold tabular-nums">
+              <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
                 <HeartIcon filled className="h-5 w-5 shrink-0 text-danger dark:text-danger-bright" />
                 {formatCount(novel.likesCount, lang)}
               </dd>
             </div>
-            <div>
+            <div className="text-center">
               <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.chapters}</dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 text-[17px] font-bold tabular-nums">
+              <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
                 <BookIcon className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright" />
                 {formatCount(novel.totalChapters, lang)}
               </dd>
