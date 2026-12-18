@@ -26,8 +26,11 @@
 // the nearest border point (Maulana 2026-12-15 — no fixed dot),
 // or "Hubungkan" then tap a target; a selected line's endpoints
 // can be dragged along the border or onto another node. Tap an
-// edge to relabel or delete it. Every change flows up through
-// onChange for the shared autosave.
+// edge to relabel or delete it. The floating toolbar reappears
+// on a plain click/tap on empty canvas and hides while panning,
+// moving a node, or drawing/editing a line, so it never covers
+// the canvas mid-gesture (Rizieq 2026-12-18). Every change flows
+// up through onChange for the shared autosave.
 
 import {
   useEffect,
@@ -190,6 +193,10 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
+  // Floating toolbar: shown by a plain click/tap on empty canvas,
+  // hidden while panning / moving a node / drawing or editing a
+  // line. Starts visible so + Simpul is discoverable.
+  const [toolbarVisible, setToolbarVisible] = useState(true);
   const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
   // Live border-drag: line being pulled from a node's border.
   const [connectDrag, setConnectDrag] = useState<{
@@ -224,7 +231,14 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         startY: number;
         moved: boolean;
       }
-    | { kind: "pan"; startX: number; startY: number; viewX: number; viewY: number }
+    | {
+        kind: "pan";
+        startX: number;
+        startY: number;
+        viewX: number;
+        viewY: number;
+        moved: boolean;
+      }
     | { kind: "pinch"; dist: number; view: GraphView }
     | { kind: "connect"; fromId: string; fromAnchor: GraphAnchor }
     | { kind: "edgeEnd"; edgeId: string; end: "from" | "to" }
@@ -401,6 +415,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
 
   const startPinchIfTwoPointers = (): boolean => {
     if (pointersRef.current.size !== 2) return false;
+    setToolbarVisible(false);
     const [a, b] = [...pointersRef.current.values()];
     dragRef.current = {
       kind: "pinch",
@@ -427,6 +442,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         );
       }
       setConnectFromId(null);
+      setToolbarVisible(false);
       return;
     }
     const pos = toGraphCoords(e.clientX, e.clientY);
@@ -465,6 +481,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       targetId: null,
       targetAnchor: null,
     });
+    setToolbarVisible(false);
     // Grabbing the border to draw a line closes any open edit
     // panel so it cannot cover the canvas mid-draw.
     setSelectedNodeId(node.id);
@@ -485,6 +502,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (startPinchIfTwoPointers()) return;
     dragRef.current = { kind: "edgeEnd", edgeId: edge.id, end };
+    setToolbarVisible(false);
     setSelectedEdgeId(edge.id);
     setSelectedNodeId(null);
     setEditingNodeId(null);
@@ -500,6 +518,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       startY: e.clientY,
       viewX: view.x,
       viewY: view.y,
+      moved: false,
     };
     setSelectedNodeId(null);
     setEditingNodeId(null);
@@ -524,6 +543,14 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       return;
     }
     if (drag.kind === "pan") {
+      // A real pan (past tap jitter) hides the toolbar; a plain
+      // empty-canvas click shows it again in endPointer.
+      if (
+        Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6
+      ) {
+        drag.moved = true;
+        setToolbarVisible(false);
+      }
       setView((v) => ({
         ...v,
         x: drag.viewX + (e.clientX - drag.startX),
@@ -539,6 +566,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6
       ) {
         drag.moved = true;
+        setToolbarVisible(false);
       }
       updateNode(drag.id, {
         x: Math.round(pos.x - drag.dx),
@@ -604,6 +632,11 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       }
     }
     if (drag?.kind === "connect") setConnectDrag(null);
+    // Plain click/tap on empty canvas (pan that never moved)
+    // brings the floating toolbar back.
+    if (drag?.kind === "pan" && e.type === "pointerup" && !drag.moved) {
+      setToolbarVisible(true);
+    }
     // Double click/tap on a node (two plain taps, same node, close
     // together, no drag in between) opens its edit panel. A single
     // tap only selects, so drawing lines stays unobstructed.
@@ -641,7 +674,16 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
           desktop, clear of the floating top row and node panel. */}
       <nav
         aria-label={t.wrGraphToolsLabel}
-        className="absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden overscroll-contain rounded-xl border border-ink/10 bg-white p-1 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.35)] [scrollbar-width:none] dark:border-white/10 dark:bg-graphite-surface [&::-webkit-scrollbar]:hidden"
+        aria-hidden={!toolbarVisible}
+        inert={!toolbarVisible}
+        style={{
+          transform: toolbarVisible
+            ? "translate(-50%, 0)"
+            : "translate(-50%, 1rem)",
+        }}
+        className={`absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-16px)] items-stretch gap-0.5 overflow-x-auto overflow-y-hidden overscroll-contain rounded-xl border border-ink/10 bg-white p-1 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.35)] will-change-transform [scrollbar-width:none] motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out dark:border-white/10 dark:bg-graphite-surface [&::-webkit-scrollbar]:hidden ${
+          toolbarVisible ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
       >
         <RailTool label={t.wrGraphAddNode} primary onClick={addNode}>
           <RailIcon path={<path d="M12 5v14M5 12h14" />} />
@@ -708,6 +750,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
           onPointerUp={endPointer}
           onPointerCancel={endPointer}
           onWheel={(e) => {
+            setToolbarVisible(false);
             const point = canvasPoint(e.clientX, e.clientY);
             setView((v) =>
               zoomGraphViewAt(v, point, e.deltaY < 0 ? 1.1 : 0.9),
@@ -760,6 +803,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     className="cursor-pointer"
                     onPointerDown={(e) => {
                       e.stopPropagation();
+                      setToolbarVisible(false);
                       setSelectedEdgeId(edge.id);
                       setSelectedNodeId(null);
                       setEditingNodeId(null);

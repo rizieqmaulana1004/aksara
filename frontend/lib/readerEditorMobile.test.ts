@@ -125,6 +125,30 @@ test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating contr
       "Grabbing the border to draw a line closes any open edit",
     ),
   );
+  // Floating toolbar (Rizieq 2026-12-18): a plain click/tap on
+  // empty canvas brings it back; panning, moving a node, drawing
+  // or editing a line, pinch and wheel zoom hide it. Hidden =
+  // faded/slid down, inert and pointer-events-none so it never
+  // blocks the canvas; transition is smooth (motion-safe).
+  assert.ok(graph.includes("const [toolbarVisible, setToolbarVisible] = useState(true);"));
+  assert.ok(
+    graph.includes(
+      'if (drag?.kind === "pan" && e.type === "pointerup" && !drag.moved) {\n      setToolbarVisible(true);',
+    ),
+    "empty-canvas click shows the toolbar",
+  );
+  assert.ok(
+    graph.split("setToolbarVisible(false)").length - 1 >= 6,
+    "pan/node-move/connect/edge/pinch/wheel hide the toolbar",
+  );
+  assert.ok(graph.includes("aria-hidden={!toolbarVisible}"));
+  assert.ok(graph.includes("inert={!toolbarVisible}"));
+  assert.ok(
+    graph.includes(
+      'toolbarVisible ? "opacity-100" : "pointer-events-none opacity-0"',
+    ),
+  );
+  assert.ok(graph.includes("motion-safe:transition-[opacity,transform]"));
   // Autosave pill stays visible on HP in structure mode.
   assert.ok(
     editor.includes(
