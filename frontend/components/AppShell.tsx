@@ -388,7 +388,7 @@ function MobileBottomNav() {
           ? `translateY(${keyboardOffset}px)`
           : `translateY(calc(100% + 1rem + ${keyboardOffset}px))`,
       }}
-      className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
+      className={`fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
         visible ? "" : "pointer-events-none"
       } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
     >
@@ -399,7 +399,7 @@ function MobileBottomNav() {
             href={item.href}
             aria-current={item.active ? "page" : undefined}
             aria-label={item.label}
-            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[10px] font-semibold leading-tight min-[360px]:text-[11px]"
+            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[10px] font-semibold leading-tight tracking-[-0.01em] min-[360px]:text-[11px]"
           >
             <span
               aria-hidden="true"
@@ -413,7 +413,7 @@ function MobileBottomNav() {
             </span>
             <span
               aria-hidden="true"
-              className={`max-w-full truncate ${
+              className={`max-w-full truncate whitespace-nowrap ${
                 item.active
                   ? "text-ice-deep dark:text-ice-bright"
                   : "text-ink/60 dark:text-white/60"

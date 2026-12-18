@@ -23,10 +23,10 @@ test("q weights decide, unsupported languages fall through", () => {
   assert.equal(detectLanguageFromList(["ja-JP", "id-ID"]), "id");
 });
 
-test("no signal falls back to English for the global audience", () => {
-  assert.equal(detectLanguageFromHeader(null), "en");
-  assert.equal(detectLanguageFromHeader(""), "en");
+test("no signal defaults to Indonesian, unsupported explicit falls to English", () => {
+  assert.equal(detectLanguageFromHeader(null), "id");
+  assert.equal(detectLanguageFromHeader(""), "id");
   assert.equal(detectLanguageFromHeader("fr-FR,fr;q=0.9"), "en");
-  assert.equal(detectLanguageFromList([]), "en");
-  assert.equal(detectLanguageFromList(undefined), "en");
+  assert.equal(detectLanguageFromList([]), "id");
+  assert.equal(detectLanguageFromList(undefined), "id");
 });

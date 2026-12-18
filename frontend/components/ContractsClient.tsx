@@ -166,7 +166,7 @@ export function ContractsClient() {
     return <ContractsSkeleton label={t.mpLoading} />;
   }
   if (!user || needsLogin) {
-    return <LoginPrompt next="/contracts" />;
+    return <LoginPrompt redirect next="/contracts" />;
   }
 
   return (

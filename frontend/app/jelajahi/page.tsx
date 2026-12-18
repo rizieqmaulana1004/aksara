@@ -5,6 +5,9 @@ import {
   type BrowseSearchParams,
 } from "@/lib/browseParams";
 import { rankEditorPicks } from "@/lib/homeSections";
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("browseTitle");
 
 // Full catalogue browse (audit 2026-12-16): classification filters
 // come from searchParams, so filtered views are shareable URLs.

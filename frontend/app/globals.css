@@ -192,7 +192,7 @@
   /* Touch floor, re-audit 2026-12-16: one-off min-h-[32-38px]
      utilities survived the aks-* pass across editor, filter,
      reader and console screens. On coarse pointers no button /
-     select / text input / tab may render under 40px tall,
+     select / text input / tab may render under 44px tall,
      whatever utility it carries; fine-pointer (desktop) layout
      is untouched.
      Remainder pass: standalone links (footer/nav/action links
@@ -201,7 +201,7 @@
      block/inline-block/flex links — inline prose links ignore
      it, so body copy is unaffected; aks-btn/pill/icon links
      already carry the floor. Checkbox/radio glyphs grow to
-     24px and their wrapping label becomes a 40px target. */
+     24px and their wrapping label becomes a 44px target. */
   @media (pointer: coarse) {
     button,
     select,
@@ -209,10 +209,10 @@
     [role="tab"],
     [role="button"],
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]) {
-      min-height: 40px !important;
+      min-height: 44px !important;
     }
     a[href]:not(.aks-btn-primary):not(.aks-btn-secondary):not(.aks-btn-ghost):not(.aks-btn-danger):not(.aks-pill):not(.aks-icon-btn) {
-      min-height: 40px !important;
+      min-height: 44px !important;
     }
     input[type="checkbox"],
     input[type="radio"] {
@@ -221,7 +221,7 @@
     }
     label:has(> input[type="checkbox"]),
     label:has(> input[type="radio"]) {
-      min-height: 40px !important;
+      min-height: 44px !important;
     }
     /* Width floor too (2026-12-16): icon-only buttons rendered
        28-36px wide even when 40 tall. The in-editor box micro
@@ -232,7 +232,7 @@
     [role="button"],
     summary,
     select {
-      min-width: 40px !important;
+      min-width: 44px !important;
     }
   }
   ::selection {
@@ -324,7 +324,7 @@
     @apply p-4 sm:p-5;
   }
   .aks-input {
-    @apply mt-1.5 min-h-[40px] w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-[15px] leading-6 text-ink transition placeholder:text-ink/35 hover:border-ink/30 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/35 dark:hover:border-white/30;
+    @apply mt-1.5 min-h-[44px] w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-[15px] leading-6 text-ink transition placeholder:text-ink/35 hover:border-ink/30 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/35 dark:hover:border-white/30;
   }
   .aks-label {
     @apply block text-[13px] font-semibold text-ink/75 dark:text-white/75;
@@ -334,37 +334,37 @@
      Pills survive only for true toggles and progress tracks. Primary fill is the calm
      deep ice blue with white text — bright ice (#38BDF8) is kept
      for accents/highlights only, it read as neon at button size. */
-  /* Heights: every button variant >= 40px so no tap target on a
+  /* Heights: every button variant >= 44px so no tap target on a
      phone falls under the floor (audit 2026-12-16: 38/34px
      secondary/small/pill targets were systematic). .aks-btn-sm
      keeps the smaller type/padding, not a smaller target.
      Modal footers keep this hierarchy but share one baseline:
      items-center, gap-2 (8), primary last. */
   .aks-btn-primary {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-ice-calm px-5 py-2 text-sm font-semibold leading-none text-white transition duration-200 hover:bg-ice-calmHover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink/45 disabled:shadow-none disabled:hover:bg-ink/15 disabled:active:scale-100 dark:bg-ice-calm dark:hover:bg-ice-calmHover dark:disabled:bg-white/10 dark:disabled:text-white/40 dark:disabled:hover:bg-white/10;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-ice-calm px-5 py-2 text-sm font-semibold leading-none text-white transition duration-200 hover:bg-ice-calmHover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink/45 disabled:shadow-none disabled:hover:bg-ink/15 disabled:active:scale-100 dark:bg-ice-calm dark:hover:bg-ice-calmHover dark:disabled:bg-white/10 dark:disabled:text-white/40 dark:disabled:hover:bg-white/10;
   }
   .aks-btn-secondary {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-ink/15 bg-white px-4 py-2 text-sm font-semibold leading-none text-ink transition hover:border-ink/35 hover:text-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:shadow-none disabled:hover:border-ink/10 disabled:hover:text-ink/40 disabled:active:scale-100 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:border-white/10 dark:disabled:hover:text-white/35;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-ink/15 bg-white px-4 py-2 text-sm font-semibold leading-none text-ink transition hover:border-ink/35 hover:text-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:shadow-none disabled:hover:border-ink/10 disabled:hover:text-ink/40 disabled:active:scale-100 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:border-white/10 dark:disabled:hover:text-white/35;
   }
   .aks-btn-ghost {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.05] hover:text-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:text-ink/35 disabled:hover:bg-transparent disabled:hover:text-ink/35 disabled:active:scale-100 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white dark:disabled:text-white/30 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/30;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.05] hover:text-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:text-ink/35 disabled:hover:bg-transparent disabled:hover:text-ink/35 disabled:active:scale-100 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white dark:disabled:text-white/30 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/30;
   }
   /* Destructive: one muted red outline everywhere, never a loud
      filled red (filled stays reserved for final confirm dialogs). */
   .aks-btn-danger {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-danger/35 bg-white px-4 py-2 text-sm font-semibold leading-none text-danger transition hover:bg-danger-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:hover:bg-ink/[0.04] disabled:active:scale-100 dark:border-danger-bright/40 dark:bg-transparent dark:text-danger-bright dark:hover:bg-danger/10 dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:bg-white/[0.04];
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-danger/35 bg-white px-4 py-2 text-sm font-semibold leading-none text-danger transition hover:bg-danger-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:hover:bg-ink/[0.04] disabled:active:scale-100 dark:border-danger-bright/40 dark:bg-transparent dark:text-danger-bright dark:hover:bg-danger/10 dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:bg-white/[0.04];
   }
   /* Small variant — after the base classes so it wins. */
   .aks-btn-sm {
-    @apply min-h-[40px] px-3.5 py-1.5 text-[13px];
+    @apply min-h-[44px] px-3.5 py-1.5 text-[13px];
   }
-  /* Icon-only buttons: 40px, glyph centered. */
+  /* Icon-only buttons: 44px, glyph centered. */
   .aks-icon-btn {
-    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink/70 transition duration-200 hover:bg-ink/[0.05] hover:text-ink active:scale-95 disabled:cursor-not-allowed disabled:text-ink/30 disabled:hover:bg-transparent disabled:hover:text-ink/30 disabled:active:scale-100 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-white dark:disabled:text-white/25 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/25;
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink/70 transition duration-200 hover:bg-ink/[0.05] hover:text-ink active:scale-95 disabled:cursor-not-allowed disabled:text-ink/30 disabled:hover:bg-transparent disabled:hover:text-ink/30 disabled:active:scale-100 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-white dark:disabled:text-white/25 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/25;
   }
   /* Calm pills/toggles: soft ice at rest, calm fill when active. */
   .aks-pill {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md bg-ink/[0.05] px-3 py-1.5 text-[13px] font-semibold leading-none text-ink/75 transition hover:bg-ink/[0.09] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/[0.05] disabled:text-ink/35 disabled:hover:bg-ink/[0.05] disabled:active:scale-100 dark:bg-white/[0.07] dark:text-white/80 dark:hover:bg-white/[0.12] dark:disabled:bg-white/[0.05] dark:disabled:text-white/30 dark:disabled:hover:bg-white/[0.05];
+    @apply inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-ink/[0.05] px-3 py-1.5 text-[13px] font-semibold leading-none text-ink/75 transition hover:bg-ink/[0.09] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/[0.05] disabled:text-ink/35 disabled:hover:bg-ink/[0.05] disabled:active:scale-100 dark:bg-white/[0.07] dark:text-white/80 dark:hover:bg-white/[0.12] dark:disabled:bg-white/[0.05] dark:disabled:text-white/30 dark:disabled:hover:bg-white/[0.05];
   }
   .aks-pill-active {
     @apply bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark dark:text-white dark:hover:bg-ice-calm;

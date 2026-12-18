@@ -10,13 +10,13 @@
 // (same as Pekerjaan) and act on the open tab only: query +
 // category/genre state is kept per tab.
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModalShell } from "@/components/ModalShell";
 import {
   TabPanel,
   TabToolbarIcons,
   UnderlineTabs,
+  LoginPrompt,
   filterSelectClass,
   labelClass,
 } from "@/components/MarketplaceUi";
@@ -343,17 +343,7 @@ export function EventsClient() {
   };
 
   if (!authLoading && !user) {
-    return (
-      <div className="mx-auto w-full max-w-[760px] py-6 sm:py-10">
-        <div className="aks-empty">
-          <p className="aks-empty-title">{t.navEvents}</p>
-          <p className="aks-empty-sub">{t.mpLoginPrompt}</p>
-          <Link href="/login?next=%2Facara" className="aks-btn-primary mt-5">
-            {t.login}
-          </Link>
-        </div>
-      </div>
-    );
+    return <LoginPrompt redirect next="/acara" />;
   }
 
   const emptyLabel =
