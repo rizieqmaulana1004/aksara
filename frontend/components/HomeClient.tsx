@@ -74,18 +74,31 @@ function SectionHeading({
 }) {
   const { t } = useI18n();
   return (
-    <div className="flex items-end gap-4">
+    <div className="flex items-center gap-4">
       <h2 className="aks-section-title">{title}</h2>
       <span
         aria-hidden="true"
-        className="mb-2 hidden h-px flex-1 bg-ink/10 dark:bg-white/10 sm:block"
+        className="hidden h-px flex-1 bg-ink/10 dark:bg-white/10 sm:block"
       />
       {viewAllHref && (
         <Link
           href={viewAllHref}
-          className="inline-flex min-h-[40px] shrink-0 items-center text-sm font-semibold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+          aria-label={`${t.viewAll}: ${title}`}
+          title={t.viewAll}
+          className="ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full border border-ink/10 text-ice-deep transition hover:border-ice-deep/40 hover:bg-ice-soft dark:border-white/15 dark:text-ice-bright dark:hover:bg-white/10"
         >
-          {`${t.viewAll} →`}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.25"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-5 w-5"
+          >
+            <path d="m9 5 7 7-7 7" />
+          </svg>
         </Link>
       )}
     </div>

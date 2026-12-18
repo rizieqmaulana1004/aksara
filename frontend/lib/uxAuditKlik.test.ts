@@ -16,16 +16,15 @@ test("guest gate copy is honest and offers register", () => {
   assert.match(read("components/ReaderClient.tsx"), /\/register\?next=/);
 });
 
-test("quick view opens via a 44px tap button, provider mounted", () => {
+test("quick view is gone; card click goes to detail (Rizieq 2026-12-18)", () => {
   const card = read("components/NovelCard.tsx");
-  assert.match(card, /useQuickView/);
-  assert.match(card, /h-11 w-11/);
-  assert.match(card, /aria-haspopup="dialog"/);
-  assert.match(read("app/layout.tsx"), /<QuickViewProvider>/);
+  assert.doesNotMatch(card, /useQuickView|QuickView/);
+  assert.match(card, /href=\{`\/novel\/\$\{novel\.slug\}`\}/);
+  assert.doesNotMatch(read("app/layout.tsx"), /QuickViewProvider/);
 });
 
 test("rating badge reserve keeps author name clear", () => {
-  assert.match(read("components/NovelCover.tsx"), /pr-14/);
+  assert.match(read("components/NovelCover.tsx"), /pr-12/);
 });
 
 test("register chooser is inline only, no stacked dialog", () => {
@@ -62,8 +61,14 @@ test("guest Studio/Event nav lands on gate explanation, sub-routes still protect
   assert.ok(!shell.includes('"/login?next=%2Facara"'), "nav Event must not skip gate");
   assert.ok(!shell.includes('"/login?next=%2Fstudio"'), "nav Studio must not skip gate");
   const guard = read("lib/staffGuard.ts");
-  assert.ok(!guard.includes('pathname === "/acara"'));
-  assert.ok(!guard.includes('pathname === "/studio"'));
+  // Staff: exact roots closed too (console-only). Guests: exact
+  // roots open the gate explanation, sub-routes protected.
+  const staffFn = guard.slice(guard.indexOf("isStaffOrdinaryPath"), guard.indexOf("isGuestProtectedPath"));
+  const guestFn = guard.slice(guard.indexOf("isGuestProtectedPath"), guard.indexOf("RouteGuardAction"));
+  assert.ok(staffFn.includes('pathname === "/acara"'));
+  assert.ok(staffFn.includes('pathname === "/studio"'));
+  assert.ok(!guestFn.includes('pathname === "/acara"'));
+  assert.ok(!guestFn.includes('pathname === "/studio"'));
   assert.ok(guard.includes('pathname.startsWith("/studio/")'));
 });
 
@@ -84,7 +89,9 @@ test("every novel cover shows rating, reads, and likes", () => {
   assert.ok(card.includes("formatCount(novel.readsCount, lang)"));
   assert.ok(card.includes("formatCount(novel.likesCount, lang)"));
   assert.ok(card.includes("HeartIcon"));
-  assert.ok(!card.includes("absolute right-2 top-2"), "rating pill moved into stats row");
+  assert.ok(card.includes("right-2 top-2"), "rating corner top-right, no fill");
+  assert.ok(card.includes("bottom-2 left-2"), "likes bottom-left");
+  assert.ok(card.includes("bottom-2 right-2"), "readers bottom-right");
 });
 
 test("novel detail stats align in four columns on mobile", () => {

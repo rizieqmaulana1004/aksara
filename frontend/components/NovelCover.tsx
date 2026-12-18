@@ -259,7 +259,7 @@ export function NovelCover({
               <span
                 className={`aks-cover-author line-clamp-2 min-h-[2.6em] w-full break-words text-[length:clamp(8px,6.5cqw,11px)] font-semibold uppercase leading-snug tracking-[0.04em] ${
                   reserveTopLeft ? "pl-7" : ""
-                } ${reserveTopRight ? "pr-10" : ""} ${variant.meta}`}
+                } ${reserveTopRight ? "pr-12" : ""} ${variant.meta}`}
               >
                 {author ?? ""}
               </span>

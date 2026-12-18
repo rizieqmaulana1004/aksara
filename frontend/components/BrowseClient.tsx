@@ -82,8 +82,20 @@ export function BrowseClient({
   return (
     <div className="pb-4">
       <div className="mt-10">
-        <p className="aks-kicker">{t.navExplore}</p>
-        <h1 className="aks-page-title mt-1">
+        <h1 className="aks-page-title flex items-center gap-2.5">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-7 w-7 shrink-0 text-ice-calm dark:text-ice sm:h-8 sm:w-8"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="m15.5 8.5-2 5-5 2 2-5z" />
+          </svg>
           {filtering ? t.browseResults : t.browseTitle}
         </h1>
       </div>

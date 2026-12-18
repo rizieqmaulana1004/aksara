@@ -774,10 +774,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href={isStaff ? "/admin" : "/"}
               aria-label="Novelovia"
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-2"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 lg:gap-2"
             >
-              <LogoMark className="h-7 w-7 min-[400px]:h-8 min-[400px]:w-8" />
-              <LogoWordmark className="text-[19px] min-[400px]:text-[22px]" />
+              <LogoMark className="h-6 w-6 min-[400px]:h-7 min-[400px]:w-7 lg:h-8 lg:w-8" />
+              <LogoWordmark className="text-[16px] min-[400px]:text-[18px] lg:text-[22px]" />
             </Link>
             {!isStaff && <InlineNav />}
 

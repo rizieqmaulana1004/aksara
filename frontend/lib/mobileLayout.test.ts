@@ -151,8 +151,9 @@ test("shared button system and audited surfaces keep >=44px targets", () => {
 
 test("hero/detail phones: cover beside title, stats not truncated", () => {
   const hero = read("components/HeroCarousel.tsx");
-  assert.ok(hero.includes("grid-cols-[104px_minmax(0,1fr)]"));
-  assert.ok(hero.includes("grid-cols-2"), "hero stats 2-col on phones");
+  assert.ok(hero.includes("grid-cols-[96px_minmax(0,1fr)]"));
+  assert.ok(hero.includes("h-[500px]"), "hero slides share one fixed frame height");
+  assert.ok(hero.includes("grid-cols-4"), "hero stats one row of four on phones");
   assert.ok(!hero.includes('<span className="truncate">{stat.value}</span>'));
   const detail = read("components/NovelDetailClient.tsx");
   assert.ok(detail.includes("grid-cols-[104px_minmax(0,1fr)]"));

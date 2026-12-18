@@ -61,7 +61,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
     { label: t.chapters, value: formatCount(novel.totalChapters, lang), icon: null },
   ];
   return (
-    <div className="relative grid w-full flex-1 grid-cols-[104px_minmax(0,1fr)] content-center items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
+    <div className="relative grid h-full w-full flex-1 grid-cols-[96px_minmax(0,1fr)] content-center items-start gap-x-4 gap-y-4 overflow-hidden bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
       <Link
         href={`/novel/${novel.slug}`}
         className="group relative w-full shrink-0 self-start sm:row-span-2 sm:self-center"
@@ -87,7 +87,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
             {`${genreLabel(t, novel.genre)} · ${novel.language === "en" ? t.languageEn : t.languageId} · ${novelStatusLabel(t, novel.status)}`}
           </span>
         </p>
-        <h2 className="mt-3 break-words font-reader text-[24px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
+        <h2 className="mt-3 break-words font-reader text-[22px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
           {novel.title}
         </h2>
         <p className="mt-2.5 text-[15px] text-ink/70 dark:text-white/70">
@@ -95,16 +95,16 @@ function NovelSlide({ novel }: { novel: Novel }) {
         </p>
       </div>
       <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
-        <p className="line-clamp-2 max-w-2xl break-words pr-2 font-reader text-[17px] leading-[1.65] text-ink/80 dark:text-white/80">
+        <p className="line-clamp-2 max-w-2xl break-words pr-2 font-reader text-[15px] leading-[1.6] sm:text-[17px] sm:leading-[1.65] text-ink/80 dark:text-white/80">
           {novel.synopsis}
         </p>
-        <dl className="mt-5 grid max-w-2xl grid-cols-2 gap-x-4 gap-y-3 border-t border-ink/10 pt-4 dark:border-white/10 min-[560px]:grid-cols-4 sm:flex sm:flex-wrap sm:gap-x-8">
+        <dl className="mt-4 grid max-w-2xl grid-cols-4 gap-x-3 border-t border-ink/10 pt-3 dark:border-white/10 sm:mt-5 sm:flex sm:flex-wrap sm:gap-x-8 sm:pt-4">
           {stats.map((stat) => (
             <div key={stat.label} className="min-w-0">
               <dt className="aks-stat-label whitespace-nowrap">
                 {stat.label}
               </dt>
-              <dd className="aks-stat-num mt-1 flex items-center gap-1.5 text-[19px]">
+              <dd className="aks-stat-num mt-1 flex items-center gap-1 text-[16px] sm:gap-1.5 sm:text-[19px]">
                 {stat.icon}
                 <span className="break-words">{stat.value}</span>
               </dd>
@@ -119,7 +119,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
           novel={novel}
           showDetailButton
           menuPlacement="up"
-          className="mt-6"
+          className="mt-4 sm:mt-6"
         />
       </div>
     </div>
@@ -154,7 +154,7 @@ function SlideCtas({ slide, dark = false }: { slide: PromoSlide; dark?: boolean 
 function BannerSlideView({ slide }: { slide: PromoSlide }) {
   const { lang } = useI18n();
   return (
-    <div className="relative min-h-[300px] w-full flex-1 bg-graphite sm:min-h-[360px]">
+    <div className="relative h-full w-full flex-1 overflow-hidden bg-graphite">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={slide.imageUrl ?? ""}
@@ -162,7 +162,7 @@ function BannerSlideView({ slide }: { slide: PromoSlide }) {
         className="absolute inset-0 h-full w-full object-cover"
         draggable={false}
       />
-      <div className="relative flex min-h-[300px] items-end p-5 sm:min-h-[360px] sm:items-center sm:p-8 lg:p-10">
+      <div className="relative flex h-full items-end p-5 sm:items-center sm:p-8 lg:p-10">
         <div className="max-w-xl rounded-lg bg-graphite/85 p-5 text-white sm:p-6">
           <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-bright">
             {slide.kicker[lang]}
@@ -189,7 +189,7 @@ function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
   const novel = slide.novel;
   if (!novel) return null;
   return (
-    <div className="relative grid w-full flex-1 grid-cols-[104px_minmax(0,1fr)] content-center items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
+    <div className="relative grid h-full w-full flex-1 grid-cols-[96px_minmax(0,1fr)] content-center items-start gap-x-4 gap-y-4 overflow-hidden bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
       <Link href={`/novel/${novel.slug}`} className="relative w-full shrink-0 self-start sm:row-span-2 sm:self-center">
         <NovelCover
           title={novel.title}
@@ -209,7 +209,7 @@ function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
             </span>
           )}
         </p>
-        <h2 className="mt-3 break-words font-reader text-[24px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
+        <h2 className="mt-3 break-words font-reader text-[22px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
           <Link href={`/novel/${novel.slug}`}>{novel.title}</Link>
         </h2>
         {novel.author && (
@@ -220,7 +220,7 @@ function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
       </div>
       <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
         {(slide.body[lang] || novel.synopsis) && (
-          <p className="line-clamp-3 max-w-2xl break-words pr-2 font-reader text-[17px] leading-[1.65] text-ink/80 dark:text-white/80">
+          <p className="line-clamp-2 max-w-2xl break-words pr-2 font-reader text-[15px] leading-[1.6] sm:line-clamp-3 sm:text-[17px] sm:leading-[1.65] text-ink/80 dark:text-white/80">
             {slide.body[lang] || novel.synopsis}
           </p>
         )}
@@ -266,7 +266,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             : []),
         ];
   return (
-    <div className="relative flex w-full flex-1 flex-col justify-center bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
+    <div className="relative flex h-full w-full flex-1 flex-col justify-center overflow-hidden bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
       <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
         <div className="min-w-0">
           <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-deep dark:text-ice-bright">
@@ -276,7 +276,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
           <h2 className="mt-3 font-reader text-[28px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
             {slide.title[lang]}
           </h2>
-          <p className="mt-3.5 max-w-2xl text-[15px] leading-[1.7] text-ink/75 dark:text-white/75 sm:text-base">
+          <p className="mt-3.5 line-clamp-3 max-w-2xl text-[15px] leading-[1.7] sm:line-clamp-none text-ink/75 dark:text-white/75 sm:text-base">
             {slide.body[lang]}
           </p>
           <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
@@ -296,12 +296,12 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             <img
               src={slide.imageUrl}
               alt=""
-              className="aspect-[16/9] w-full object-cover lg:aspect-auto lg:h-full lg:min-h-[220px]"
+              className="hidden aspect-[16/9] w-full object-cover sm:block lg:aspect-auto lg:h-full lg:min-h-[220px]"
               draggable={false}
             />
           </div>
         ) : (
-        <div className="border-t border-ink/15 pt-1 dark:border-white/15 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+        <div className="hidden border-t border-ink/15 pt-1 dark:border-white/15 sm:block lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
           <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
             {rows.map((row, i) => {
               const inner = (
@@ -526,7 +526,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               aria-label={slideLabel(slide, i)}
               aria-hidden={i !== index}
               inert={i !== index}
-              className={`flex w-full shrink-0 ${
+              className={`flex h-[500px] w-full shrink-0 overflow-hidden sm:h-[430px] lg:h-[450px] ${
                 i === index || i === prevIndex || dragX !== null
                   ? "visible opacity-100"
                   : "invisible opacity-0"

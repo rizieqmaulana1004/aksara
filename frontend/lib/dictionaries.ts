@@ -287,7 +287,13 @@ const id = {
   // Reader
   loginRequired: "Masuk untuk membaca bab ini.",
   loginRequiredBody:
-    "Membaca bab di Novelovia memerlukan akun. Sesi mungkin sudah berakhir. Setelah masuk, halaman ini akan dibuka kembali.",
+    "Membaca bab di Novelovia memerlukan akun — termasuk bab gratis. Setelah masuk, kamu akan diarahkan ke Beranda.",
+  gateStudioTitle: "Masuk untuk membuka Studio",
+  gateStudioBody:
+    "Studio adalah ruang kerja kreator: menulis, mengelola karya, dan melihat penghasilan. Masuk atau daftar dulu untuk membukanya.",
+  gateEventTitle: "Masuk untuk mengikuti Event",
+  gateEventBody:
+    "Event di Novelovia hanya untuk akun yang sudah masuk. Masuk atau daftar dulu untuk melihat dan mengikuti event.",
   loginToRead: "Masuk untuk Membaca",
   loadingChapter: "Memuat bab…",
   chapterLockedTitle: "Bab ini terkunci",
@@ -1515,6 +1521,7 @@ const id = {
   likeNovel: "Suka novel ini",
   likedNovel: "Disukai",
   likesLabel: "Suka",
+  ratingLabel: "Rating",
   likesCount: "{count} suka",
   readersLabel: "Pembaca",
   ratingFormula: "{likes} suka dari {readers} pembaca ({percent}%) × 5 = {rating}",
@@ -1908,7 +1915,7 @@ const id = {
   wr2Retry: "Coba lagi",
   wr2ColTitle: "Judul",
   wr2ColStatus: "Status",
-  wr2ColChapters: "Bab",
+  wr2ColChapters: "Bab terbit (+draf)",
   wr2Manage: "Kelola",
   wr2Published: "Publish",
   wr2Draft: "Draft",
@@ -3701,7 +3708,13 @@ const en: Dict = {
   submitting: "Working…",
   loginRequired: "Log in first to read this chapter.",
   loginRequiredBody:
-    "Reading chapters on Novelovia requires an account. Your session may have ended. After you log in, this page will reopen.",
+    "Reading chapters on Novelovia requires an account — including free chapters. After you log in, you will be taken to the home page.",
+  gateStudioTitle: "Log in to open Studio",
+  gateStudioBody:
+    "Studio is the creator workspace: writing, managing your works, and viewing earnings. Log in or register first to open it.",
+  gateEventTitle: "Log in to join Events",
+  gateEventBody:
+    "Events on Novelovia are for signed-in accounts only. Log in or register first to view and join events.",
   loginToRead: "Log in to Read",
   loadingChapter: "Loading chapter…",
   chapterLockedTitle: "This chapter is locked",
@@ -4927,6 +4940,7 @@ const en: Dict = {
   likeNovel: "Like this novel",
   likedNovel: "Liked",
   likesLabel: "Likes",
+  ratingLabel: "Rating",
   likesCount: "{count} likes",
   readersLabel: "Readers",
   ratingFormula: "{likes} likes from {readers} readers ({percent}%) × 5 = {rating}",
@@ -5320,7 +5334,7 @@ const en: Dict = {
   wr2Retry: "Try again",
   wr2ColTitle: "Title",
   wr2ColStatus: "Status",
-  wr2ColChapters: "Chapters",
+  wr2ColChapters: "Published (+draft)",
   wr2Manage: "Manage",
   wr2Published: "Published",
   wr2Draft: "Draft",

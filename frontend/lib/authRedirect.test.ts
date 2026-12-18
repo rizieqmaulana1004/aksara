@@ -14,12 +14,12 @@ test("staff always land in the admin console, next is ignored", () => {
   }
 });
 
-test("ordinary users keep their return path", () => {
+test("ordinary users always land on Beranda, next is ignored", () => {
   assert.equal(
     postLoginDestination("reader", "/novel/jane-eyre/chapter/1"),
-    "/novel/jane-eyre/chapter/1",
+    "/",
   );
-  assert.equal(postLoginDestination("author", "/studio"), "/studio");
+  assert.equal(postLoginDestination("author", "/studio"), "/");
   assert.equal(postLoginDestination(undefined, "/"), "/");
-  assert.equal(postLoginDestination(null, "/library"), "/library");
+  assert.equal(postLoginDestination(null, "/library"), "/");
 });

@@ -610,7 +610,7 @@ function VerifyNotice({ email, next }: { email: string; next: string }) {
       <button
         type="button"
         onClick={() => {
-          router.push(next);
+          router.push("/");
           router.refresh();
         }}
         className="aks-btn-primary w-full"
@@ -947,7 +947,7 @@ function RegisterForm({
         setVerifyNotice(user.email);
         return;
       }
-      router.push(next);
+      router.push("/");
       router.refresh();
     } catch (err) {
       applyServerError(err, setFieldErrors, setError, setStep);
