@@ -7182,6 +7182,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             : saveStatus === "error"
               ? s2("saveFailedShort", "Gagal menyimpan", "Save failed")
               : "";
+  // Top bar: no "Tersimpan HH.MM" (Rizieq) — that lives under the
+  // chapter title only. The bar still surfaces loading / saving /
+  // unsaved / save-failed so a failed save is never silent.
+  const topSaveStatusText =
+    loadState !== "ready"
+      ? t.wrLoading
+      : saveStatus === "saving" || saveStatus === "dirty" || saveStatus === "error"
+        ? saveStatusText
+        : "";
   const targetPercent =
     settings.wordTarget > 0
       ? Math.min(100, Math.round((wordCount / settings.wordTarget) * 100))
@@ -8083,13 +8092,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {isStructureDoc && (
             <span aria-hidden="true" className="min-w-1 flex-1" />
           )}
-          {/* Autosave status: always visible — top bar, or floating
-              pill on the full-screen Struktur Konflik canvas
-              (also on HP, where the bar used to hide it). */}
+          {/* Save status needing attention only — top bar, or
+              floating pill on the full-screen Struktur Konflik
+              canvas. "Tersimpan HH.MM" stays under the title. */}
+          {topSaveStatusText && (
           <span
             role="status"
             aria-live="polite"
-            title={saveStatus === "error" ? (saveError ?? t.wrSaveError) : saveStatusText}
+            title={saveStatus === "error" ? (saveError ?? t.wrSaveError) : topSaveStatusText}
             className={`inline-flex shrink items-center gap-1.5 truncate text-xs font-medium ${
               isStructureDoc
                 ? `min-h-[40px] max-w-[148px] rounded-lg px-2.5 sm:max-w-[190px] ${floatPill}`
@@ -8102,14 +8112,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   : "text-ink/50 dark:text-white/50"
             }`}
           >
-            <span className="truncate">
-              {saveStatusText ||
-                (loadState !== "ready"
-                  ? t.wrLoading
-                  : lang === "id"
-                    ? "Tersimpan otomatis"
-                    : "Autosave on")}
-            </span>
+            <span className="truncate">{topSaveStatusText}</span>
             {saveStatus === "error" && (
               <button
                 type="button"
@@ -8120,6 +8123,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </button>
             )}
           </span>
+          )}
           {/* Overflow: everything secondary lives behind one ⋯ menu
               so the bar stays Daftar bab · judul/status · Terbitkan. */}
           <details

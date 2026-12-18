@@ -132,3 +132,19 @@ test("pinned Outline button is normal menu-item size, not a huge pill", () => {
     editor.includes("bottom-[calc(6rem+env(safe-area-inset-bottom))]"),
   );
 });
+
+test("editor top bar has no Tersimpan time; under-title status keeps it", () => {
+  // Rizieq 2026-12-18: tersimpan di atas hapus, di bawah bab biarin.
+  assert.ok(editor.includes("const topSaveStatusText ="));
+  assert.ok(editor.includes("{topSaveStatusText && ("));
+  assert.ok(!editor.includes('"Tersimpan otomatis"'));
+  // Saving/unsaved/failed still surface in the top bar.
+  assert.ok(
+    editor.includes(
+      'saveStatus === "saving" || saveStatus === "dirty" || saveStatus === "error"',
+    ),
+  );
+  // Under the chapter title the full status (incl. Tersimpan HH.MM
+  // via saveStatusText) still renders with the word count.
+  assert.ok(editor.includes("{saveStatusText}\n                {saveStatusText ? \" · \" : \"\"}"));
+});
