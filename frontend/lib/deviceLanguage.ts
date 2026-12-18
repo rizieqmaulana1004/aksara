@@ -5,7 +5,10 @@
 // never persisted, so changing the device language changes the
 // default on the next visit. Supported UI languages: id, en.
 // Malay (ms) readers get Indonesian (mutually intelligible);
-// anything else falls back to English for the global audience.
+// an explicit unsupported language falls back to English for the
+// global audience, but no signal at all (crawler / missing header)
+// defaults to Indonesian, the platform's home language, so SSR
+// title and body never mix EN chrome with ID content.
 
 import type { UiLanguage } from "./dictionaries";
 
@@ -35,19 +38,21 @@ export function detectLanguageFromHeader(
       const lang = languageForTag(entry.tag);
       if (lang) return lang;
     }
+    return "en";
   }
-  return "en";
+  return "id";
 }
 
 /** From navigator.languages (already preference-ordered). */
 export function detectLanguageFromList(
   languages: readonly string[] | null | undefined,
 ): UiLanguage {
-  if (languages) {
+  if (languages && languages.length > 0) {
     for (const tag of languages) {
       const lang = languageForTag(tag);
       if (lang) return lang;
     }
+    return "en";
   }
-  return "en";
+  return "id";
 }

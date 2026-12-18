@@ -118,7 +118,7 @@ export function NewJobClient() {
       typeof window !== "undefined"
         ? `${window.location.pathname}${window.location.search}`
         : "/marketplace/new";
-    return <LoginPrompt next={next} />;
+    return <LoginPrompt redirect next={next} />;
   }
 
   function onTypeChange(next: JobType) {

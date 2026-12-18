@@ -124,7 +124,7 @@ test("primitives: Modal/Drawer/Popover/StateBlock/Alert/PageHeader exist and are
   }
 });
 
-test("globals: alert/state/page-header/dialog-title + 40px touch floor", () => {
+test("globals: alert/state/page-header/dialog-title + 44px touch floor", () => {
   const globals = read("app/globals.css");
   for (const cls of [
     ".aks-alert-success", ".aks-alert-warning", ".aks-alert-danger",
@@ -135,14 +135,14 @@ test("globals: alert/state/page-header/dialog-title + 40px touch floor", () => {
     assert.ok(globals.includes(cls), `missing ${cls}`);
   }
   assert.match(globals, /@media \(pointer: coarse\)/);
-  assert.match(globals, /min-height: 40px !important/);
-  assert.match(globals, /min-width: 40px !important/);
+  assert.match(globals, /min-height: 44px !important/);
+  assert.match(globals, /min-width: 44px !important/);
   // no sub-40 min-height utilities in safe files
   for (const f of SAFE_FILES) {
     assert.doesNotMatch(
       read(f),
       /min-h-\[(2\d|3\d)px\]/,
-      `${f} sub-40px target`,
+      `${f} sub-44px target`,
     );
   }
 });

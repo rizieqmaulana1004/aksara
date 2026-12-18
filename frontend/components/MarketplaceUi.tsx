@@ -4,7 +4,8 @@
 // Style: white + ice blue in light mode, graphite gray + ice blue in dark.
 
 import { Alert, StateBlock } from "@/components/UiPrimitives";
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api";
 import { chapterTooShortDetail } from "@/lib/chapterPublish";
 import { formatCount, formatDecimal, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
@@ -497,8 +498,22 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
   }
 }
 
-export function LoginPrompt({ next }: { next: string }) {
+export function LoginPrompt({
+  next,
+  redirect = false,
+}: {
+  next: string;
+  /** Account-only surfaces (Event/Studio/Kontrak/post job): guests
+   *  go straight to login like the nav does, instead of landing on
+   *  an empty shell/prompt when opening the URL directly. The
+   *  prompt below stays as the no-JS/slow fallback. */
+  redirect?: boolean;
+}) {
   const { t } = useI18n();
+  const router = useRouter();
+  useEffect(() => {
+    if (redirect) router.replace(`/login?next=${encodeURIComponent(next)}`);
+  }, [redirect, next, router]);
   return (
     <StateBlock
       kind="login"

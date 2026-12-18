@@ -101,12 +101,12 @@ test("word spacing root fix present; label tracking stays calm", () => {
   );
   assert.match(globals, /\.font-reader,[\s\S]*?word-spacing:\s*0\.01em;/);
   // Touch floor: coarse pointers never render a button/select/
-  // tab/text input under 40px, whatever utility it carries.
-  assert.match(globals, /@media \(pointer: coarse\) \{[\s\S]*?min-height:\s*40px !important;/);
+  // tab/text input under 44px, whatever utility it carries.
+  assert.match(globals, /@media \(pointer: coarse\) \{[\s\S]*?min-height:\s*44px !important;/);
   // Remainder: standalone links and 20px checkboxes.
-  assert.match(globals, /a\[href\]:not\(\.aks-btn-primary\)[\s\S]*?min-height:\s*40px !important;/);
+  assert.match(globals, /a\[href\]:not\(\.aks-btn-primary\)[\s\S]*?min-height:\s*44px !important;/);
   assert.match(globals, /input\[type="checkbox"\],[\s\S]*?width:\s*24px !important;/);
-  assert.match(globals, /label:has\(> input\[type="checkbox"\]\)[\s\S]*?min-height:\s*40px !important;/);
+  assert.match(globals, /label:has\(> input\[type="checkbox"\]\)[\s\S]*?min-height:\s*44px !important;/);
   for (const cls of ["aks-kicker", "aks-stat-label"]) {
     const m = globals.match(
       new RegExp(`\\.${cls} \\{[^}]*tracking-\\[([0-9.]+)em\\]`),
@@ -126,7 +126,7 @@ test("word spacing root fix present; label tracking stays calm", () => {
   }
 });
 
-test("shared button system and audited surfaces keep >=40px targets", () => {
+test("shared button system and audited surfaces keep >=44px targets", () => {
   for (const cls of [
     "aks-btn-primary",
     "aks-btn-secondary",
@@ -139,7 +139,7 @@ test("shared button system and audited surfaces keep >=40px targets", () => {
       new RegExp(`\\.${cls} \\{[^}]*min-h-\\[(\\d+)px\\]`),
     );
     assert.ok(m, `${cls} min-h not found`);
-    assert.ok(Number(m[1]) >= 40, `${cls} is ${m[1]}px`);
+    assert.ok(Number(m[1]) >= 44, `${cls} is ${m[1]}px`);
   }
   for (const file of FOCUS) {
     const small = [...read(file).matchAll(/min-h-\[(\d+)px\]/g)]

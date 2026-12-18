@@ -9,7 +9,7 @@
 // 3. Anti-abuse: full status filter, per-flag reason, reviewed
 //    via the canonical action endpoint.
 // 4. Row actions are icon-only with tooltip + aria-label and a
-//    40px target (.aks-icon-btn is h-10 w-10).
+//    44px target (.aks-icon-btn is h-11 w-11).
 // 5. Active nav is a lit tint, never a blue side bar.
 // 6. NovelActionBar wraps on phones (library full row).
 // Run: node --test lib/adminConsoleActions.test.ts
@@ -85,12 +85,12 @@ test("moderation validates reason and reports changed honestly", () => {
   assert.match(dynamic, /isDeleted/);
 });
 
-test("icon-only row actions: tooltip, aria-label, 40px target", () => {
+test("icon-only row actions: tooltip, aria-label, 44px target", () => {
   assert.match(adminUi, /export function AdminIconButton/);
   assert.match(adminUi, /title=\{label\}/);
   assert.match(adminUi, /aria-label=\{label\}/);
   assert.match(adminUi, /aks-icon-btn/);
-  assert.match(globals, /\.aks-icon-btn \{\s*\n\s*@apply inline-flex h-10 w-10/);
+  assert.match(globals, /\.aks-icon-btn \{\s*\n\s*@apply inline-flex h-11 w-11/);
   // Taxonomy facet + tag actions are icons with "action: name".
   assert.match(dynamic, /icon="tag"/);
   assert.match(dynamic, /label=\{`\$\{t\.adminEdit\}: \$\{facetLabel\(facet\)\}`\}/);
