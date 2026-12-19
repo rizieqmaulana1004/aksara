@@ -118,6 +118,18 @@ debugging grids/search/filters/reader: `SEED_DEV=true go run
 `SEED_DEV=true` or when `APP_ENV=production`; dev rows are marked
 (slug `dev-…`, authors `@dev.novelovia.local`). Never launch content.
 
+Tester seed (5 users per role — reader/author/editor/translator/voice
+over/illustrator/partner — 10 published novels with real reading,
+like, comment, unlock and ledger activity, jobs for every job kind,
+community posts, events, lists, chats; staff accounts are not seeded):
+from `backend/` in PowerShell,
+`$env:SEED_ALL="true"; $env:APP_ENV="dev"; go run ./cmd/seedall`
+(idempotent; rerun refreshes in place), remove with `-clean`. Seed
+rows are marked (emails `@seed.novelovia.local`, slugs `seed-…`,
+ledger keys `seed:…`); `-clean` removes exactly those and reverts
+backfilled typographic covers. Seed accounts share the documented
+password in `cmd/seedall` — run `-clean` before real production.
+
 ## API (snake_case JSON, errors are `{"error": "<code>"}`)
 
 | Method | Path | Auth | Notes |
