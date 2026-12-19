@@ -379,6 +379,20 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
     shell.includes("{item.active && ("),
     "label renders only for the active menu",
   );
+  // Profile card variant B (Rizieq, 2026-12-20): dark
+  // ice-blurred header, framed avatar, white name; no invented
+  // stats bar (shell user carries no Karya/Pembaca/Pengikut).
+  assert.ok(
+    shell.includes("rounded-xl bg-ice-calmHover") &&
+      shell.includes("bg-ice/40 blur-2xl") &&
+      shell.includes("h-14 w-14") &&
+      shell.includes("ring-white/70"),
+    "profile card blur header missing",
+  );
+  assert.ok(
+    shell.includes("flex min-h-[44px] w-full items-center gap-2.5"),
+    "profile menu items keep 44px touch targets",
+  );
   // Koin reachable from the profile menu (no coin pill in the
   // navbar on any size).
   assert.match(

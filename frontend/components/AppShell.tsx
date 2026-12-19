@@ -279,7 +279,7 @@ function CoinMark() {
 }
 
 const menuItemClass =
-  "flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/50 dark:[&>svg]:text-white/50";
+  "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/50 dark:[&>svg]:text-white/50";
 
 /* ---------- desktop inline nav ---------- */
 /* The main destinations, visible without opening anything.
@@ -935,20 +935,27 @@ export function AppShell({ children }: { children: ReactNode }) {
                   {user.displayName.trim().charAt(0).toUpperCase() || "A"}
                 </button>
                 {openMenu === "profile" && (
-                  <DropdownPanel label={t.profileLabel}>
-                    {/* Identity */}
-                    <div className="flex items-center gap-3 px-2.5 py-2.5">
+                  <DropdownPanel label={t.profileLabel} className="rounded-2xl sm:w-[320px]">
+                    {/* Identity — variant B blur header (Rizieq,
+                        2026-12-20): dark ice-blurred ground like
+                        detail/hero, framed avatar, white name.
+                        No Karya/Pembaca/Pengikut stats bar: the
+                        shell user carries none, never invent. */}
+                    <div className="relative overflow-hidden rounded-xl bg-ice-calmHover px-4 py-4">
+                      <span aria-hidden="true" className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-ice/40 blur-2xl" />
+                      <span aria-hidden="true" className="absolute -bottom-12 left-10 h-24 w-24 rounded-full bg-ice-bright/25 blur-2xl" />
+                      <div className="relative flex items-center gap-3.5">
                       <span
                         aria-hidden="true"
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft text-[13px] font-semibold text-ice-deep ring-1 ring-inset ring-ice-deep/15 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25"
+                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-calm text-xl font-bold text-white ring-[3px] ring-white/70"
                       >
                         {user.displayName.trim().charAt(0).toUpperCase() || "A"}
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold text-ink dark:text-white">
+                        <span className="block truncate text-[17px] font-bold leading-tight text-white">
                           {user.displayName}
                         </span>
-                        <span className="block truncate text-xs text-ink/55 dark:text-white/55">
+                        <span className="mt-0.5 block truncate text-[13px] text-ice-bright">
                           {(user.roles && user.roles.length > 0 ? user.roles : [user.role])
                             .map((r) =>
                               r === "translator"
@@ -966,6 +973,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                             .join(" · ")}
                         </span>
                       </span>
+                      </div>
                     </div>
 
                     {/* Account: profile, settings, Koin. No coin
