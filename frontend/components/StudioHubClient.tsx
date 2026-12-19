@@ -209,8 +209,8 @@ function toInboxComment(comment: AuthorInboxComment): StudioInboxComment {
       id: r.id, authorName: r.author.displayName, body: r.body, createdAt: r.createdAt,
     })),
     href:
-      comment.novelSlug && comment.chapterNumber !== null
-        ? `/novel/${encodeURIComponent(comment.novelSlug)}/chapter/${comment.chapterNumber}?comment=${encodeURIComponent(comment.id)}${comment.paragraphIndex !== null ? `&paragraph=${comment.paragraphIndex}` : ""}#comment-${encodeURIComponent(comment.id)}`
+      (comment.novelId || comment.novelSlug) && comment.chapterNumber !== null
+        ? `/novel/${encodeURIComponent(comment.novelId || comment.novelSlug)}/chapter/${comment.chapterNumber}?comment=${encodeURIComponent(comment.id)}${comment.paragraphIndex !== null ? `&paragraph=${comment.paragraphIndex}` : ""}#comment-${encodeURIComponent(comment.id)}`
         : undefined,
   };
 }
@@ -1216,11 +1216,9 @@ export function StudioHubClient({
         <button
           type="button"
           onClick={async () => {
-            const { API_URL, getAccessToken } = await import("@/lib/api");
-            const token = getAccessToken();
-            const res = await fetch(
+            const { API_URL, fetchSessionResponse } = await import("@/lib/api");
+            const res = await fetchSessionResponse(
               `${API_URL}/api/v1/me/earnings/export.csv`,
-              { headers: token ? { Authorization: `Bearer ${token}` } : {} },
             );
             if (!res.ok) return;
             const blob = await res.blob();
@@ -2163,10 +2161,10 @@ export function StudioHubClient({
             }}
             onOpenComment={(comment) => {
               const full = comments.find((c) => c.id === comment.id);
-              if (full?.novelSlug && full.chapterNumber !== null) {
+              if ((full?.novelId || full?.novelSlug) && full.chapterNumber !== null) {
                 router.push(
                   comment.href ??
-                    `/novel/${full.novelSlug}/chapter/${full.chapterNumber}`,
+                    `/novel/${full.novelId || full.novelSlug}/chapter/${full.chapterNumber}`,
                 );
               }
             }}

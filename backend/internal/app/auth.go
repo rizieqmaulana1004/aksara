@@ -250,11 +250,17 @@ func newFamilyID() (string, error) {
 }
 
 type authResponse struct {
-	User         user   `json:"user"`
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
+	User user `json:"user"`
+	// Tokens are json:"-": they travel only in the httpOnly SSO
+	// cookies (session_cookie.go), never in a body JS can read.
+	AccessToken  string `json:"-"`
+	RefreshToken string `json:"-"`
 	TokenType    string `json:"token_type"`
 	ExpiresIn    int    `json:"expires_in"`
+	// CSRFToken is the double-submit token (also the readable
+	// novelovia_csrf cookie); the client holds it in memory and
+	// echoes it as X-CSRF-Token on mutations.
+	CSRFToken string `json:"csrf_token,omitempty"`
 	// EmailVerified mirrors users.email_verified_at. A fresh unverified
 	// account (< 24h) can earn coins but cannot unlock paid chapters
 	// (sybil gate in internal/coins).
@@ -502,7 +508,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	// Best-effort: an unconfigured/failing mailer never fails
 	// registration (the account can resend later).
 	sendVerificationEmail(u.Email, verifyToken)
-	writeJSON(w, http.StatusCreated, resp)
+	s.writeAuthResponse(w, r, http.StatusCreated, resp)
 }
 
 type verifyEmailBody struct {
@@ -716,14 +722,24 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"ip": ipKey(r), "role": u.Role})
 	}
 	resp.EmailVerified = verifiedAt.Valid
-	writeJSON(w, http.StatusOK, resp)
+	s.writeAuthResponse(w, r, http.StatusOK, resp)
 }
 
 type refreshBody struct {
-	RefreshToken string `json:"refresh_token"`
+	// RefreshToken is the legacy explicit credential (pre-SSO
+	// localStorage migration, non-browser clients). The browser
+	// flow sends an empty body and the httpOnly cookie carries
+	// the token.
+	RefreshToken string `json:"refresh_token,omitempty"`
 	// AccessToken is accepted on logout only: its family claim
 	// revokes the session even when the refresh token is lost.
 	AccessToken string `json:"access_token,omitempty"`
+	// UserID on logout: the account the client believes it is
+	// logging out. Cookies are ambient, so if another account
+	// logged in (another tab) after this tab rendered, the
+	// cookie now belongs to that account and must not be
+	// revoked by this stale logout.
+	UserID string `json:"user_id,omitempty"`
 }
 
 // refreshGracePeriod is how long a just-rotated token may be
@@ -743,8 +759,18 @@ const refreshGracePeriod = 60 * time.Second
 // (refreshGracePeriod), which never kills the family.
 func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	var body refreshBody
-	if !decodeStrict(w, r, &body, 8192, false) {
+	if !decodeStrict(w, r, &body, 8192, true) {
 		return
+	}
+	if body.RefreshToken == "" {
+		// SSO cookie flow. An ambient credential, so CSRF rules
+		// apply (double-submit when presented, Origin allowlist
+		// otherwise — session_cookie.go).
+		body.RefreshToken = cookieValue(r, refreshCookieName)
+		if body.RefreshToken != "" && !s.csrfOKForSessionEndpoint(r) {
+			writeError(w, http.StatusForbidden, "csrf_failed")
+			return
+		}
 	}
 	if body.RefreshToken == "" {
 		writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
@@ -910,7 +936,7 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp.EmailVerified = verifiedAt.Valid
-	writeJSON(w, http.StatusOK, resp)
+	s.writeAuthResponse(w, r, http.StatusOK, resp)
 }
 
 // logout revokes the presented token's whole FAMILY, not just
@@ -924,12 +950,39 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 8192, true) {
 		return
 	}
-	// Revoke by access-token family too (body field or Bearer
-	// header): after this the access token itself is dead on the
-	// next request (requireAuth family check), not at expiry.
+	// Cookie flow: tokens come from the ambient cookies, so CSRF
+	// rules apply and the domain-wide cookies are cleared below
+	// (logout here = logout on every subdomain). Explicit body/
+	// Bearer credentials (legacy migration, API clients) skip
+	// the token check but still clear any cookies present.
+	cookieRefresh := ""
+	if body.RefreshToken == "" && body.AccessToken == "" &&
+		r.Header.Get("Authorization") == "" {
+		if !s.csrfOKForSessionEndpoint(r) {
+			writeError(w, http.StatusForbidden, "csrf_failed")
+			return
+		}
+		cookieRefresh = cookieValue(r, refreshCookieName)
+	}
+	// Revoke by access-token family too (body field, Bearer
+	// header, or cookie): after this the access token itself is
+	// dead on the next request (requireAuth family check), not
+	// at expiry.
 	access := body.AccessToken
 	if access == "" {
 		access, _ = strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	}
+	if access == "" {
+		access = cookieValue(r, accessCookieName)
+	}
+	// Stale-tab guard (see refreshBody.UserID): the ambient
+	// cookie may already belong to a newer login.
+	if body.UserID != "" && access != "" {
+		if claims, err := verifyAccessToken(s.cfg.JWTSecret, access); err == nil &&
+			claims.Subject != body.UserID {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 	}
 	if access != "" {
 		if claims, err := verifyAccessToken(s.cfg.JWTSecret, access); err == nil &&
@@ -945,18 +998,40 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if body.RefreshToken != "" {
+	refreshToken := body.RefreshToken
+	if refreshToken == "" {
+		refreshToken = cookieRefresh
+	}
+	// Stale-tab guard, refresh side: the access cookie may have
+	// expired (claims unverifiable above) while the refresh
+	// cookie already belongs to a newer login in another tab.
+	// Never revoke that account's family for this stale logout,
+	// and do not clear its cookies either.
+	if body.UserID != "" && cookieRefresh != "" &&
+		refreshToken == cookieRefresh {
+		var ownerID string
+		err := s.pool.QueryRow(r.Context(),
+			`SELECT user_id::text FROM refresh_tokens
+			  WHERE token_hash = $1`,
+			hashRefreshToken(cookieRefresh)).Scan(&ownerID)
+		if err == nil && ownerID != body.UserID {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
+	if refreshToken != "" {
 		if _, err := s.pool.Exec(r.Context(),
 			`UPDATE refresh_tokens
 			    SET revoked_at = now(), revoked_reason = 'logout'
 			  WHERE revoked_at IS NULL AND family_id = (
 			        SELECT family_id FROM refresh_tokens
 			         WHERE token_hash = $1)`,
-			hashRefreshToken(body.RefreshToken)); err != nil {
+			hashRefreshToken(refreshToken)); err != nil {
 			s.serverError(w, err)
 			return
 		}
 	}
+	s.clearSessionCookies(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -975,8 +1050,24 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.enrichProfileUser(r.Context(), &u)
 	u = decorateUser(u)
+	// Echo the CSRF token so a reloaded tab (or studio.localhost,
+	// where the cookie is not JS-readable) can hold it in memory
+	// for double-submit. Only an allowlisted CORS origin can read
+	// this response, so echoing the cookie value is safe. A
+	// session whose csrf cookie was lost gets a fresh one.
+	csrf := cookieValue(r, csrfCookieName)
+	if csrf == "" {
+		if fresh, _, err := newRefreshToken(); err == nil {
+			csrf = fresh
+			s.setSessionCookie(w, r, csrfCookieName, csrf, "/",
+				int(refreshTTLForRole(u.Role).Seconds()), false)
+			s.setSessionCookie(w, r, sessionHintCookie, "1", "/",
+				int(refreshTTLForRole(u.Role).Seconds()), false)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user": u, "is_staff": u.IsStaff,
 		"console_only": u.ConsoleOnly, "landing_path": u.LandingPath,
+		"csrf_token": csrf,
 	})
 }

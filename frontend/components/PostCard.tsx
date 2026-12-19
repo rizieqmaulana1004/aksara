@@ -454,7 +454,7 @@ export function PostCard({
 
         {post.novel && (
           <Link
-            href={`/novel/${encodeURIComponent(post.novel.slug)}`}
+            href={`/novel/${encodeURIComponent(post.novel.id || post.novel.slug)}`}
             className="mt-3 flex min-w-0 items-center gap-3 rounded-lg border border-ink/10 bg-ice-soft/40 p-3 transition-colors hover:border-ice-deep/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-ice/50"
           >
             <NovelCover

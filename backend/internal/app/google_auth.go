@@ -637,7 +637,7 @@ func (s *server) googleComplete(w http.ResponseWriter, r *http.Request) {
 	resp.EmailVerified = true
 	resp.User.EmailVerified = boolPtr(true)
 	resp.NextPath = p.NextPath
-	writeJSON(w, http.StatusCreated, resp)
+	s.writeAuthResponse(w, r, http.StatusCreated, resp)
 }
 
 type googleExchangeBody struct {
@@ -734,5 +734,5 @@ func (s *server) googleExchange(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.EmailVerified = verifiedAt.Valid
 	resp.NextPath = sanitizeNextPath(nextPath)
-	writeJSON(w, http.StatusOK, resp)
+	s.writeAuthResponse(w, r, http.StatusOK, resp)
 }

@@ -85,15 +85,22 @@ func userFromContext(ctx context.Context) (user, bool) {
 	return u, ok && u.ID != ""
 }
 
-// requireAuth verifies the Bearer access token and loads the current user
-// row, so role changes / deleted accounts take effect immediately instead
-// of waiting for token expiry.
+// requireAuth verifies the access token (httpOnly SSO cookie, or
+// an explicit Bearer header for legacy/API clients) and loads the
+// current user row, so role changes / deleted accounts take
+// effect immediately instead of waiting for token expiry.
+// Cookie-authenticated mutations must pass the double-submit CSRF
+// check (session_cookie.go); Bearer requests present an explicit
+// credential and are not ambient, so they skip it.
 func (s *server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		header := r.Header.Get("Authorization")
-		token, ok := strings.CutPrefix(header, "Bearer ")
-		if !ok || token == "" {
+		token, viaCookie := requestAccessToken(r)
+		if token == "" {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if viaCookie && isMutatingMethod(r.Method) && !csrfOK(r) {
+			writeError(w, http.StatusForbidden, "csrf_failed")
 			return
 		}
 		claims, err := verifyAccessToken(s.cfg.JWTSecret, token)
@@ -165,15 +172,20 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 	})
 }
 
-// optionalAuth attaches the user when a valid Bearer token is present
-// and otherwise lets the request through anonymously. Used by the
-// search log: no login required, but a logged-in search is attributed.
-// An invalid/expired token never blocks the request.
+// optionalAuth attaches the user when a valid access token
+// (cookie or Bearer) is present and otherwise lets the request
+// through anonymously. Used by the search log: no login required,
+// but a logged-in search is attributed. An invalid/expired token
+// never blocks the request. A cookie-authenticated mutation that
+// fails CSRF is downgraded to anonymous instead of attaching the
+// user (the search log must not become a CSRF oracle).
 func (s *server) optionalAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		header := r.Header.Get("Authorization")
-		token, ok := strings.CutPrefix(header, "Bearer ")
-		if ok && token != "" {
+		token, viaCookie := requestAccessToken(r)
+		if viaCookie && isMutatingMethod(r.Method) && !csrfOK(r) {
+			token = ""
+		}
+		if token != "" {
 			if claims, err := verifyAccessToken(s.cfg.JWTSecret, token); err == nil {
 				var u user
 				var sessionAlive bool
@@ -519,13 +531,7 @@ func isLoopbackRequestHost(hostPort string) bool {
 // is allowed too, so studio.dunianaskah.my.id works without a
 // second env entry; listing it explicitly also works.
 func (s *server) cors(next http.Handler) http.Handler {
-	allowed := map[string]bool{}
-	for _, o := range s.cfg.CORSOrigins {
-		allowed[o] = true
-		if i := strings.Index(o, "://"); i >= 0 {
-			allowed[o[:i+3]+"studio."+o[i+3:]] = true
-		}
-	}
+	allowed := s.allowedOrigins()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin != "" {
@@ -545,14 +551,17 @@ func (s *server) cors(next http.Handler) http.Handler {
 				// preflight fails and every authenticated page (e.g.
 				// Marketplace) dies as "cannot reach the API" while
 				// public pages keep working.
-				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Device-Fingerprint, X-Adblock-Suspected, X-DevTools-Suspected")
+				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-CSRF-Token, X-Device-Fingerprint, X-Adblock-Suspected, X-DevTools-Suspected")
 				// Export downloads read the filename from here; without
 				// exposing it the browser hides it cross-origin.
 				h.Set("Access-Control-Expose-Headers", "Content-Disposition")
 				h.Set("Access-Control-Max-Age", "600")
-				// Deliberately no Access-Control-Allow-Credentials:
-				// auth is a Bearer token, not a cookie, so a
-				// credentialed cross-origin read is never needed.
+				// SSO session cookies ride on credentialed
+				// fetches from the root and studio origins.
+				// The grant is exact-origin only (never a
+				// wildcard), so no other site can read
+				// credentialed responses.
+				h.Set("Access-Control-Allow-Credentials", "true")
 			}
 		}
 		// Preflight (and bare OPTIONS, the long-standing contract

@@ -1432,7 +1432,7 @@ export function EditorStudioClient({
               </div>
               <div className={section === "workspace" && workspaceTab === "tools" ? "" : "hidden"}>
               <StudioTabPanel idPrefix="editor-tools" tabKey="checkers" active={toolsTab}>
-              <ManuscriptCheck novelSlug={book.novel.slug} novelTitle={book.novel.title} />
+              <ManuscriptCheck novelSlug={book.novel.slug} novelId={book.novel.id} novelTitle={book.novel.title} />
               {/* Checkers */}
               <StudioSection
                 title={L("Pemeriksa Naskah", "Manuscript Checkers")}

@@ -232,12 +232,12 @@ func (s *server) updateNotificationPreference(w http.ResponseWriter, r *http.Req
 // notifyNovelAuthor resolves a chapter's novel/author and notifies
 // the author about reader activity on it. Best-effort like notify.
 func (s *server) notifyNovelAuthor(ctx context.Context, chapterID, actorID, actorName, kind string) {
-	var authorID, slug, title string
+	var authorID, novelID, slug, title string
 	var number int
 	err := s.pool.QueryRow(ctx, `
-		SELECT n.author_id::text, n.slug, n.title, c.number
+		SELECT n.author_id::text, n.id::text, n.slug, n.title, c.number
 		  FROM chapters c JOIN novels n ON n.id = c.novel_id
-		 WHERE c.id = $1`, chapterID).Scan(&authorID, &slug, &title, &number)
+		 WHERE c.id = $1`, chapterID).Scan(&authorID, &novelID, &slug, &title, &number)
 	if err != nil {
 		return
 	}
@@ -252,7 +252,8 @@ func (s *server) notifyNovelAuthor(ctx context.Context, chapterID, actorID, acto
 	s.notify(ctx, authorID, actorID, kind, category, href,
 		map[string]any{
 			"actor_name": actorName, "novel_title": title,
-			"novel_slug": slug, "chapter_number": number,
+			"novel_id": novelID, "novel_slug": slug,
+			"chapter_number": number,
 		})
 }
 
@@ -299,12 +300,13 @@ func (s *server) notifyChapterPublished(ctx context.Context, chapterID, actorID,
 	_, _ = s.pool.Exec(ctx, `
 		INSERT INTO notifications (user_id, actor_id, kind, category, href, payload)
 		SELECT le.user_id, $2::uuid, 'chapter_new', 'chapters',
-		       '/novel/' || n.slug || '/chapter/' || c.number,
+		       '/novel/' || n.id::text || '/chapter/' || c.number,
 		       jsonb_build_object(
 		         'novel_title', n.title,
 		         'chapter_number', c.number,
 		         'actor_name', $3::text,
 		         'chapter_id', c.id::text,
+		         'novel_id', n.id::text,
 		         'novel_slug', n.slug)
 		  FROM chapters c
 		  JOIN novels n ON n.id = c.novel_id
@@ -335,13 +337,13 @@ func (s *server) notifyChapterPublished(ctx context.Context, chapterID, actorID,
 // (created, accepted, rejected, countered). Best-effort like
 // notify; the actor themself is never notified.
 func (s *server) notifyFanficOffer(ctx context.Context, offerID, actorID, actorName, kind, recipientID string) {
-	var origTitle, fanficTitle, fanficSlug string
+	var origTitle, fanficTitle, fanficSlug, fanficID, origID string
 	err := s.pool.QueryRow(ctx, `
-		SELECT orig.title, fn.title, fn.slug
+		SELECT orig.title, fn.title, fn.slug, fn.id::text, orig.id::text
 		  FROM fanfic_offers o
 		  JOIN novels orig ON orig.id = o.original_novel_id
 		  JOIN novels fn ON fn.id = o.fanfic_novel_id
-		 WHERE o.id = $1`, offerID).Scan(&origTitle, &fanficTitle, &fanficSlug)
+		 WHERE o.id = $1`, offerID).Scan(&origTitle, &fanficTitle, &fanficSlug, &fanficID, &origID)
 	if err != nil {
 		return
 	}
@@ -349,26 +351,28 @@ func (s *server) notifyFanficOffer(ctx context.Context, offerID, actorID, actorN
 		"/studio",
 		map[string]any{
 			"actor_name": actorName, "novel_title": origTitle,
+			"novel_id":     origID,
 			"fanfic_title": fanficTitle, "fanfic_slug": fanficSlug,
+			"fanfic_novel_id": fanficID,
 		})
 }
 
 // notifyCommentReply notifies the author of the parent comment
 // that someone replied, deep-linking to the reply in the reader.
 func (s *server) notifyCommentReply(ctx context.Context, commentID, recipientID string, actor user) {
-	var slug, title string
+	var novelID, slug, title string
 	var number int
 	var para *int
 	err := s.pool.QueryRow(ctx, `
-		SELECT n.slug, n.title, c.number, cm.paragraph_index
+		SELECT n.id::text, n.slug, n.title, c.number, cm.paragraph_index
 		  FROM comments cm
 		  JOIN chapters c ON c.id = cm.chapter_id
 		  JOIN novels n ON n.id = c.novel_id
-		 WHERE cm.id = $1`, commentID).Scan(&slug, &title, &number, &para)
+		 WHERE cm.id = $1`, commentID).Scan(&novelID, &slug, &title, &number, &para)
 	if err != nil {
 		return
 	}
-	href := "/novel/" + slug + "/chapter/" + strconv.Itoa(number) +
+	href := "/novel/" + novelID + "/chapter/" + strconv.Itoa(number) +
 		"?comment=" + commentID
 	if para != nil {
 		href += "&paragraph=" + strconv.Itoa(*para)
@@ -377,6 +381,7 @@ func (s *server) notifyCommentReply(ctx context.Context, commentID, recipientID 
 	s.notify(ctx, recipientID, actor.ID, "comment_reply", "comments", href,
 		map[string]any{
 			"actor_name": actor.DisplayName, "novel_title": title,
-			"novel_slug": slug, "chapter_number": number,
+			"novel_id": novelID, "novel_slug": slug,
+			"chapter_number": number,
 		})
 }

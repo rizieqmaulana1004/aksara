@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useStudioHost } from "@/components/useStudioHost";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
 import {
   fetchMyContracts,
@@ -114,6 +115,7 @@ function ContractsSkeleton({ label }: { label: string }) {
 
 export function ContractsClient() {
   const { t, lang } = useI18n();
+  const { href: creatorHref } = useStudioHost();
   const { user, loading: authLoading } = useAuth();
   const [contracts, setContracts] = useState<Contract[] | null>(null);
   const [earnings, setEarnings] = useState<EarningsBreakdown | null>(null);
@@ -176,7 +178,7 @@ export function ContractsClient() {
           <h1 className="aks-page-title break-words text-balance">{t.ctTitle}</h1>
           <p className="aks-page-sub">{t.ctSubtitle}</p>
         </div>
-        <PendingLink href="/studio" className="aks-btn-secondary">
+        <PendingLink href={creatorHref("/studio")} className="aks-btn-secondary">
           {t.studioBackToStudio}
         </PendingLink>
       </div>
@@ -196,7 +198,7 @@ export function ContractsClient() {
               ? "Kontrak terbentuk saat tawaran diterima di Pekerjaan. Koin ditahan (escrow) sampai bab atau pekerjaan diterima."
               : "A contract forms when a bid is accepted on the Jobs page. Coins are held in escrow until the chapter or work is accepted."}
           </p>
-          <PendingLink href="/marketplace" className="aks-btn-primary mt-5">
+          <PendingLink href={creatorHref("/marketplace")} className="aks-btn-primary mt-5">
             {`${t.navMarketplace} →`}
           </PendingLink>
           </div>

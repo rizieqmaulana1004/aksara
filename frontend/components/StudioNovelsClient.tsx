@@ -232,7 +232,7 @@ export function StudioNovelsClient() {
                       {t.studioManage}
                     </PendingLink>
                     <PendingLink
-                      href={`/novel/${encodeURIComponent(novel.slug)}`}
+                      href={`/novel/${encodeURIComponent(novel.id)}`}
                       aria-label={t.studioViewPublic}
                       title={t.studioViewPublic}
                       className="hidden min-h-[40px] items-center px-2 text-sm font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright sm:inline-flex"

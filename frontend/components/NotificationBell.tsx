@@ -15,6 +15,7 @@ import {
   type NotificationCategory,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useStudioHost } from "@/components/useStudioHost";
 import { relativeTime, useI18n } from "@/lib/i18n";
 import { notificationHref } from "@/lib/notificationHref";
 
@@ -31,6 +32,7 @@ const CATEGORIES: NotificationCategory[] = [
 
 export function NotificationBell({ icon }: { icon: React.ReactNode }) {
   const { t, lang } = useI18n();
+  const { href: creatorHref } = useStudioHost();
   const L = (id: string, en: string) => (lang === "id" ? id : en);
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
@@ -279,7 +281,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
               {items.map((n) => (
                 <li key={n.id}>
                   <Link
-                    href={notificationHref(n)}
+                    href={creatorHref(notificationHref(n))}
                     onClick={async () => {
                       setOpen(false);
                       if (!n.read) {

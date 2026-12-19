@@ -26,6 +26,7 @@ import {
   type Recommendations,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useStudioHost } from "@/components/useStudioHost";
 import {
   PROMO_SLIDES,
   usableHeroPromoSlides,
@@ -284,6 +285,7 @@ function EditorRow({ novel }: { novel: Novel }) {
 
 export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssrCandidates, facets, homeSections, sectionNovels: ssrSectionNovels, promoSlides, mockParts: ssrMockParts }: HomeClientProps) {
   const { t, lang } = useI18n();
+  const { href: creatorHref } = useStudioHost();
   // Browser tab follows the UI language (static metadata is ID-only).
   useEffect(() => {
     document.title = t.homeTabTitle;
@@ -644,13 +646,13 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
                             squeezed both labels into narrow wrapped columns. */}
                         <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
                           <Link
-                            href="/marketplace"
+                            href={creatorHref("/marketplace")}
                             className="aks-btn-primary w-full text-center leading-snug sm:w-auto"
                           >
                             {`${t.marketplaceCtaButton} →`}
                           </Link>
                           <Link
-                            href="/marketplace/new"
+                            href={creatorHref("/marketplace/new")}
                             className="aks-btn-secondary w-full text-center leading-snug sm:w-auto"
                           >
                             {t.mpPostJob}
@@ -665,7 +667,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
                           { label: t.studioRoleVoice, desc: t.studioRoleVoiceDesc, href: "/studio/voice" },
                         ].map((role, i) => (
                           <li key={role.label}>
-                            <Link href={role.href} className="group flex min-h-[52px] items-center gap-3.5 px-2 py-3 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
+                            <Link href={creatorHref(role.href)} className="group flex min-h-[52px] items-center gap-3.5 px-2 py-3 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
                               <span
                                 aria-hidden="true"
                                 className="w-7 shrink-0 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright"

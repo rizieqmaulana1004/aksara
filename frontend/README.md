@@ -19,13 +19,18 @@ data never fabricates continue-reading.
 
 ## Structure
 
-- `app/` — `/`, `/novel/[slug]`, `/novel/[slug]/chapter/[number]`, `/login`, `/register`,
-  `/marketplace`, `/marketplace/new`, `/marketplace/jobs/[id]`, `/contracts`, `/contracts/[id]`
+- `app/` — `/`, `/novel/[id]`, `/novel/[id]/chapter/[number]` (ID only;
+  slug URLs 404), `/login`, `/register`, `/contracts`, `/contracts/[id]`;
+  creator routes (`/studio/*`, `/marketplace/*` internally) are served
+  only on `studio.<domain>` with short URLs (`/writer`, `/jobs`, ...) —
+  root creator paths redirect there (middleware + `lib/studioHost.ts`)
 - `lib/marketplace.ts` — Fase 2 marketplace API client (jobs, bids, contracts,
   escrow milestones, retainer, ratings, earnings) via `authFetch`.
 - `lib/api.ts` — API client for the snake_case contract, mock fallback,
-  refresh-on-401. Tokens in localStorage for Fase 1; production hardening
-  TODO is an httpOnly-cookie BFF (see comment in the file).
+  refresh-on-401. Session is an httpOnly domain-wide cookie set by the
+  API (SSO root <-> studio.<domain>, CSRF double-submit header on
+  mutations); localStorage holds only a non-sensitive profile cache
+  plus pre-SSO tokens until their one-time migration refresh.
 - `lib/mock.ts` — seed novels adapted to the real API shape (canonical
   English genre slugs, `language`, real `latestChapter*` fields).
 - `lib/auth.tsx` — auth context (user, coin balance, check-in).

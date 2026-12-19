@@ -52,17 +52,17 @@ func (s *server) sendGift(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	var authorID, authorName, novelSlug, novelTitle string
+	var authorID, authorName, novelID, novelSlug, novelTitle string
 	var err error
 	if body.NovelSlug != "" {
 		err = s.pool.QueryRow(ctx,
-			`SELECT n.author_id::text, au.display_name, n.slug, n.title
+			`SELECT n.author_id::text, au.display_name, n.id::text, n.slug, n.title
 			   FROM novels n JOIN users au ON au.id = n.author_id
 			  WHERE n.slug = $1 AND n.is_public AND n.deleted_at IS NULL
 			    AND n.takedown_at IS NULL
 			    AND au.deleted_at IS NULL
 			    AND au.role NOT IN ('admin', 'super_admin')`,
-			body.NovelSlug).Scan(&authorID, &authorName, &novelSlug, &novelTitle)
+			body.NovelSlug).Scan(&authorID, &authorName, &novelID, &novelSlug, &novelTitle)
 	} else {
 		if !uuidRe.MatchString(body.AuthorID) {
 			writeError(w, http.StatusNotFound, "author_not_found")
@@ -148,14 +148,15 @@ func (s *server) sendGift(w http.ResponseWriter, r *http.Request) {
 	}
 	if granted {
 		href := "/coins"
-		if novelSlug != "" {
-			href = "/novel/" + novelSlug
+		if novelID != "" {
+			href = "/novel/" + novelID
 		}
 		s.notify(ctx, authorID, u.ID, "gift_received", "system", href,
 			map[string]any{
 				"actor_name": u.DisplayName, "amount": body.Amount,
-				"novel_title": novelTitle, "novel_slug": novelSlug,
-				"message": body.Message,
+				"novel_title": novelTitle, "novel_id": novelID,
+				"novel_slug": novelSlug,
+				"message":    body.Message,
 			})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

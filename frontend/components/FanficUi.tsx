@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useStudioHost } from "@/components/useStudioHost";
 import { useI18n } from "@/lib/i18n";
 import { tagLabel, withCurrentGenre } from "@/lib/tags";
 import {
@@ -226,6 +227,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
 
 export function CreateFanficButton({ novel }: { novel: Novel }) {
   const { t, lang } = useI18n();
+  const { href: creatorHref } = useStudioHost();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"accept" | "counter">("accept");
@@ -342,7 +344,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                   {done}
                 </p>
                 <div className="mt-5 flex gap-2">
-                  <Link href="/studio" className="aks-btn-primary">
+                  <Link href={creatorHref("/studio")} className="aks-btn-primary">
                     Studio
                   </Link>
                   <button type="button" onClick={() => setOpen(false)} className="aks-btn-secondary">
@@ -616,14 +618,14 @@ export function FanficOffersInbox() {
             <li key={o.id} className="py-4">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <Link
-                  href={`/novel/${o.fanficSlug}`}
+                  href={`/novel/${o.fanficNovelId || o.fanficSlug}`}
                   className="aks-h3 transition hover:text-ice-deep dark:hover:text-ice-bright"
                 >
                   {o.fanficTitle}
                 </Link>
                 <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
                   {`${t.fanficOf} `}
-                  <Link href={`/novel/${o.originalSlug}`} className="font-semibold hover:underline">
+                  <Link href={`/novel/${o.originalNovelId || o.originalSlug}`} className="font-semibold hover:underline">
                     {o.originalTitle}
                   </Link>
                 </span>

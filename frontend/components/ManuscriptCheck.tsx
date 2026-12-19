@@ -21,11 +21,14 @@ const MAX_SHOWN = 100;
 
 export function ManuscriptCheck({
   novelSlug,
+  novelId,
   novelTitle,
   sectionClassName,
   hideTitleOnMobile,
 }: {
   novelSlug?: string;
+  /** Public URL key for the read-chapter link (/novel/<id>/...). */
+  novelId?: string;
   novelTitle?: string;
   sectionClassName?: string;
   hideTitleOnMobile?: boolean;
@@ -94,6 +97,8 @@ export function ManuscriptCheck({
     })[kind] ?? kind;
 
   const shown = result ? Math.min(MAX_SHOWN, result.findings.length) : 0;
+  const publicNovelId =
+    novelId ?? novels?.find((novel) => novel.slug === slug)?.id ?? slug;
 
   return (
     <StudioSection
@@ -186,7 +191,7 @@ export function ManuscriptCheck({
                         {`${t.chapter} ${finding.chapterNumber} · ${kindLabel(finding.kind)}`}
                       </span>
                       <Link
-                        href={`/novel/${encodeURIComponent(slug)}/chapter/${finding.chapterNumber}`}
+                        href={`/novel/${encodeURIComponent(publicNovelId)}/chapter/${finding.chapterNumber}`}
                         className="aks-link"
                       >
                         {L("Baca babnya", "Read the chapter")}

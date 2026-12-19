@@ -5,10 +5,17 @@
 // renders without a backend. Authenticated calls run in the browser and go
 // through authFetch(), which refreshes the access token once on a 401.
 //
-// SECURITY NOTE: tokens live in localStorage for Fase 1 simplicity.
-// TODO (production hardening): move tokens behind an httpOnly-cookie BFF
-// (Next.js route handlers proxying to the Go API) so tokens are never
-// readable from JS. Never log tokens.
+// SSO session (2026-12-19): the API sets domain-wide httpOnly
+// cookies (access + refresh) on the parent domain, so login on
+// the root domain is login on studio.<domain> and logout anywhere
+// logs out everywhere. JS never sees the tokens. Mutations carry
+// the double-submit CSRF token (readable novelovia_csrf cookie,
+// also returned in auth/me JSON and held in memory here) as
+// X-CSRF-Token; every fetch sends credentials:"include".
+// Pre-SSO localStorage tokens are migrated once: the first
+// refresh presents the legacy refresh token in the body, the API
+// answers with cookies, and the stored tokens are deleted — no
+// forced mass logout. Never log tokens.
 
 import {
   mockChapters,
@@ -135,8 +142,8 @@ export interface User {
 
 export interface AuthResponse {
   user: User;
-  accessToken: string;
-  refreshToken: string;
+  /** Double-submit CSRF token for X-CSRF-Token (not a credential). */
+  csrfToken: string;
   tokenType: string;
   expiresIn: number;
   emailVerified: boolean;
@@ -263,8 +270,9 @@ interface ApiUser {
 
 interface ApiAuth {
   user: ApiUser;
-  access_token: string;
-  refresh_token: string;
+  // Tokens are httpOnly cookies now; the body carries only the
+  // CSRF token. (access_token/refresh_token are never sent.)
+  csrf_token?: string;
   token_type: string;
   expires_in: number;
   email_verified?: boolean;
@@ -440,8 +448,7 @@ function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
 function toAuth(api: ApiAuth): AuthResponse {
   return {
     user: toUser(api.user, api.email_verified ?? false),
-    accessToken: api.access_token,
-    refreshToken: api.refresh_token,
+    csrfToken: api.csrf_token ?? "",
     tokenType: api.token_type,
     expiresIn: api.expires_in,
     emailVerified: api.email_verified ?? api.user.email_verified ?? false,
@@ -452,6 +459,32 @@ function toAuth(api: ApiAuth): AuthResponse {
 // ---------------------------------------------------------------------------
 // Low-level fetch helpers
 // ---------------------------------------------------------------------------
+
+// CSRF double-submit token, held in memory (the cookie is also
+// JS-readable on the root/studio domains, but not on
+// studio.localhost, so auth/me responses hand it to us too).
+let csrfTokenMemory: string | null = null;
+
+export function readCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)novelovia_csrf=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function currentCsrfToken(): string | null {
+  return csrfTokenMemory ?? readCsrfCookie();
+}
+
+function rememberCsrfToken(token: string | null | undefined): void {
+  if (token) csrfTokenMemory = token;
+}
+
+/** Headers for direct (non-fetchJson) API fetches. */
+export function csrfHeaders(method = "GET"): Record<string, string> {
+  if (!/^(POST|PUT|PATCH|DELETE)$/i.test(method)) return {};
+  const token = currentCsrfToken();
+  return token ? { "X-CSRF-Token": token } : {};
+}
 
 async function fetchJsonOnce<T>(
   path: string,
@@ -467,12 +500,17 @@ async function fetchJsonOnce<T>(
   try {
     const res = await fetch(`${API_URL}${path}`, {
       ...init,
+      // SSO cookies are cross-origin (root/studio -> api).
+      credentials: "include",
       signal: controller.signal,
       // FormData sets its own multipart Content-Type with boundary.
-      headers:
-        init.body instanceof FormData
-          ? { ...(init.headers ?? {}) }
-          : { "Content-Type": "application/json", ...(init.headers ?? {}) },
+      headers: {
+        ...(init.body instanceof FormData
+          ? {}
+          : { "Content-Type": "application/json" }),
+        ...csrfHeaders(init.method ?? "GET"),
+        ...(init.headers ?? {}),
+      },
     });
     if (res.status === 204) return undefined as T;
     const data: unknown = await res.json().catch((err: unknown) => {
@@ -547,33 +585,69 @@ async function fetchJson<T>(
 }
 
 // ---------------------------------------------------------------------------
-// Token storage (browser only)
+// Session storage (browser only)
+//
+// The session itself is the domain-wide httpOnly cookie pair the
+// API sets (see header). localStorage keeps only a non-sensitive
+// user-profile cache (instant header render, balance cache key)
+// plus, until first refresh migrates it, a pre-SSO legacy token
+// pair. The profile cache is never trusted as proof of login:
+// AuthProvider validates it against GET /me on mount, and a
+// logout on another subdomain (cookies cleared domain-wide)
+// makes that validation fail and clears the cache here too.
 // ---------------------------------------------------------------------------
 
-const ACCESS_KEY = "novelovia_access_token";
-const REFRESH_KEY = "novelovia_refresh_token";
 const USER_KEY = "novelovia_user";
-// Pre-rebrand keys, read once as fallback so existing sessions survive.
-const LEGACY_KEYS: Record<string, string> = {
-  [ACCESS_KEY]: "aksara_access_token",
-  [REFRESH_KEY]: "aksara_refresh_token",
-  [USER_KEY]: "aksara_user",
-};
+const LOGGED_OUT_KEY = "novelovia_logged_out";
+// Pre-SSO token keys: read once for migration, then deleted.
+const LEGACY_ACCESS_KEYS = ["novelovia_access_token", "aksara_access_token"];
+const LEGACY_REFRESH_KEYS = ["novelovia_refresh_token", "aksara_refresh_token"];
+const LEGACY_USER_KEY = "aksara_user";
 
-function readStored(key: string): string | null {
-  const value = window.localStorage.getItem(key);
-  if (value !== null) return value;
-  const legacy = window.localStorage.getItem(LEGACY_KEYS[key]);
-  if (legacy !== null) {
-    window.localStorage.setItem(key, legacy);
-    window.localStorage.removeItem(LEGACY_KEYS[key]);
+function readLegacy(keys: string[]): string | null {
+  if (typeof window === "undefined") return null;
+  for (const key of keys) {
+    const value = window.localStorage.getItem(key);
+    if (value) return value;
   }
-  return legacy;
+  return null;
 }
 
-/** Fired whenever the stored session changes (login/refresh/logout/
- * session-expired) so AuthProvider/header/pages never disagree about
- * whether the user is logged in (P0-7). */
+/** Pre-SSO access token still in localStorage (migration only). */
+export function getLegacyAccessToken(): string | null {
+  return readLegacy(LEGACY_ACCESS_KEYS);
+}
+
+function getLegacyRefreshToken(): string | null {
+  return readLegacy(LEGACY_REFRESH_KEYS);
+}
+
+/** A pre-SSO session exists on this origin and can be migrated. */
+export function hasLegacySession(): boolean {
+  return Boolean(getLegacyRefreshToken() || getLegacyAccessToken());
+}
+
+function deleteLegacyTokens(): void {
+  for (const key of [...LEGACY_ACCESS_KEYS, ...LEGACY_REFRESH_KEYS]) {
+    window.localStorage.removeItem(key);
+  }
+}
+
+/**
+ * Session-presence hint: the readable domain-wide cookies the API
+ * sets beside the httpOnly pair. Present on root and studio in
+ * production; on studio.localhost the API's host-only cookies are
+ * not JS-readable, so absence there proves nothing (AuthProvider
+ * bootstraps via /me on the studio host regardless).
+ */
+export function sessionHintPresent(): boolean {
+  if (typeof document === "undefined") return false;
+  return /(?:^|;\s*)novelovia_(?:has_session|csrf)=/.test(document.cookie);
+}
+
+/** Fired whenever the session changes (login/refresh/logout/
+ * session-expired) so AuthProvider/header/pages never disagree
+ * about whether the user is logged in (P0-7). */
 export const AUTH_CHANGED_EVENT = "novelovia:auth-changed";
 
 function emitAuthChanged(): void {
@@ -581,36 +655,51 @@ function emitAuthChanged(): void {
   window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
-export function saveTokens(auth: AuthResponse): void {
+/** Record a fresh/rotated cookie session: cache the profile,
+ * hold the CSRF token in memory, drop any legacy tokens. */
+export function saveSession(auth: AuthResponse): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(ACCESS_KEY, auth.accessToken);
-  window.localStorage.setItem(REFRESH_KEY, auth.refreshToken);
+  rememberCsrfToken(auth.csrfToken);
+  deleteLegacyTokens();
+  window.localStorage.removeItem(LOGGED_OUT_KEY);
   window.localStorage.setItem(USER_KEY, JSON.stringify(auth.user));
   emitAuthChanged();
 }
 
-export function clearTokens(): void {
+/**
+ * Forget the session locally (profile cache, legacy tokens, CSRF
+ * memory, presence-hint cookie). The httpOnly cookies themselves
+ * are cleared by the API on logout; when the session died
+ * server-side (revoked family) they are already worthless.
+ */
+export function clearSession(): void {
   if (typeof window === "undefined") return;
-  window.localStorage.removeItem(ACCESS_KEY);
-  window.localStorage.removeItem(REFRESH_KEY);
+  csrfTokenMemory = null;
+  deleteLegacyTokens();
   window.localStorage.removeItem(USER_KEY);
-  for (const legacy of Object.values(LEGACY_KEYS)) {
-    window.localStorage.removeItem(legacy);
+  window.localStorage.removeItem(LEGACY_USER_KEY);
+  // Delete the readable hint/csrf cookies host-only and
+  // domain-wide (parent of studio./www.), so a dead session does
+  // not keep triggering bootstrap attempts on every load. The
+  // API's own logout clearing is authoritative; this is cleanup
+  // for sessions that died server-side.
+  try {
+    const host = window.location.hostname;
+    const parent = host.replace(/^(studio|www)\./, "");
+    for (const name of ["novelovia_has_session", "novelovia_csrf"]) {
+      document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`;
+      if (parent !== host || parent.includes(".")) {
+        document.cookie =
+          `${name}=; path=/; max-age=0; SameSite=Lax; Domain=${parent}`;
+      }
+    }
+  } catch {
+    // Cookie blocked: bootstrap validation still decides.
   }
   emitAuthChanged();
 }
 
-export function getAccessToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return readStored(ACCESS_KEY);
-}
-
-export function getRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return readStored(REFRESH_KEY);
-}
-
-/** Persist a refreshed user (e.g. after become-author) without touching tokens. */
+/** Persist a refreshed user (e.g. after become-author). */
 export function updateStoredUser(user: User): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(USER_KEY, JSON.stringify(user));
@@ -620,7 +709,9 @@ export function updateStoredUser(user: User): void {
 export function getStoredUser(): User | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = readStored(USER_KEY);
+    const raw =
+      window.localStorage.getItem(USER_KEY) ??
+      window.localStorage.getItem(LEGACY_USER_KEY);
     if (!raw) return null;
     const user = JSON.parse(raw) as User;
     // Sessions stored before the 18+ opt-in existed lack the flag.
@@ -631,9 +722,23 @@ export function getStoredUser(): User | null {
   }
 }
 
+/**
+ * A logout whose API call failed (network down) leaves the
+ * httpOnly cookies alive; this marker stops the next bootstrap
+ * from resurrecting the session and makes it retry the logout
+ * (which revokes the family domain-wide) instead.
+ */
+export function hasPendingLogout(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(LOGGED_OUT_KEY) !== null;
+}
+
 /** Current user with activity-derived roles (GET /me). */
 export async function fetchMe(): Promise<User> {
-  const data = await authFetch<{ user: ApiUser }>("/api/v1/me");
+  const data = await authFetch<{ user: ApiUser; csrf_token?: string }>(
+    "/api/v1/me",
+  );
+  rememberCsrfToken(data.csrf_token);
   return toUser(data.user);
 }
 
@@ -690,7 +795,7 @@ export async function register(input: RegisterInput): Promise<AuthResponse> {
     }),
   });
   const auth = toAuth(data);
-  saveTokens(auth);
+  saveSession(auth);
   return auth;
 }
 
@@ -777,7 +882,7 @@ export async function completeGoogleRegistration(input: {
     }),
   });
   const auth = toAuth(data);
-  saveTokens(auth);
+  saveSession(auth);
   return auth;
 }
 
@@ -791,7 +896,7 @@ export async function exchangeGoogleCode(
     body: JSON.stringify({ code }),
   });
   const auth = toAuth(data);
-  saveTokens(auth);
+  saveSession(auth);
   return auth;
 }
 
@@ -801,104 +906,86 @@ export async function login(email: string, password: string): Promise<AuthRespon
     body: JSON.stringify({ email, password }),
   });
   const auth = toAuth(data);
-  saveTokens(auth);
+  saveSession(auth);
   return auth;
 }
 
 let refreshInFlight: Promise<AuthResponse> | null = null;
 
 async function refreshTokensOnce(): Promise<AuthResponse> {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) {
-    throw new ApiError(401, {
-      error: "no_refresh_token",
-      message: "Sesi berakhir. Masuk lagi untuk melanjutkan.",
-    });
-  }
-  // Retry transient failures with backoff: a lost/slow refresh
-  // response is exactly the "session suddenly broken" case, and
-  // replaying the same token is safe — the backend redeems a
-  // just-rotated token once inside its 30s grace window instead
-  // of treating it as reuse. A definitive answer (401/4xx) never
-  // retries. Shorter per-attempt deadlines keep lock-wait +
-  // retries inside REFRESH_TIMEOUT_MS. If every attempt fails
-  // transiently the stored session is KEPT (callers surface a
-  // retryable error, never a forced logout).
+  const userIdAtStart = getStoredUser()?.id ?? null;
   const sessionChangedError = () =>
     new ApiError(401, {
       error: "session_changed",
       message: "Sesi berubah. Muat ulang untuk melanjutkan.",
     });
-  let data: ApiAuth | null = null;
-  let lastErr: unknown = null;
-  for (let attempt = 0; attempt < 3 && data === null; attempt++) {
-    if (attempt > 0) {
-      await sleep(attempt === 1 ? 600 : 1500);
-      // Another tab rotated (or logout/account switch) while we
-      // backed off: its newer session must never be acted on.
-      if (getRefreshToken() !== refreshToken) throw sessionChangedError();
+  // One refresh presentation with transient retry. Replaying is
+  // safe: the backend redeems a just-rotated token once inside
+  // its grace window instead of treating it as reuse. A
+  // definitive answer (401/4xx) never retries. If every attempt
+  // fails transiently the session is KEPT (callers surface a
+  // retryable error, never a forced logout).
+  const present = async (body: Record<string, string>): Promise<ApiAuth> => {
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await sleep(attempt === 1 ? 600 : 1500);
+      try {
+        return await fetchJson<ApiAuth>(
+          "/api/v1/auth/refresh",
+          { method: "POST", body: JSON.stringify(body) },
+          3000,
+        );
+      } catch (err) {
+        lastErr = err;
+        if (!isTransientApiError(err)) throw err;
+      }
     }
-    try {
-      data = await fetchJson<ApiAuth>(
-        "/api/v1/auth/refresh",
-        {
-          method: "POST",
-          body: JSON.stringify({ refresh_token: refreshToken }),
-        },
-        3000,
-      );
-    } catch (err) {
-      lastErr = err;
-      if (getRefreshToken() !== refreshToken) throw sessionChangedError();
-      if (!isTransientApiError(err)) throw err;
+    throw lastErr;
+  };
+  let data: ApiAuth;
+  try {
+    // Cookie session first: it is the current SSO session and
+    // always wins over a stale legacy token on this origin (the
+    // two could belong to different accounts after a subdomain
+    // login; presenting the legacy one would clobber the cookie
+    // session with the old account).
+    data = await present({});
+  } catch (err) {
+    const legacy = getLegacyRefreshToken();
+    if (!(err instanceof ApiError && err.status === 401 && legacy)) {
+      throw err;
     }
+    // No cookie session: migrate the pre-SSO localStorage session.
+    // The API answers with domain-wide cookies; saveSession then
+    // deletes the legacy tokens. No forced mass logout.
+    data = await present({ refresh_token: legacy });
   }
-  if (data === null) throw lastErr;
-  const auth = toAuth(data); // rotated tokens replace the old pair
-  // Account switch / logout / another tab rotation while this refresh
-  // was in flight: the stored session is no longer the one we
-  // refreshed, so saving would resurrect the previous account over
-  // the current one. Refuse instead; callers must not clear the
-  // (newer) stored session for this error.
-  if (getRefreshToken() !== refreshToken) {
-    throw new ApiError(401, {
-      error: "session_changed",
-      message: "Sesi berubah. Muat ulang untuk melanjutkan.",
-    });
+  const auth = toAuth(data);
+  // Account switch while this refresh was in flight: saving would
+  // resurrect the previous account over the current one. Refuse;
+  // callers must not clear the (newer) session for this error.
+  const currentUserId = getStoredUser()?.id ?? null;
+  if (
+    currentUserId !== null &&
+    currentUserId !== userIdAtStart &&
+    currentUserId !== auth.user.id
+  ) {
+    throw sessionChangedError();
   }
-  saveTokens(auth);
+  saveSession(auth);
   return auth;
 }
 
 /**
- * Rotate tokens, single-flight: parallel 401s (autosave + panels
- * loading at once) share ONE refresh instead of each presenting the
- * same refresh token — the backend treats the second presentation
- * as token reuse and revokes the whole session family, which was
- * the "randomly logged out" bug (P0-7). A Web Lock extends the
- * same protection across tabs when available; inside the lock we
- * re-check storage in case another tab already rotated.
+ * Rotate the session, single-flight: parallel 401s (autosave +
+ * panels loading at once) share ONE refresh. A Web Lock extends
+ * the same protection across tabs when available (the cookie jar
+ * is shared, so a second tab presenting the just-rotated cookie
+ * would rely on the backend grace redemption; the lock avoids
+ * needing it).
  */
 export function refreshTokens(): Promise<AuthResponse> {
   if (refreshInFlight) return refreshInFlight;
-  const before = getRefreshToken();
-  const adoptRotated = (): AuthResponse | null => {
-    const now = getRefreshToken();
-    const user = getStoredUser();
-    const access = getAccessToken();
-    if (now && before && now !== before && user && access) {
-      // Another tab rotated while we waited: adopt its session.
-      return {
-        user,
-        accessToken: access,
-        refreshToken: now,
-        tokenType: "Bearer",
-        expiresIn: 900,
-        emailVerified: user.emailVerified ?? false,
-      };
-    }
-    return null;
-  };
   const run = async (): Promise<AuthResponse> => {
     const locks =
       typeof navigator !== "undefined"
@@ -909,10 +996,9 @@ export function refreshTokens(): Promise<AuthResponse> {
       // lock far past its own fetch deadline (background timers
       // are throttled to ~1/min), and an unbounded wait left every
       // authenticated load in this tab stuck on "Memuat…" until a
-      // reload. On timeout, adopt a rotation if one landed;
-      // otherwise fail honestly as retryable — presenting the same
-      // refresh token ourselves could trip reuse detection and
-      // revoke the session family.
+      // reload. On timeout fail honestly as retryable; the cookie
+      // jar may already hold the other tab's rotated session, so
+      // the caller's retry succeeds without a new login.
       const lockAbort = new AbortController();
       const lockTimer = setTimeout(
         () => lockAbort.abort(),
@@ -925,15 +1011,13 @@ export function refreshTokens(): Promise<AuthResponse> {
           { signal: lockAbort.signal },
           async () => {
             lockGranted = true;
-            return adoptRotated() ?? refreshTokensOnce();
+            return refreshTokensOnce();
           },
         );
       } catch (err) {
         // Aborting only cancels the WAIT; once granted, the
         // callback's own result/error stands.
         if (lockAbort.signal.aborted && !lockGranted) {
-          const adopted = adoptRotated();
-          if (adopted) return adopted;
           throw new ApiError(503, {
             error: "timeout",
             message: "Sesi sedang diperbarui di tab lain. Coba lagi.",
@@ -966,28 +1050,57 @@ export function refreshTokens(): Promise<AuthResponse> {
 /** True when a refresh failure means the session is really gone
  * (401) vs a transient network/5xx/429 failure worth keeping. */
 function isSessionGone(err: unknown): boolean {
-  // session_changed means a NEWER session exists in storage — it is
-  // very much not gone and must never be cleared by the stale call.
+  // session_changed means a NEWER session exists — it is very
+  // much not gone and must never be cleared by the stale call.
   return (
     err instanceof ApiError && err.status === 401 && err.code !== "session_changed"
   );
 }
 
+/**
+ * Log out everywhere: the API revokes the refresh family and
+ * clears the domain-wide cookies, so root and studio both end
+ * the session. Local state is cleared even if the request fails;
+ * a failed request leaves a pending-logout marker so the next
+ * bootstrap retries instead of resurrecting the session from the
+ * still-alive cookies.
+ */
 export async function logout(): Promise<void> {
-  const refreshToken = getRefreshToken();
+  const userId = getStoredUser()?.id ?? null;
+  const legacy = getLegacyRefreshToken();
+  let failed = false;
   try {
-    if (refreshToken) {
-      await fetchJson<void>("/api/v1/auth/logout", {
-        method: "POST",
-        body: JSON.stringify({ refresh_token: refreshToken }),
-      });
-    }
+    await fetchJson<void>("/api/v1/auth/logout", {
+      method: "POST",
+      body: JSON.stringify({
+        ...(userId ? { user_id: userId } : {}),
+        ...(legacy && !sessionHintPresent()
+          ? { refresh_token: legacy }
+          : {}),
+      }),
+    });
+  } catch {
+    failed = true;
   } finally {
-    // A login as another account may have landed while the logout
-    // request was in flight; only clear if storage still holds the
-    // session we just logged out (or nothing at all).
-    const current = getRefreshToken();
-    if (current === refreshToken || current === null) clearTokens();
+    // A login as another account may have landed while the
+    // logout request was in flight; only clear local state if it
+    // still holds the session we just logged out (or nothing).
+    const currentId = getStoredUser()?.id ?? null;
+    if (currentId === userId || currentId === null) {
+      clearSession();
+      if (!failed && typeof window !== "undefined") {
+        window.localStorage.removeItem(LOGGED_OUT_KEY);
+      }
+      if (failed && typeof window !== "undefined") {
+        window.localStorage.setItem(LOGGED_OUT_KEY, String(Date.now()));
+      }
+    }
+  }
+  if (failed) {
+    throw new ApiError(503, {
+      error: "logout_failed",
+      message: "Keluar belum terkonfirmasi server. Coba lagi.",
+    });
   }
 }
 
@@ -1083,22 +1196,31 @@ export async function updateShareCard(
 }
 
 /**
- * Authenticated fetch with refresh-on-401: on a 401, rotate tokens
- * once (single-flight) and retry the original request exactly
- * once. Tokens are cleared ONLY when refresh itself returns 401
+ * Authenticated fetch with refresh-on-401: the SSO cookie rides
+ * along (credentials:"include" in fetchJson); on a 401 the
+ * session rotates once (single-flight, incl. legacy-token
+ * migration) and the original request retries exactly once. The
+ * local session is cleared ONLY when refresh itself returns 401
  * (session truly gone) — a network blip, 429, or 5xx during
- * refresh keeps the stored session so the header and the page
- * stay consistent and the next attempt can recover (P0-7).
+ * refresh keeps it so header and page stay consistent and the
+ * next attempt can recover (P0-7). A 403 csrf_failed (token
+ * rotated in another tab) re-reads the CSRF token and retries
+ * the mutation once; the server refused it before the handler,
+ * so replaying cannot double-apply.
  */
 export async function authFetch<T>(
   path: string,
   init: RequestInit = {},
   timeoutMs?: number,
 ): Promise<T> {
-  const attempt = async (token: string | null) => {
+  const attempt = async () => {
     // Anti-abuse device signals (fingerprint hash + adblock flag);
     // best-effort, only the hash is sent. See lib/deviceSignals.ts.
     const signalHeaders = await getDeviceSignalHeaders();
+    // Migration window only: a pre-SSO access token with no
+    // cookie session yet is presented explicitly; once cookies
+    // exist they are the session and legacy tokens are deleted.
+    const legacy = sessionHintPresent() ? null : getLegacyAccessToken();
     return fetchJson<T>(
       path,
       {
@@ -1106,7 +1228,7 @@ export async function authFetch<T>(
         headers: {
           ...(init.headers ?? {}),
           ...signalHeaders,
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(legacy ? { Authorization: `Bearer ${legacy}` } : {}),
         },
       },
       timeoutMs,
@@ -1115,55 +1237,49 @@ export async function authFetch<T>(
   const userAtStart = getStoredUser()?.id ?? null;
   const sessionChanged = () =>
     (getStoredUser()?.id ?? null) !== userAtStart;
-  // No access token but a refresh token exists (e.g. storage was
-  // partially cleared): refresh first instead of a doomed request.
-  if (!getAccessToken() && getRefreshToken()) {
-    try {
-      const auth = await refreshTokens();
-      return await attempt(auth.accessToken);
-    } catch (err) {
-      if (isSessionGone(err)) clearTokens();
-      throw err;
-    }
-  }
   try {
-    return await attempt(getAccessToken());
+    return await attempt();
   } catch (err) {
-    if (err instanceof ApiError && err.status === 401 && sessionChanged()) {
+    if (
+      err instanceof ApiError &&
+      err.status === 403 &&
+      err.code === "csrf_failed" &&
+      !sessionChanged()
+    ) {
+      const fromCookie = readCsrfCookie();
+      if (fromCookie && fromCookie !== csrfTokenMemory) {
+        csrfTokenMemory = fromCookie;
+      } else {
+        // studio.localhost: cookie unreadable, ask /me for the
+        // current token (GET, no CSRF needed).
+        await fetchMe().catch(() => undefined);
+      }
+      return attempt();
+    }
+    if (!(err instanceof ApiError) || err.status !== 401) throw err;
+    if (sessionChanged()) {
       // The 401 belongs to the previous account; refreshing or
       // clearing now would act on the new account's session.
       throw err;
     }
-    if (err instanceof ApiError && err.status === 401 && getRefreshToken()) {
-      let auth: AuthResponse;
-      try {
-        auth = await refreshTokens();
-      } catch (refreshErr) {
-        if (isSessionGone(refreshErr)) clearTokens();
-        // A transient refresh failure (timeout, network, gateway
-        // 5xx) is not a dead session: surface THAT retryable
-        // error, not the original 401 — otherwise pages misread
-        // it as "logged out" and show a login prompt for a session
-        // that is probably still valid, while the header still
-        // shows the user. Tokens stay stored; only a definitive
-        // refresh 401 (isSessionGone above) clears them.
-        if (isTransientApiError(refreshErr)) throw refreshErr;
+    try {
+      await refreshTokens();
+    } catch (refreshErr) {
+      if (isSessionGone(refreshErr)) {
+        if (!sessionChanged()) clearSession();
         throw err;
       }
-      if (sessionChanged()) throw err;
-      return attempt(auth.accessToken);
+      // A transient refresh failure (timeout, network, gateway
+      // 5xx) is not a dead session: surface THAT retryable
+      // error, not the original 401 — otherwise pages misread
+      // it as "logged out" and show a login prompt for a session
+      // that is probably still valid, while the header still
+      // shows the user.
+      if (isTransientApiError(refreshErr)) throw refreshErr;
+      throw err;
     }
-    if (
-      err instanceof ApiError &&
-      err.status === 401 &&
-      !getRefreshToken() &&
-      !sessionChanged()
-    ) {
-      // Access token rejected and nothing to refresh with: the
-      // stored user is stale — clear it so UI state agrees.
-      clearTokens();
-    }
-    throw err;
+    if (sessionChanged()) throw err;
+    return attempt();
   }
 }
 
@@ -1226,15 +1342,16 @@ export function isStaffConsoleOnlyError(err: unknown): boolean {
  * 18+ simply stays hidden on that retry, exactly like a guest.
  */
 async function fetchJsonOptionalAuth<T>(path: string): Promise<T> {
-  const token = getAccessToken();
-  if (!token) return fetchJson<T>(path, { cache: "no-store" });
+  // Cookie session rides along automatically; a legacy token is
+  // presented only until migration creates the cookie session.
+  const legacy = sessionHintPresent() ? null : getLegacyAccessToken();
   try {
     return await fetchJson<T>(path, {
       cache: "no-store",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: legacy ? { Authorization: `Bearer ${legacy}` } : {},
     });
   } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
+    if (err instanceof ApiError && err.status === 401 && legacy) {
       return fetchJson<T>(path, { cache: "no-store" });
     }
     throw err;
@@ -1316,22 +1433,24 @@ export async function fetchPopularSearches(limit = 8): Promise<PopularSearch[]> 
 }
 
 /**
- * Fire-and-forget search logging for the popular aggregation. Sends the
- * access token when logged in so the row is attributed; anonymous is
+ * Fire-and-forget search logging for the popular aggregation. The
+ * session cookie attributes the row when logged in; anonymous is
  * fine. Never throws — logging must not break searching.
  */
 export function logSearch(query: string): void {
   const q = query.trim();
   if (!q) return;
-  const token = getAccessToken();
+  const legacy = sessionHintPresent() ? null : getLegacyAccessToken();
   void getDeviceSignalHeaders()
     .then((signalHeaders) =>
       fetch(`${API_URL}/api/v1/search/log`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...signalHeaders,
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...csrfHeaders("POST"),
+          ...(legacy ? { Authorization: `Bearer ${legacy}` } : {}),
         },
         body: JSON.stringify({ query: q }),
         keepalive: true,
@@ -1717,6 +1836,7 @@ export async function checkIn(): Promise<{ balance: number; granted: number }> {
 
 export interface ChapterContent {
   novel: {
+    id: string;
     slug: string;
     title: string;
     language: Language;
@@ -1757,6 +1877,7 @@ export async function fetchChapterContent(
 ): Promise<ChapterContent> {
   const data = await authFetch<{
     novel: {
+      id?: string;
       slug: string;
       title: string;
       language: string;
@@ -1785,6 +1906,7 @@ export async function fetchChapterContent(
   }>(`/api/v1/novels/${encodeURIComponent(slug)}/chapters/${number}`);
   return {
     novel: {
+      id: data.novel.id ?? "",
       slug: data.novel.slug,
       title: data.novel.title,
       authorId: data.novel.author_id ?? undefined,
@@ -2236,6 +2358,27 @@ function bilingual(id: string, en: string): { id: string; en: string } {
  * novel vanished or went private is skipped. Banner slides need an
  * image. Everything else renders as a promo panel.
  */
+/** Stored hero hrefs from before ID URLs may still carry the novel
+ * slug (/novel/<slug>); rewrite to the joined novel's ID so the CTA
+ * never lands on the now-404 slug URL. Migration 000073 cleans the
+ * DB; this covers cached/legacy rows. */
+function novelIdHref(
+  href: string,
+  novel: { id?: string; slug: string } | null | undefined,
+): string {
+  if (!novel?.id || !novel.slug) return href;
+  const prefix = `/novel/${novel.slug}`;
+  if (href === prefix) return `/novel/${novel.id}`;
+  if (
+    href.startsWith(`${prefix}/`) ||
+    href.startsWith(`${prefix}?`) ||
+    href.startsWith(`${prefix}#`)
+  ) {
+    return `/novel/${novel.id}${href.slice(prefix.length)}`;
+  }
+  return href;
+}
+
 function toPromoSlide(api: ApiHeroSlide): PromoSlide | null {
   const kind = toHeroSlideKind(api.kind);
   const slide = toAdminHeroSlide(api);
@@ -2254,9 +2397,12 @@ function toPromoSlide(api: ApiHeroSlide): PromoSlide | null {
       slide.ctaLabelId || slide.ctaLabelEn
         ? bilingual(slide.ctaLabelId, slide.ctaLabelEn)
         : { id: "Lihat", en: "View" },
-    ctaHref: slide.ctaHref || "/",
+    ctaHref: novelIdHref(slide.ctaHref || "/", slide.novel),
     ...(hasSecondary
-      ? { secondaryLabel, secondaryHref: slide.secondaryHref }
+      ? {
+          secondaryLabel,
+          secondaryHref: novelIdHref(slide.secondaryHref, slide.novel),
+        }
       : {}),
     glyph: slide.glyph.trim() || "✦",
     slideKind: kind,
@@ -2916,8 +3062,8 @@ export async function restoreChapterVersion(
 export type NovelExportFormat = "txt" | "md";
 
 /**
- * Absolute export URL. NOTE: the endpoint needs the JWT, so this URL
- * alone will 401 in a plain <a href> — use downloadNovelExport() for the
+ * Absolute export URL. NOTE: the endpoint needs the session, so this
+ * URL alone is not a download link — use downloadNovelExport() for the
  * actual download; the helper exists for display/copy purposes.
  */
 export function novelExportUrl(slug: string, format: NovelExportFormat = "txt"): string {
@@ -2925,32 +3071,47 @@ export function novelExportUrl(slug: string, format: NovelExportFormat = "txt"):
 }
 
 /**
+ * Fetch an API URL with the session cookie attached (refresh-once
+ * on 401), for blob endpoints (audio, cover preview, exports)
+ * where a bare <audio>/<img>/<a> cannot carry credentials
+ * cross-origin. Callers own the response body.
+ */
+export async function fetchSessionResponse(url: string): Promise<Response> {
+  const attempt = async () => {
+    const legacy = sessionHintPresent() ? null : getLegacyAccessToken();
+    return fetch(url, {
+      credentials: "include",
+      cache: "no-store",
+      headers: {
+        ...(await getDeviceSignalHeaders()),
+        ...(legacy ? { Authorization: `Bearer ${legacy}` } : {}),
+      },
+    });
+  };
+  let res = await attempt();
+  if (res.status === 401) {
+    try {
+      await refreshTokens();
+      res = await attempt();
+    } catch (err) {
+      if (isSessionGone(err)) clearSession();
+      throw err;
+    }
+  }
+  return res;
+}
+
+/**
  * Authenticated file download (refresh-on-401 once, like authFetch):
- * fetch an attachment endpoint with the Bearer token and hand back
+ * fetch an attachment endpoint with the session cookie and hand back
  * the blob plus the server's Content-Disposition filename (null when
  * the server did not name the file). Used for manuscript export and
- * the official contract document — a plain <a href> would 401.
+ * the official contract document.
  */
 export async function authFetchBlob(
   path: string,
 ): Promise<{ blob: Blob; filename: string | null }> {
-  const attempt = async (token: string | null) =>
-    fetch(`${API_URL}${path}`, {
-      headers: {
-        ...(await getDeviceSignalHeaders()),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
-  let res = await attempt(getAccessToken());
-  if (res.status === 401 && getRefreshToken()) {
-    try {
-      const auth = await refreshTokens();
-      res = await attempt(auth.accessToken);
-    } catch (err) {
-      if (isSessionGone(err)) clearTokens();
-      throw err;
-    }
-  }
+  const res = await fetchSessionResponse(`${API_URL}${path}`);
   if (!res.ok) {
     const data: unknown = await res.json().catch(() => ({}));
     throw new ApiError(res.status, (data ?? {}) as Record<string, unknown>);
@@ -3534,6 +3695,7 @@ export async function updateNotificationPreference(
 
 export interface AuthorInboxComment extends ChapterComment {
   replies: ChapterComment[];
+  novelId: string;
   novelSlug: string;
   novelTitle: string;
   chapterNumber: number | null;
@@ -3544,9 +3706,10 @@ export interface AuthorInboxComment extends ChapterComment {
 }
 
 interface ApiInboxComment extends ApiComment {
+  novel_id?: string | null;
   novel_slug?: string | null;
   novel_title?: string | null;
-  novel?: { slug?: string; title?: string } | null;
+  novel?: { id?: string; slug?: string; title?: string } | null;
   chapter?: {
     id?: string;
     number?: number | null;
@@ -3566,6 +3729,7 @@ interface ApiInboxComment extends ApiComment {
 function toInboxComment(c: ApiInboxComment): AuthorInboxComment {
   return {
     ...toComment(c),
+    novelId: c.novel_id ?? c.novel?.id ?? "",
     novelSlug: c.novel_slug ?? c.novel?.slug ?? "",
     novelTitle: c.novel_title ?? c.novel?.title ?? "",
     chapterNumber: c.chapter_number ?? c.chapter?.number ?? null,

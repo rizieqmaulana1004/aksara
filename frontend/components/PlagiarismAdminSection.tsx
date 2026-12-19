@@ -646,7 +646,7 @@ function MonitoringSummary({
                 <p className="mt-1 break-words text-sm">
                   {stats.lastDetectionSlug ? (
                     <Link
-                      href={`/novel/${stats.lastDetectionSlug}`}
+                      href={`/novel/${stats.lastDetectionNovelId || stats.lastDetectionSlug}`}
                       className="font-semibold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
                     >
                       {stats.lastDetectionTitle}

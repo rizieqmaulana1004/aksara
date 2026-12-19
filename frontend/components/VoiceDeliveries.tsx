@@ -5,7 +5,7 @@
 // accepts (escrow release) or requests revision with a reason.
 
 import { useCallback, useEffect, useState } from "react";
-import { API_URL, getAccessToken } from "@/lib/api";
+import { API_URL, fetchSessionResponse } from "@/lib/api";
 import { formatCount, useI18n } from "@/lib/i18n";
 import { vt } from "@/lib/voiceText";
 import {
@@ -77,10 +77,8 @@ export function VoiceDeliveries({
     setError(null);
     setPlayingId(delivery.id);
     try {
-      const token = getAccessToken();
-      const res = await fetch(
+      const res = await fetchSessionResponse(
         `${API_URL}/api/v1/audiobook/projects/${project.id}/deliveries/${delivery.id}/audio`,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {} },
       );
       if (!res.ok) {
         setError(vt(t, "vstudio.playError"));

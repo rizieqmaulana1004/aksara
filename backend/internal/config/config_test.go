@@ -112,3 +112,23 @@ func TestGoogleConfigValidation(t *testing.T) {
 		}
 	}
 }
+
+// SSO cookie domain: bare parent hostname only.
+func TestValidateSessionCookieDomain(t *testing.T) {
+	for _, good := range []string{
+		"dunianaskah.my.id", "novelovia.com", "localhost",
+	} {
+		if err := validateSessionCookieDomain(good); err != nil {
+			t.Errorf("good domain %q rejected: %v", good, err)
+		}
+	}
+	for _, bad := range []string{
+		"com", "*.novelovia.com", "https://novelovia.com",
+		"novelovia.com:8080", "novelovia.com/path", "127.0.0.1",
+		".novelovia.com", "novelovia..com", "novelovia_com",
+	} {
+		if err := validateSessionCookieDomain(bad); err == nil {
+			t.Errorf("bad domain %q accepted", bad)
+		}
+	}
+}

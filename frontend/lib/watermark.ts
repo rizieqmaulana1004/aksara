@@ -51,12 +51,13 @@ export function decodeWatermark(text: string): string | null {
  */
 export function copyAttribution(input: {
   novelTitle: string;
-  novelSlug: string;
+  /** Public URL key (novel ID); slug URLs no longer resolve. */
+  novelId: string;
   watermark?: string;
 }): string {
   const lines = [
     "",
-    `— ${input.novelTitle}, dibaca di Novelovia (novelovia.com/novel/${input.novelSlug})`,
+    `— ${input.novelTitle}, dibaca di Novelovia (novelovia.com/novel/${input.novelId})`,
   ];
   if (input.watermark) {
     lines.push(encodeWatermark(input.watermark));

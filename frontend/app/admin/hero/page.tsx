@@ -267,7 +267,7 @@ function HeroAdmin() {
       kickerEn: prev.kickerEn || "Editor's Pick",
       ctaLabelId: prev.ctaLabelId || "Baca Bab",
       ctaLabelEn: prev.ctaLabelEn || "Read Now",
-      ctaHref: prev.ctaHref || `/novel/${novel.slug}`,
+      ctaHref: prev.ctaHref || `/novel/${novel.id}`,
     }));
   }
 

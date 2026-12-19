@@ -166,7 +166,7 @@ type BehaviorKind = "copy_attempt" | "context_menu";
 
 function makeChapterCopyProtectionProps(input: {
   novelTitle: string;
-  novelSlug: string;
+  novelId: string;
   watermark?: string;
   onAttempt: (kind: BehaviorKind) => void;
 }) {
@@ -825,6 +825,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               collapsedHeight: 0,
               content: {
                 novel: {
+                  id: novel.id,
                   slug: novel.slug,
                   title: novel.title,
                   language: novel.language,
@@ -2286,7 +2287,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             <div
               {...makeChapterCopyProtectionProps({
                 novelTitle: content.novel.title,
-                novelSlug: slug,
+                novelId: content.novel.id || slug,
                 watermark: content.chapter.watermark,
                 onAttempt: (kind) =>
                   noteBehaviorAttempt(kind, content.chapter.id),
@@ -2378,7 +2379,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               <aside
                 {...makeChapterCopyProtectionProps({
                 novelTitle: content.novel.title,
-                novelSlug: slug,
+                novelId: content.novel.id || slug,
                 watermark: content.chapter.watermark,
                 onAttempt: (kind) =>
                   noteBehaviorAttempt(kind, content.chapter.id),
@@ -2417,6 +2418,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 <ShareNovelButton
                   novel={{
                     slug: content.novel.slug,
+                    id: content.novel.id || slug,
                     title: content.novel.title,
                     authorName: content.novel.authorName ?? "Novelovia",
                     coverUrl: null,

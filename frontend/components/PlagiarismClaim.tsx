@@ -344,7 +344,7 @@ export function PlagiarismMyClaims() {
                     <dd className="mt-1 break-words font-semibold text-ink dark:text-white">
                       {claim.novel.slug ? (
                         <Link
-                          href={`/novel/${claim.novel.slug}`}
+                          href={`/novel/${claim.novel.id || claim.novel.slug}`}
                           className="underline-offset-4 hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
                         >
                           {claim.novel.title || claim.novel.slug}
@@ -374,7 +374,7 @@ export function PlagiarismMyClaims() {
                       {`${t["plag.originalNovelSlugLabel"]}: `}
                     </span>
                     <Link
-                      href={`/novel/${claim.originalNovelSlug}`}
+                      href={`/novel/${claim.originalNovelId || claim.originalNovelSlug}`}
                       className="aks-link break-all"
                     >
                       {claim.originalNovelSlug}

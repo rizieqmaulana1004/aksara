@@ -23,6 +23,7 @@ import { ProfilePosts } from "@/components/ProfilePosts";
 import { PublicReadingLists } from "@/components/ReadingLists";
 import { Alert, StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
+import { useStudioHost } from "@/components/useStudioHost";
 import {
   formatCount,
   formatDecimal,
@@ -165,6 +166,7 @@ function EmptyNote({ children }: { children: ReactNode }) {
 
 export function PublicProfileClient({ userId }: { userId: string }) {
   const router = useRouter();
+  const { href: creatorHref } = useStudioHost();
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
@@ -354,7 +356,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               <Link href="/pengaturan" className="aks-btn-primary flex-1 sm:flex-none">
                 {t.profEditProfile}
               </Link>
-              <Link href="/studio" className="aks-btn-secondary flex-1 sm:flex-none">
+              <Link href={creatorHref("/studio")} className="aks-btn-secondary flex-1 sm:flex-none">
                 {t.profOpenStudio}
               </Link>
             </div>
@@ -442,12 +444,12 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               )}
               {hireable &&
                 (user ? (
-                  <Link href="/marketplace" className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none">
+                  <Link href={creatorHref("/marketplace")} className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none">
                     {`${t.pubProfileHire} →`}
                   </Link>
                 ) : (
                   <Link
-                    href={`/login?next=${encodeURIComponent("/marketplace")}`}
+                    href={creatorHref("/marketplace")}
                     className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none"
                   >
                     {`${prefixedText(t, lang, "prof2", "hireLogin", "Masuk untuk merekrut", "Log in to hire")} →`}

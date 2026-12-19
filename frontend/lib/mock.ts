@@ -176,7 +176,7 @@ function minutesAgoIso(minutes: number): string {
 // the mock fallback renders. Chapter-3 publish offsets mirror the seed SQL
 // (Peron 12m, Tinta 40m, others in days).
 const senja: Novel = {
-  id: "novel-senja-di-pelabuhan-sunda",
+  id: "00000000-0000-4000-8000-000000000001",
   slug: "senja-di-pelabuhan-sunda",
   title: "Senja di Pelabuhan Sunda",
   author: { id: "author-ratna-kumala", displayName: "Ratna Kumala" },
@@ -205,7 +205,7 @@ const senja: Novel = {
 };
 
 const nirmala: Novel = {
-  id: "novel-surat-untuk-nirmala",
+  id: "00000000-0000-4000-8000-000000000002",
   slug: "surat-untuk-nirmala",
   title: "Surat untuk Nirmala",
   author: { id: "author-sekar-larasati", displayName: "Sekar Larasati" },
@@ -234,7 +234,7 @@ const nirmala: Novel = {
 };
 
 const arsitek: Novel = {
-  id: "novel-arsitek-hujan",
+  id: "00000000-0000-4000-8000-000000000003",
   slug: "arsitek-hujan",
   title: "Arsitek Hujan",
   author: { id: "author-bagus-pratomo", displayName: "Bagus Pratomo" },
@@ -263,7 +263,7 @@ const arsitek: Novel = {
 };
 
 const menara: Novel = {
-  id: "novel-menara-kertas",
+  id: "00000000-0000-4000-8000-000000000004",
   slug: "menara-kertas",
   title: "Menara Kertas",
   author: { id: "author-hendra-wijaya", displayName: "Hendra Wijaya" },
@@ -292,7 +292,7 @@ const menara: Novel = {
 };
 
 const gema: Novel = {
-  id: "novel-gema-lembah-anai",
+  id: "00000000-0000-4000-8000-000000000005",
   slug: "gema-lembah-anai",
   title: "Gema Lembah Anai",
   author: { id: "author-tariq-alamsyah", displayName: "Tariq Alamsyah" },
@@ -321,7 +321,7 @@ const gema: Novel = {
 };
 
 const peron: Novel = {
-  id: "novel-peron-terakhir-pukul-enam",
+  id: "00000000-0000-4000-8000-000000000006",
   slug: "peron-terakhir-pukul-enam",
   title: "Peron Terakhir Pukul Enam",
   author: { id: "author-nadia-kartika", displayName: "Nadia Kartika" },
@@ -350,7 +350,7 @@ const peron: Novel = {
 };
 
 const tinta: Novel = {
-  id: "novel-tinta-di-tengah-malam",
+  id: "00000000-0000-4000-8000-000000000007",
   slug: "tinta-di-tengah-malam",
   title: "Tinta di Tengah Malam",
   author: { id: "author-dimas-baskoro", displayName: "Dimas Baskoro" },
@@ -464,7 +464,9 @@ export function mockHomeFeed(filters: MockNovelFilters = {}): HomeFeed {
 }
 
 export function mockNovelBySlug(slug: string): Novel | null {
-  return mockNovels.find((n) => n.slug === slug) ?? null;
+  // Public URLs carry the novel ID; accept it here too so mock
+  // fallback detail pages resolve from /novel/<uuid>.
+  return mockNovels.find((n) => n.slug === slug || n.id === slug) ?? null;
 }
 
 // Seeded chapter titles/bodies (from aksara-seed/000002_seed.up.sql).
@@ -510,7 +512,7 @@ const SEED_CHAPTERS: Record<string, { title: string; body: string }[]> = {
 
 export function mockChapters(slug: string): ChapterSummary[] {
   const novel = mockNovelBySlug(slug);
-  const seed = SEED_CHAPTERS[slug];
+  const seed = novel ? SEED_CHAPTERS[novel.slug] : undefined;
   if (!novel || !seed) return [];
   return seed.map((ch, i) => {
     const number = i + 1;

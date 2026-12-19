@@ -24,6 +24,7 @@ import { AdultBadge } from "@/components/AdultBadge";
 import { formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
+import { useStudioHost } from "@/components/useStudioHost";
 import { useLibrary } from "@/lib/library";
 import { isUsableHeroPromoSlide, type PromoSlide } from "@/lib/heroSlides";
 import { heroCoverUrl } from "@/lib/coverArt";
@@ -222,14 +223,15 @@ function NovelSlide({ novel }: { novel: Novel }) {
 
 function SlideCtas({ slide, dark = false }: { slide: PromoSlide; dark?: boolean }) {
   const { lang } = useI18n();
+  const { href: creatorHref } = useStudioHost();
   return (
     <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
-      <Link href={slide.ctaHref} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
+      <Link href={creatorHref(slide.ctaHref)} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
         {`${slide.ctaLabel[lang]} →`}
       </Link>
       {slide.secondaryLabel && slide.secondaryHref && (
         <Link
-          href={slide.secondaryHref}
+          href={creatorHref(slide.secondaryHref)}
           className={
             dark
               ? "inline-flex min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-white/50 px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 sm:flex-none sm:px-5"
@@ -311,6 +313,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
     return <RecommendedNovelSlideView slide={slide} />;
   }
   const { lang } = useI18n();
+  const { href: creatorHref } = useStudioHost();
   const id = lang === "id";
   // The right column is real content, not decoration: marketplace
   // promos list the four creator roles with their studios; event /
@@ -351,11 +354,11 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             {slide.body[lang]}
           </p>
           <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
-            <Link href={slide.ctaHref} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
+            <Link href={creatorHref(slide.ctaHref)} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
               {`${slide.ctaLabel[lang]} →`}
             </Link>
             {slide.secondaryLabel && slide.secondaryHref && (
-              <Link href={slide.secondaryHref} className="aks-btn-secondary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
+              <Link href={creatorHref(slide.secondaryHref)} className="aks-btn-secondary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
                 {slide.secondaryLabel[lang]}
               </Link>
             )}
@@ -396,7 +399,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
               return (
                 <li key={row.label}>
                   {row.href ? (
-                    <Link href={row.href} className="group flex min-h-[52px] items-center gap-3 px-2 py-2.5 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
+                    <Link href={creatorHref(row.href)} className="group flex min-h-[52px] items-center gap-3 px-2 py-2.5 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
                       {inner}
                     </Link>
                   ) : (

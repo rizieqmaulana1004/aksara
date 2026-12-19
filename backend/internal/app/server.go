@@ -97,6 +97,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(s.securityHeaders)
 	r.Use(s.cors)
+	r.Use(s.originGuard)
 	r.Use(s.novelIDPathRewrite)
 	// Body-size floor under every handler (middleware.go) and a
 	// generous global per-IP ceiling so unrouted/method-mismatch
@@ -959,6 +960,10 @@ var errorMessagesID = map[string]string{
 	"invalid_refresh_token":            "Sesi berakhir. Masuk kembali untuk melanjutkan.",
 	"invalid_credentials":              "Email atau kata sandi salah.",
 	"forbidden":                        "Akun ini tidak memiliki akses untuk tindakan tersebut.",
+	"csrf_failed":                      "Sesi keamanan kedaluwarsa. Muat ulang halaman lalu coba lagi.",
+	"forbidden_origin":                 "Permintaan dari situs lain ditolak demi keamanan akun.",
+	"staff_cannot_join_event":          "Akun staf tidak dapat mengikuti Event sebagai peserta.",
+	"watermark_not_found":              "Tanda air tidak ditemukan.",
 	"invalid_body":                     "Ada isian yang belum valid. Periksa kembali.",
 	"invalid_query":                    "Permintaan tidak valid.",
 	"invalid_status":                   "Status tidak dikenal.",

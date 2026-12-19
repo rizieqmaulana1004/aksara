@@ -495,11 +495,11 @@ function SlimFooter() {
       title: t.navStudio,
       links: [
         { href: "/studio", label: t.studioRolesTitle },
-        { href: user ? "/studio/writer" : "/login?next=%2Fstudio%2Fwriter", label: t.tabWriterStudio },
-        { href: user ? "/studio/editor" : "/login?next=%2Fstudio%2Feditor", label: t.studioOpenEditor },
-        { href: user ? "/studio/translator" : "/login?next=%2Fstudio%2Ftranslator", label: t.studioOpenTranslator },
-        { href: user ? "/studio/illustrator" : "/login?next=%2Fstudio%2Fillustrator", label: t.studioOpenIllustrator },
-        { href: user ? "/studio/voice" : "/login?next=%2Fstudio%2Fvoice", label: t.studioOpenVoice },
+        { href: "/studio/writer", label: t.tabWriterStudio },
+        { href: "/studio/editor", label: t.studioOpenEditor },
+        { href: "/studio/translator", label: t.studioOpenTranslator },
+        { href: "/studio/illustrator", label: t.studioOpenIllustrator },
+        { href: "/studio/voice", label: t.studioOpenVoice },
       ],
     },
     {

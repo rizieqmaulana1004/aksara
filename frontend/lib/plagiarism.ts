@@ -116,6 +116,8 @@ export interface PlagiarismClaim {
   originalTitle: string;
   evidenceUrl: string;
   originalNovelSlug: string;
+  /** Resolved source novel ID for /novel/<id> links ("" if none). */
+  originalNovelId: string;
   evidenceExcerpt: string;
   description: string;
   createdAt: string;
@@ -524,6 +526,7 @@ export function toPlagiarismClaim(value: unknown): PlagiarismClaim {
     originalNovelSlug:
       pickString(row, "original_novel_slug") ||
       pickString(evidence, "original_novel_slug"),
+    originalNovelId: asCase.original?.id ?? "",
     evidenceExcerpt:
       pickString(row, "evidence_excerpt") ||
       pickString(evidence, "evidence_excerpt"),
@@ -574,6 +577,7 @@ export interface PlagiarismStats {
   lastDetectionAt: string;
   lastDetectionTitle: string;
   lastDetectionSlug: string;
+  lastDetectionNovelId: string;
   lastDetectionSimilarity: number | null;
   periodDays: number | null;
   lastScanAt: string;
@@ -653,6 +657,9 @@ export function toPlagiarismStats(value: unknown): PlagiarismStats {
     lastDetectionSlug:
       pickString(last, "accused_slug", "slug") ||
       pickString(lastNovel, "slug"),
+    lastDetectionNovelId:
+      pickString(last, "accused_novel_id", "novel_id") ||
+      pickString(lastNovel, "id"),
     lastDetectionSimilarity: similarityOf(last),
     periodDays: nullableCount(row, "period_days", "days"),
     lastScanAt: pickString(lastScan, "finished_at", "started_at"),
@@ -715,6 +722,7 @@ export function derivePlagiarismStats(
     lastDetectionAt: last?.createdAt ?? "",
     lastDetectionTitle: last?.accused.title ?? "",
     lastDetectionSlug: last?.accused.slug ?? "",
+    lastDetectionNovelId: last?.accused.id ?? "",
     lastDetectionSimilarity: last?.similarity ?? null,
     periodDays: null,
     lastScanAt: "",
@@ -743,6 +751,8 @@ export function mergePlagiarismStats(
     lastDetectionAt: stats.lastDetectionAt || derived.lastDetectionAt,
     lastDetectionTitle: stats.lastDetectionTitle || derived.lastDetectionTitle,
     lastDetectionSlug: stats.lastDetectionSlug || derived.lastDetectionSlug,
+    lastDetectionNovelId:
+      stats.lastDetectionNovelId || derived.lastDetectionNovelId,
     lastDetectionSimilarity:
       stats.lastDetectionSimilarity ?? derived.lastDetectionSimilarity,
     periodDays: stats.periodDays ?? derived.periodDays,

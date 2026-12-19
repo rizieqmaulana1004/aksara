@@ -239,7 +239,8 @@ Backend (`backend/.env`, contoh di `backend/.env.example`):
 | `DATABASE_URL` | ya | connection string PostgreSQL. Satu pool bersama maks. 5 koneksi (min. 1); di Supabase transaction pooler (`pooler.supabase.com:6543`) batas itu dipaksakan dan prepared statement dimatikan |
 | `JWT_SECRET` | ya | ≥ 32 karakter, server menolak start kalau kurang |
 | `PORT` | tidak | default `8080` |
-| `CORS_ALLOWED_ORIGINS` | tidak | allowlist origin persis, default `http://localhost:3000` |
+| `CORS_ALLOWED_ORIGINS` | tidak | allowlist origin persis, default `http://localhost:3000`; subdomain `studio.` tiap origin otomatis diizinkan (credentials) untuk SSO |
+| `SESSION_COOKIE_DOMAIN` | tidak | parent Domain cookie sesi SSO root+studio+api, mis. `dunianaskah.my.id`; kosong = diturunkan dari origin CORS pertama |
 | `AUTO_MIGRATE` | tidak | `true` = migrasi jalan saat boot |
 
 Frontend (`frontend/.env.local`): `NEXT_PUBLIC_API_URL` (default

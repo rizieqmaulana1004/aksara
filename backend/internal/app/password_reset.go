@@ -225,5 +225,6 @@ func (s *server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.clearSessionCookies(w, r)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

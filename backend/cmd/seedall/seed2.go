@@ -471,8 +471,8 @@ func (s *seedState) seedEventsListsChat() error {
 	for i, readerID := range s.users["reader"] {
 		n := seedNovels[i*2]
 		if err := s.notify(readerID, s.users["author"][n.authorIdx], "chapter_new", "chapters",
-			"/novel/"+n.slug+"/chapter/12",
-			fmt.Sprintf(`{"seed_key":"seed:notif:chapter:%d","novel_title":%q,"novel_slug":%q,"chapter_number":12}`, i, n.title, n.slug),
+			"/novel/"+s.novels[i*2]+"/chapter/12",
+			fmt.Sprintf(`{"seed_key":"seed:notif:chapter:%d","novel_title":%q,"novel_id":%q,"novel_slug":%q,"chapter_number":12}`, i, n.title, s.novels[i*2], n.slug),
 			s.dayAgo(1, 19)); err != nil {
 			return err
 		}
@@ -534,8 +534,8 @@ func (s *seedState) seedHero() error {
 	slides := []struct {
 		kind, kicker, title, body, cta, href, slug string
 	}{
-		{"novel", "Pilihan Editor", seedNovels[0].title, seedNovels[0].synopsis, "Baca", "/novel/" + seedNovels[0].slug, seedNovels[0].slug},
-		{"novel", "Pilihan Editor", seedNovels[2].title, seedNovels[2].synopsis, "Baca", "/novel/" + seedNovels[2].slug, seedNovels[2].slug},
+		{"novel", "Pilihan Editor", seedNovels[0].title, seedNovels[0].synopsis, "Baca", "/novel/" + s.novels[0], seedNovels[0].slug},
+		{"novel", "Pilihan Editor", seedNovels[2].title, seedNovels[2].synopsis, "Baca", "/novel/" + s.novels[2], seedNovels[2].slug},
 		{"marketplace", "Pekerjaan", "Temukan Editor dan Penerjemah", "Lowongan editor, penerjemah, ilustrator, dan pengisi suara sedang terbuka.", "Lihat Pekerjaan", "/marketplace", ""},
 	}
 	for i, sl := range slides {

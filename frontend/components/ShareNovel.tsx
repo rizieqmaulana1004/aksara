@@ -472,6 +472,7 @@ export function ShareNovelButton({
           const fresh = detail.novel;
           setInfo((prev) => ({
             ...prev,
+            id: fresh.id,
             title: fresh.title,
             authorName: fresh.author.displayName,
             genreLabel: genreLabel(t, fresh.genre),

@@ -11,8 +11,7 @@ import {
   API_URL,
   ApiError,
   authFetch,
-  getAccessToken,
-  refreshTokens,
+  fetchSessionResponse,
   resolveCoverUrl,
   toChapterConflictError,
   toRole,
@@ -1827,7 +1826,7 @@ function toCoverContract(api: ApiCoverContract): CoverContract {
 /**
  * Fetch the watermarked delivered-cover preview with the session
  * attached and return a blob object URL for <img src>. The preview
- * endpoint requires Authorization, so a bare <img src> would 401;
+ * endpoint requires the session, so a bare <img src> cannot carry it;
  * the final URL stays hidden from the writer until acceptance.
  * Caller owns the object URL and must revoke it.
  */
@@ -1835,16 +1834,7 @@ export async function fetchCoverPreviewBlobUrl(
   previewUrl: string,
 ): Promise<string> {
   const url = previewUrl.startsWith("/") ? `${API_URL}${previewUrl}` : previewUrl;
-  const attempt = (token: string | null) =>
-    fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      cache: "no-store",
-    });
-  let res = await attempt(getAccessToken());
-  if (res.status === 401) {
-    const auth = await refreshTokens();
-    res = await attempt(auth.accessToken);
-  }
+  const res = await fetchSessionResponse(url);
   if (!res.ok) {
     throw new ApiError(res.status, { error: "cover_preview_failed" });
   }
@@ -2102,9 +2092,11 @@ export type FanficOfferStatus = "pending" | "countered" | "accepted" | "rejected
 
 export interface FanficOffer {
   id: string;
+  originalNovelId: string;
   originalSlug: string;
   originalTitle: string;
   originalAuthorName: string;
+  fanficNovelId: string;
   fanficSlug: string;
   fanficTitle: string;
   fanficAuthorName: string;
@@ -2121,9 +2113,11 @@ export interface FanficOffer {
 
 interface ApiFanficOffer {
   id: string;
+  original_novel_id?: string;
   original_slug: string;
   original_title: string;
   original_author_name: string;
+  fanfic_novel_id?: string;
   fanfic_slug: string;
   fanfic_title: string;
   fanfic_author_name: string;
@@ -2142,9 +2136,11 @@ function toFanficOffer(api: ApiFanficOffer): FanficOffer {
   const statuses: FanficOfferStatus[] = ["pending", "countered", "accepted", "rejected"];
   return {
     id: api.id,
+    originalNovelId: api.original_novel_id ?? "",
     originalSlug: api.original_slug,
     originalTitle: api.original_title,
     originalAuthorName: api.original_author_name,
+    fanficNovelId: api.fanfic_novel_id ?? "",
     fanficSlug: api.fanfic_slug,
     fanficTitle: api.fanfic_title,
     fanficAuthorName: api.fanfic_author_name,

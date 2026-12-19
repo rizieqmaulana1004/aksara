@@ -1405,6 +1405,8 @@ type inboxComment struct {
 }
 
 type inboxNovelRef struct {
+	// ID is the public URL key (/novel/<id>/chapter/...).
+	ID    string `json:"id"`
 	Slug  string `json:"slug"`
 	Title string `json:"title"`
 }
@@ -1445,7 +1447,7 @@ func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
 		`SELECT c.id::text, c.chapter_id::text, c.parent_id::text, c.paragraph_index,
 		        c.body, c.user_id::text, cu.display_name,
 		        c.created_at, c.updated_at,
-		        n.slug, n.title,
+		        n.id::text, n.slug, n.title,
 		        ch.number, ch.title, ch.chapter_label,
 		        rd.read_at
 		   FROM comments c
@@ -1471,7 +1473,7 @@ func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(&ic.ID, &ic.ChapterID, &ic.ParentID, &ic.ParagraphIndex,
 			&ic.Body, &ic.Author.ID, &ic.Author.DisplayName,
 			&ic.CreatedAt, &ic.UpdatedAt,
-			&ic.Novel.Slug, &ic.Novel.Title,
+			&ic.Novel.ID, &ic.Novel.Slug, &ic.Novel.Title,
 			&ic.Chapter.Number, &ic.Chapter.Title, &ic.Chapter.Label,
 			&ic.ReadAt); err != nil {
 			s.serverError(w, err)

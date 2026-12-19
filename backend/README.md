@@ -26,21 +26,47 @@ fail fast; `PORT` (default 8080), `CORS_ALLOWED_ORIGINS` (comma-separated
 exact origins, default `http://localhost:3000`), `AUTO_MIGRATE`
 (true/false). See `.env.example` (placeholders only).
 
-### Studio subdomain (studio.<domain>)
+### Studio subdomain (studio.<domain>) + SSO session
 
-The creator gateway also lives on `studio.<domain>` with short
-URLs (`/writer`, `/editor`, `/translator`, `/illustrator`,
-`/voice`, `/jobs`); the root domain keeps `/studio/*` +
-`/marketplace`. Same frontend process serves both hosts.
-Cloudflare Tunnel: add a second public hostname
-`studio.dunianaskah.my.id` -> `http://localhost:3000` (same
-service as the root hostname). CORS: the API automatically
+Entering Studio/Pekerjaan is wajib lewat `studio.<domain>` with
+short URLs (`/writer`, `/editor`, `/translator`, `/illustrator`,
+`/voice`, `/jobs`, gateway at `/`). Entry links on the root
+domain point straight there, and `/studio/*` + `/marketplace`
+(plus the short spellings) on the root domain redirect to the
+equivalent short studio URL — the root no longer serves creator
+pages. Same frontend process serves both hosts. Cloudflare
+Tunnel: public hostname `studio.dunianaskah.my.id` ->
+`http://localhost:3000` (same service as the root hostname),
+root -> frontend, `api.dunianaskah.my.id` -> backend `:8080`.
+
+Sessions are SSO across root + studio: the API sets httpOnly
+domain-wide cookies (`Domain=<parent domain>`, e.g.
+`dunianaskah.my.id`; access 15 min, refresh with rotation +
+reuse revocation) plus a readable CSRF double-submit cookie.
+Tokens are never returned in JSON or URLs. Login on either host
+is login on both; logout anywhere revokes the refresh family
+and clears the domain-wide cookies. CORS: the API automatically
 allows `studio.<host>` for every origin in
-`CORS_ALLOWED_ORIGINS` (same scheme/port), so no extra env entry
-is needed; listing `https://studio.dunianaskah.my.id` explicitly
-also works. Sessions are per-origin localStorage, so users log
-in once on the studio host too (no cross-subdomain SSO yet).
-Locally, `http://studio.localhost:3000` works the same way.
+`CORS_ALLOWED_ORIGINS` (same scheme/port) with credentials, so
+`CORS_ALLOWED_ORIGINS=https://dunianaskah.my.id` is enough;
+listing the studio origin explicitly also works.
+`SESSION_COOKIE_DOMAIN` is optional: empty derives the parent
+domain from the first CORS origin (studio./www. stripped); set
+it explicitly (e.g. `SESSION_COOKIE_DOMAIN=dunianaskah.my.id`)
+when the API host does not sit under that domain. Pre-SSO
+localStorage sessions migrate automatically on first refresh —
+no mass logout.
+
+Locally: frontend root `http://localhost:3000`, studio
+`http://studio.localhost:3000`, API `http://localhost:8080`,
+`APP_ENV=dev`, CORS default `http://localhost:3000` (studio
+localhost derived). Browsers reject `Domain=.localhost`, so
+local cookies are host-only on the API host with
+`SameSite=None; Secure` (loopback-dev only; CSRF + Origin
+allowlist still enforced). Chrome/Firefox treat localhost as a
+secure context so SSO works; Safari does not, so local Safari
+may still need a login per host. Production domains are
+unaffected.
 
 ### Payments (coin purchase, migration 000042)
 

@@ -147,6 +147,25 @@ func do(t *testing.T, method, path, token string, payload any) response {
 	raw, _ := io.ReadAll(res.Body)
 	out := response{status: res.StatusCode, raw: string(raw), headers: res.Header}
 	_ = json.Unmarshal(raw, &out.body)
+	// SSO: auth responses carry tokens only in httpOnly cookies,
+	// never in JSON. Surface the cookie values under the old body
+	// keys in the test harness only, so the many tests that pass
+	// Bearer/body-refresh credentials keep exercising those paths.
+	// out.raw stays the real body; shape tests assert on it.
+	if out.body != nil {
+		for _, c := range res.Cookies() {
+			switch c.Name {
+			case "novelovia_access":
+				if c.Value != "" {
+					out.body["access_token"] = c.Value
+				}
+			case "novelovia_refresh":
+				if c.Value != "" {
+					out.body["refresh_token"] = c.Value
+				}
+			}
+		}
+	}
 	return out
 }
 

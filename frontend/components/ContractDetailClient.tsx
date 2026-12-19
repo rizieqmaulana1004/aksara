@@ -15,6 +15,7 @@ import {
   missingChapterWords,
 } from "@/lib/chapterPublish";
 import { useAuth } from "@/lib/auth";
+import { useStudioHost } from "@/components/useStudioHost";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
 import {
   acceptMilestone,
@@ -63,6 +64,7 @@ import {
 
 export function ContractDetailClient({ contractId }: { contractId: string }) {
   const { t, lang } = useI18n();
+  const { href: creatorHref } = useStudioHost();
   const confirm = useConfirm();
   const { user, loading: authLoading, refreshBalance } = useAuth();
 
@@ -182,7 +184,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           <PendingLink href="/contracts" className="aks-btn-primary">
             {t.ctBackToContracts}
           </PendingLink>
-          <PendingLink href="/studio" className="aks-btn-secondary">
+          <PendingLink href={creatorHref("/studio")} className="aks-btn-secondary">
             {t.studioBackToStudio}
           </PendingLink>
         </div>
@@ -382,7 +384,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
         <PendingLink href="/contracts" className="aks-btn-ghost aks-btn-sm">
           ← {t.ctBackToContracts}
         </PendingLink>
-        <PendingLink href="/studio" className="aks-btn-ghost aks-btn-sm">
+        <PendingLink href={creatorHref("/studio")} className="aks-btn-ghost aks-btn-sm">
           {t.studioBackToStudio}
         </PendingLink>
       </nav>

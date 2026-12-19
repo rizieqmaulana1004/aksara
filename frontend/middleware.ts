@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   isStudioHostname,
+  rootCreatorRedirectPath,
   rootHostname,
   studioHostAction,
+  studioHostname,
 } from "./lib/studioHost";
 
 // Real 404s for novel URLs.
@@ -19,22 +21,27 @@ import {
 // Rules:
 // - Invalid chapter numbers (/chapter/abc, /0, /-1) are a pure
 //   regex check, no API fetch.
-// - Unknown slug: one GET /api/v1/novels/{slug}; ONLY a definitive
+// - Public novel URLs carry the opaque novel ID (UUID) only
+//   (Rizieq, 2026-12-19): a non-UUID segment — the old title
+//   slug included — is a real 404, no redirect. Internal links
+//   all carry the ID now (stored notification/hero hrefs were
+//   rewritten by migration 000073).
+// - Unknown ID: one GET /api/v1/novels/{id}; ONLY a definitive
 //   API 404 rewrites to a real 404. Network failure, timeout or
 //   5xx passes through untouched, so a sick API still gets the
 //   skeleton + mock fallback instead of a false 404 for valid
 //   novels. Results are cached briefly (positive 60s, negative
 //   5s) so detail -> chapter navigation does not re-check.
-// - Chapter URLs skip the slug check when a session cookie is
-//   present: tokens live in localStorage, so middleware cannot
-//   tell the novel's author/staff (who may read a private or
-//   pending-fanfic chapter in the reader) from a stranger, and an
-//   anonymous API check would 404 their preview. Logged-in users
-//   hitting an unknown chapter slug still get the branded
-//   not-found UI from the reader, just without the 404 status;
-//   anonymous visitors and crawlers get the real 404. The detail
-//   route is checked for everyone: its server fetch is anonymous
-//   too, so a private novel already renders not-found there.
+// - Chapter URLs skip the existence check when the session hint
+//   cookie is present: middleware cannot tell the novel's
+//   author/staff (who may read a private or pending-fanfic
+//   chapter in the reader) from a stranger, and an anonymous API
+//   check would 404 their preview. Logged-in users hitting an
+//   unknown chapter ID still get the branded not-found UI from
+//   the reader, just without the 404 status; anonymous visitors
+//   and crawlers get the real 404. The detail route is checked
+//   for everyone: its server fetch is anonymous too, so a
+//   private novel already renders not-found there.
 
 const API_URL = (
   process.env.API_URL ??
@@ -48,34 +55,8 @@ const NEGATIVE_TTL_MS = 5_000;
 
 const existenceCache = new Map<string, { exists: boolean; expires: number }>();
 
-// Public novel URLs carry the opaque novel ID (UUID), not the
-// title slug (Rizieq, 2026-12-19). Old slug links redirect to
-// the ID URL; the API still resolves slugs, so the lookup below
-// doubles as the existence check.
 const NOVEL_ID_RE =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-
-async function novelIdForSlug(slug: string): Promise<string | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
-  try {
-    const res = await fetch(
-      `${API_URL}/api/v1/novels/${encodeURIComponent(slug)}`,
-      { signal: controller.signal, headers: { Accept: "application/json" } },
-    );
-    if (!res.ok) return null;
-    const data = (await res.json().catch(() => null)) as {
-      novel?: { id?: string };
-      id?: string;
-    } | null;
-    const id = data?.novel?.id ?? data?.id;
-    return typeof id === "string" && NOVEL_ID_RE.test(id) ? id : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
 
 async function novelExists(slug: string): Promise<boolean> {
   const cached = existenceCache.get(slug);
@@ -124,9 +105,15 @@ function notFoundRewrite(request: NextRequest) {
 // Studio subdomain (Rizieq, 2026-12-19): studio.<domain> serves
 // the creator gateway at / and short role URLs (/writer, /jobs)
 // rewritten onto the existing /studio/* + /marketplace routes.
-// Long creator URLs canonicalize to short; reader surfaces
-// redirect to the same path on the root domain. The root domain
-// is untouched, so /studio/writer keeps working there.
+// Long creator URLs canonicalize to short there; reader surfaces
+// redirect to the same path on the root domain. On the root
+// domain, creator URLs (/studio/*, /marketplace/*, and the short
+// /writer, /jobs, ... spellings) redirect to the equivalent
+// short URL on studio.<domain> — creator pages are no longer
+// served on the root domain at all. The SSO cookie session is
+// domain-wide, so the hop never asks for a second login. Locally
+// localhost redirects to studio.localhost on the same port; IP
+// hosts have no studio subdomain and keep serving as-is.
 function studioHostResponse(request: NextRequest): NextResponse | null {
   const hostHeader = request.headers.get("host") ?? "";
   const hostname = hostHeader.split(":")[0] || request.nextUrl.hostname;
@@ -138,6 +125,10 @@ function studioHostResponse(request: NextRequest): NextResponse | null {
     url.pathname = action.to;
     return NextResponse.rewrite(url);
   }
+  // Pin the hostname from the Host header on redirects: Next may
+  // canonicalize studio.localhost to localhost in nextUrl, which
+  // would bounce the short URL through the root creator redirect.
+  url.hostname = hostname;
   if (action.kind === "redirect-short") {
     url.pathname = action.to;
     return NextResponse.redirect(url);
@@ -148,18 +139,44 @@ function studioHostResponse(request: NextRequest): NextResponse | null {
   return NextResponse.redirect(url);
 }
 
+function rootCreatorRedirect(request: NextRequest): NextResponse | null {
+  const hostHeader = request.headers.get("host") ?? "";
+  const hostname = hostHeader.split(":")[0] || request.nextUrl.hostname;
+  if (isStudioHostname(hostname)) return null;
+  const targetPath = rootCreatorRedirectPath(request.nextUrl.pathname);
+  if (!targetPath) return null;
+  const studio = studioHostname(hostname);
+  if (!studio) return null;
+  const url = request.nextUrl.clone();
+  url.hostname = studio;
+  url.pathname = targetPath;
+  return NextResponse.redirect(url, 308);
+}
+
 export async function middleware(request: NextRequest) {
   const studio = studioHostResponse(request);
   if (studio) return studio;
+  const creator = rootCreatorRedirect(request);
+  if (creator) return creator;
   const { pathname } = request.nextUrl;
   const chapterMatch = pathname.match(/^\/novel\/([^/]+)\/chapter\/([^/]+)\/?$/);
   const detailMatch = chapterMatch
     ? null
-    : pathname.match(/^\/novel\/([^/]+)\/?$/);
+    : pathname.match(/^\/novel\/([^/]+)(?:\/opengraph-image)?\/?$/);
   const match = chapterMatch ?? detailMatch;
   if (!match) return NextResponse.next();
 
   if (chapterMatch && !/^[1-9]\d*$/.test(chapterMatch[2])) {
+    return notFoundRewrite(request);
+  }
+  let slug = match[1];
+  try {
+    slug = decodeURIComponent(slug);
+  } catch {
+    return notFoundRewrite(request);
+  }
+  // ID-only public URLs: slugs (and anything non-UUID) are 404.
+  if (!NOVEL_ID_RE.test(slug)) {
     return notFoundRewrite(request);
   }
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -168,26 +185,6 @@ export async function middleware(request: NextRequest) {
   // Author/staff private-chapter preview (see header comment).
   if (chapterMatch && request.cookies.get("novelovia_has_session")) {
     return NextResponse.next();
-  }
-
-  let slug = match[1];
-  try {
-    slug = decodeURIComponent(slug);
-  } catch {
-    return notFoundRewrite(request);
-  }
-  if (!NOVEL_ID_RE.test(slug)) {
-    // Legacy slug URL: redirect to the ID URL when the novel
-    // resolves; otherwise fall through to the existence check
-    // (real 404 for unknown slugs, pass-through when API is sick).
-    const id = await novelIdForSlug(slug);
-    if (id) {
-      const url = request.nextUrl.clone();
-      url.pathname = chapterMatch
-        ? `/novel/${id}/chapter/${chapterMatch[2]}`
-        : `/novel/${id}`;
-      return NextResponse.redirect(url, 308);
-    }
   }
   if (!(await novelExists(slug))) {
     return notFoundRewrite(request);

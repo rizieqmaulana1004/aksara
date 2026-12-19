@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/novel/", "/legal/", "/marketplace", "/panduan"],
+        allow: ["/", "/novel/", "/legal/", "/panduan"],
         disallow: [
           "/admin",
           "/studio",
@@ -25,7 +25,7 @@ export default function robots(): MetadataRoute.Robots {
           "/forgot-password",
           "/reset-password",
           "/verify-email",
-          "/marketplace/new",
+          "/marketplace",
         ],
       },
     ],

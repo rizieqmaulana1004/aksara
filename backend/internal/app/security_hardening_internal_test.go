@@ -83,7 +83,8 @@ func TestCORSPreflightAndVary(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNoContent ||
 		rec.Header().Get("Access-Control-Allow-Origin") != "https://novelovia.com" ||
-		rec.Header().Get("Access-Control-Allow-Credentials") != "" {
+		rec.Header().Get("Access-Control-Allow-Credentials") != "true" ||
+		!strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "X-CSRF-Token") {
 		t.Fatalf("allowed preflight: %d %v", rec.Code, rec.Header())
 	}
 	// Studio subdomain of an allowed origin is allowed (creator
@@ -92,14 +93,16 @@ func TestCORSPreflightAndVary(t *testing.T) {
 	req.Header.Set("Origin", "https://studio.novelovia.com")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Header().Get("Access-Control-Allow-Origin") != "https://studio.novelovia.com" {
+	if rec.Header().Get("Access-Control-Allow-Origin") != "https://studio.novelovia.com" ||
+		rec.Header().Get("Access-Control-Allow-Credentials") != "true" {
 		t.Error("studio subdomain of allowed origin refused")
 	}
 	req = httptest.NewRequest(http.MethodOptions, "/api/v1/me", nil)
 	req.Header.Set("Origin", "https://evil.novelovia.com")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+	if rec.Header().Get("Access-Control-Allow-Origin") != "" ||
+		rec.Header().Get("Access-Control-Allow-Credentials") != "" {
 		t.Error("CORS grant reflected to non-studio subdomain")
 	}
 	// Disallowed origin: no grant, but Vary present.

@@ -209,9 +209,10 @@ export function shareText(input: ShareTextInput): string {
   return hook ? `${byline} — ${hook} ${tail}` : `${byline}. ${tail}`;
 }
 
-/** Canonical novel URL for sharing from a known origin. */
-export function novelShareUrl(origin: string, slug: string): string {
-  return `${origin.replace(/\/$/, "")}/novel/${encodeURIComponent(slug)}`;
+/** Canonical novel URL for sharing from a known origin. The key is
+ * the novel ID — slug URLs no longer resolve. */
+export function novelShareUrl(origin: string, novelId: string): string {
+  return `${origin.replace(/\/$/, "")}/novel/${encodeURIComponent(novelId)}`;
 }
 
 export function whatsappShareUrl(text: string): string {

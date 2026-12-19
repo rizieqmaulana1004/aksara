@@ -20,7 +20,14 @@ type Config struct {
 	Port        int
 	// CORSOrigins is the exact allowlist for browser origins.
 	CORSOrigins []string
-	AutoMigrate bool
+	// SessionCookieDomain (SESSION_COOKIE_DOMAIN, e.g.
+	// dunianaskah.my.id) is the parent Domain for the SSO
+	// session cookies, shared by root + studio + api subdomains.
+	// Empty derives it from the first CORS origin's host
+	// (studio./www. stripped); localhost/IP hosts get host-only
+	// cookies instead. See app/session_cookie.go.
+	SessionCookieDomain string
+	AutoMigrate         bool
 	// UploadDir holds user uploads (novel covers) on disk. Full-VPS
 	// deployment mounts a volume here; object storage (R2) later.
 	UploadDir string
@@ -181,6 +188,14 @@ func Load() (Config, error) {
 	}
 	for _, origin := range cfg.CORSOrigins {
 		if err := validateCORSOrigin(origin, cfg.IsDev()); err != nil {
+			return cfg, err
+		}
+	}
+	cfg.SessionCookieDomain = strings.ToLower(strings.TrimSpace(
+		os.Getenv("SESSION_COOKIE_DOMAIN")))
+	cfg.SessionCookieDomain = strings.TrimPrefix(cfg.SessionCookieDomain, ".")
+	if cfg.SessionCookieDomain != "" {
+		if err := validateSessionCookieDomain(cfg.SessionCookieDomain); err != nil {
 			return cfg, err
 		}
 	}
@@ -442,4 +457,25 @@ func ResolvePaymentProvider(appEnv, requested, midtransServerKey string) string 
 		return "disabled"
 	}
 	return ""
+}
+
+// validateSessionCookieDomain: a bare parent hostname only — no
+// scheme/port/path, no wildcard, and never a single label other
+// than localhost (Domain=com would share the session with the
+// whole TLD if a browser ever accepted it; they refuse public
+// suffixes, but fail loudly here instead of silently not logging
+// anyone in).
+func validateSessionCookieDomain(domain string) error {
+	if strings.ContainsAny(domain, "/*:?#@_ ") || strings.Contains(domain, "..") ||
+		strings.HasPrefix(domain, "-") || strings.HasSuffix(domain, "-") ||
+		strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") {
+		return fmt.Errorf("SESSION_COOKIE_DOMAIN %q is not a bare parent hostname (e.g. dunianaskah.my.id)", domain)
+	}
+	if domain != "localhost" && !strings.Contains(domain, ".") {
+		return fmt.Errorf("SESSION_COOKIE_DOMAIN %q must be a parent domain with a dot (e.g. dunianaskah.my.id), or left empty to derive it from CORS_ALLOWED_ORIGINS", domain)
+	}
+	if _, err := netip.ParseAddr(domain); err == nil {
+		return fmt.Errorf("SESSION_COOKIE_DOMAIN %q is an IP address; leave it empty for host-only cookies", domain)
+	}
+	return nil
 }

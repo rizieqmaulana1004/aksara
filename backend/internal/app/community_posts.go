@@ -48,6 +48,9 @@ type postAuthor struct {
 }
 
 type postNovel struct {
+	// ID is the public URL key (/novel/<id>); slug is display/
+	// API-internal only since the slug redirect was removed.
+	ID         string  `json:"id"`
 	Slug       string  `json:"slug"`
 	Title      string  `json:"title"`
 	CoverURL   *string `json:"cover_url"`
@@ -129,6 +132,7 @@ const postColumns = `
 	p.id::text, p.body, p.image_url, p.status, p.created_at,
 	au.id::text, au.display_name, au.username::text, au.avatar_url,
 	au.role, au.account_type, ` + `CREATOR_EXPR` + `,
+	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN n.id::text END,
 	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN n.slug END,
 	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN n.title END,
 	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN n.cover_url END,
@@ -164,11 +168,11 @@ func scanPost(row rowScanner) (postJSON, error) {
 	var role string
 	var accountType *string
 	var creator bool
-	var slug, title, cover, authorName, genre *string
+	var novelID, slug, title, cover, authorName, genre *string
 	err := row.Scan(&p.ID, &p.Body, &p.ImageURL, &p.Status, &p.CreatedAt,
 		&p.Author.ID, &p.Author.DisplayName, &p.Author.Username,
 		&p.Author.AvatarURL, &role, &accountType, &creator,
-		&slug, &title, &cover, &authorName, &genre,
+		&novelID, &slug, &title, &cover, &authorName, &genre,
 		&p.LikeCount, &p.CommentCount, &p.LikedByMe, &p.Mine,
 		&p.ShareCount)
 	if err != nil {
@@ -180,6 +184,9 @@ func scanPost(row rowScanner) (postJSON, error) {
 	}
 	if slug != nil && title != nil {
 		p.Novel = &postNovel{Slug: *slug, Title: *title, CoverURL: cover}
+		if novelID != nil {
+			p.Novel.ID = *novelID
+		}
 		if authorName != nil {
 			p.Novel.AuthorName = *authorName
 		}

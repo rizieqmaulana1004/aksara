@@ -28,7 +28,7 @@ test("invalid tokens encode to nothing, plain text decodes to null", () => {
 test("copy attribution names Novelovia and carries the token", () => {
   const text = copyAttribution({
     novelTitle: "Judulnya apa, ya?",
-    novelSlug: "judulnya-apa-ya",
+    novelId: "judulnya-apa-ya",
     watermark: "aaaaaaaaaaaaaaaa",
   });
   assert.match(text, /Novelovia/);

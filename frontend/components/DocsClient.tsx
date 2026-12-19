@@ -9,6 +9,7 @@
 
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
+import { useStudioHost } from "@/components/useStudioHost";
 import { GuideLayout, type GuideContent } from "@/components/GuideLayout";
 
 const CONTENT: Record<"id" | "en", GuideContent> = {
@@ -340,6 +341,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
 
 export function DocsClient() {
   const { lang } = useI18n();
+  const { href: creatorHref } = useStudioHost();
   const id = lang !== "en";
   return (
     <GuideLayout
@@ -350,7 +352,7 @@ export function DocsClient() {
           {id ? (
             <>
               {`Siap? Buka `}
-              <Link href="/studio" className="aks-link not-italic">
+              <Link href={creatorHref("/studio")} className="aks-link not-italic">
                 Studio
               </Link>
               {` dan ketik koma di paragraf baru.`}
@@ -358,7 +360,7 @@ export function DocsClient() {
           ) : (
             <>
               {`Ready? Open the `}
-              <Link href="/studio" className="aks-link not-italic">
+              <Link href={creatorHref("/studio")} className="aks-link not-italic">
                 Studio
               </Link>
               {` and type a comma at a new paragraph.`}

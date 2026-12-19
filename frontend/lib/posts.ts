@@ -2,7 +2,7 @@
 // Contract (backend, /api/v1): GET /posts?limit&offset&author_id=&q=
 // -> {posts, has_more, total}; post {id, author{id, display_name,
 // username, avatar_url, classification}, body, image_url,
-// novel{slug,title,cover_url,author_name,genre}|null, like_count,
+// novel{id,slug,title,cover_url,author_name,genre}|null, like_count,
 // comment_count, liked_by_me, created_at, mine}. Admin report/post
 // payloads are normalized defensively (several plausible key names)
 // so the console keeps working if the backend names a field
@@ -17,6 +17,8 @@ export interface PostAuthor {
 }
 
 export interface PostNovel {
+  /** Public URL key (/novel/<id>); slug is display/API-internal. */
+  id: string;
   slug: string;
   title: string;
   coverUrl: string | null;
@@ -99,6 +101,7 @@ export function toCommunityPost(raw: unknown): CommunityPost | null {
     novel:
       novelRaw && novelSlug
         ? {
+            id: str(novelRaw.id),
             slug: novelSlug,
             title: str(novelRaw.title),
             coverUrl: strOrNull(novelRaw.cover_url),

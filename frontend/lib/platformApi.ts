@@ -42,10 +42,7 @@ import {
   API_URL,
   ApiError,
   authFetch,
-  getAccessToken,
-  getRefreshToken,
-  clearTokens,
-  refreshTokens,
+  fetchSessionResponse,
   resolveCoverUrl,
   type ProfileStats,
 } from "./api";
@@ -82,6 +79,7 @@ async function publicPost(path: string, body: unknown): Promise<void> {
   try {
     res = await fetch(`${API_URL}${path}`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       cache: "no-store",
@@ -193,8 +191,8 @@ export async function fetchAudiobookChapters(
 /**
  * Fetch one chapter's audio with the session attached and return a
  * blob object URL for <audio src> (same pattern as the watermarked
- * cover preview in lib/studio.ts: the stream endpoint requires
- * Authorization, so a bare <audio src> would 401). Caller owns the
+ * cover preview in lib/studio.ts: the stream endpoint requires the
+ * session, so a bare <audio src> cannot carry it). Caller owns the
  * object URL and must revoke it. Entitlement is enforced by the
  * server — a locked chapter returns 403 here, never audio bytes.
  */
@@ -203,21 +201,7 @@ export async function fetchAudiobookAudioUrl(
   chapterNumber: number,
 ): Promise<string> {
   const url = `${API_URL}/api/v1/novels/${encodeURIComponent(slug)}/audiobook/${chapterNumber}/audio`;
-  const attempt = (token: string | null) =>
-    fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      cache: "no-store",
-    });
-  let res = await attempt(getAccessToken());
-  if (res.status === 401 && getRefreshToken()) {
-    try {
-      const auth = await refreshTokens();
-      res = await attempt(auth.accessToken);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) clearTokens();
-      throw err;
-    }
-  }
+  const res = await fetchSessionResponse(url);
   if (!res.ok) {
     const data: unknown = await res.json().catch(() => ({}));
     throw new ApiError(

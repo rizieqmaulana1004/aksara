@@ -26,7 +26,6 @@ export const revalidate = 3600;
 const STATIC_PATHS: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
   { path: "/jelajahi", priority: 0.9 },
-  { path: "/marketplace", priority: 0.6 },
   { path: "/panduan", priority: 0.5 },
   { path: "/panduan/studio", priority: 0.5 },
   { path: "/legal", priority: 0.4 },
@@ -70,7 +69,11 @@ async function fetchPublicNovels(): Promise<ApiNovelRow[]> {
       `/api/v1/novels?limit=100&offset=${page * 100}&sort=updated`,
     );
     const rows = data?.novels ?? [];
-    novels.push(...rows.filter((n) => typeof n.slug === "string" && n.slug));
+    novels.push(
+      ...rows.filter(
+        (n) => typeof n.id === "string" && n.id && typeof n.slug === "string" && n.slug,
+      ),
+    );
     if (rows.length < 100) break;
   }
   return novels;
@@ -90,7 +93,7 @@ async function freeChapterEntries(
         c.is_published !== false,
     )
     .map((c) => ({
-      url: `${SITE_URL}/novel/${novel.id ?? novel.slug}/chapter/${c.number}`,
+      url: `${SITE_URL}/novel/${novel.id}/chapter/${c.number}`,
       lastModified: c.published_at ?? novel.updated_at,
       changeFrequency: "monthly" as const,
       priority: 0.7,
@@ -107,7 +110,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const novels = await fetchPublicNovels();
   for (const novel of novels) {
     entries.push({
-      url: `${SITE_URL}/novel/${novel.id ?? novel.slug}`,
+      url: `${SITE_URL}/novel/${novel.id}`,
       lastModified: novel.updated_at,
       changeFrequency: "weekly",
       priority: 0.9,

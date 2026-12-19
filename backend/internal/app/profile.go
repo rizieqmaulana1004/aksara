@@ -230,6 +230,9 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Every refresh family was just revoked; clear the SSO
+	// cookies too so no subdomain keeps a dead session shell.
+	s.clearSessionCookies(w, r)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -303,6 +306,7 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendVerificationEmail(updated.Email, verifyToken)
+	s.clearSessionCookies(w, r)
 	writeJSON(w, http.StatusOK, map[string]any{"user": decorateUser(updated)})
 }
 
