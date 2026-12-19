@@ -19,11 +19,12 @@
 //   (/jelajahi carries those sorts).
 //   Search lives in the SearchCard panel (magnifier / Ctrl+K).
 //   Phones get a floating pill top bar (logo, search, bell,
-//   avatar — Rizieq, 2026-12-20); the coin balance pill is
-//   desktop-only there, Koin lives in the profile menu instead.
-//   Desktop is the same floating pill at content width: logo
-//   left, text menu centered, search + coin pill + bell +
-//   avatar right; no bottom bar on PC.
+//   avatar — Rizieq, 2026-12-20). Desktop is the same floating
+//   pill at content width: logo left, text menu centered,
+//   search + chat + bell + avatar right; no bottom bar on PC.
+//   No coin pill in the navbar on any size (consistency,
+//   Rizieq 2026-12-20): Koin + balance live in the profile
+//   menu instead.
 //   Flat ice blue / graphite, no gradients.
 
 import Link from "next/link";
@@ -47,7 +48,7 @@ import { shouldShowMobileBottomNav } from "@/lib/mobileNav";
 import { routeGuardAction } from "@/lib/staffGuard";
 import { isWritingEditorPath } from "@/lib/studioShell";
 import { formatCompactCount } from "@/lib/compactCount";
-import { formatCount, useI18n } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import { internalPathForStudioHost } from "@/lib/studioHost";
 import { useStudioHost } from "@/components/useStudioHost";
 
@@ -785,12 +786,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             400px overflowed 412-427px phones and clipped the
             avatar (Rizieq screenshot, 2026-12-19). Full logo =
             home, inline nav (desktop),
-            search, coins, bell, profile. */}
+            search, bell, profile. */}
         {/* Variant D (Rizieq, 2026-12-20): the top bar floats
             as a pill over the page. Phones: logo left, search +
             bell + avatar right. Desktop: same pill at content
             width (max-w-7xl, matching main), text menu
-            centered, coin pill back on the right; the admin
+            centered, search + chat + bell + avatar right — no
+            coin pill on any size, Koin lives in the profile
+            menu; the admin
             console runs full width so its pill does too.
             Sticky sub-bars offset 72px (phones) / 76px
             (desktop) to clear the pill. */}
@@ -839,8 +842,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             {/* Session still resolving: reserve the space instead of
                 flashing logged-out buttons then swapping (flicker).
-                Shaped like what replaces it — coin pill + avatar —
-                not one blank grey pill that read as a broken button. */}
+                Shaped like what replaces it — the avatar — not one
+                blank grey pill that read as a broken button. */}
             {loading && (
               <span
                 role="status"
@@ -848,42 +851,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="flex shrink-0 items-center gap-2"
               >
                 <span className="sr-only">{t.mpLoading}</span>
-                <span
-                  aria-hidden="true"
-                  className="hidden min-h-[40px] items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 dark:border-white/15 dark:bg-graphite-surface lg:inline-flex"
-                >
-                  <CoinMark />
-                  <span className="aks-skeleton h-4 w-8" />
-                </span>
                 <span aria-hidden="true" className="aks-skeleton h-10 w-10 rounded-full" />
               </span>
-            )}
-
-            {/* Coin balance: desktop header pill when signed in
-                (clicking goes straight to /coins). The phone
-                floating pill drops it (Rizieq, 2026-12-20) —
-                Koin + balance live in the profile menu there.
-                Staff are console-only, so no coin pill for them. */}
-            {!loading && user && !isAdminRole(user.role) && (
-              <Link
-                href="/coins"
-                onClick={() => setOpenMenu(null)}
-                aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
-                title={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
-                className="hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 text-sm font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright lg:inline-flex"
-              >
-                <CoinMark />
-                {balance === null || balance === undefined ? (
-                  // No cached balance yet (first login): honest
-                  // skeleton, never a "– koin" dash.
-                  <span aria-hidden="true" className="aks-skeleton h-4 w-8" />
-                ) : (
-                  <span key={balance} className="aks-coin-pop whitespace-nowrap">
-                    {`${formatCount(balance, lang)} `}
-                    <span className="font-medium text-ink/55 dark:text-white/55">{t.coins}</span>
-                  </span>
-                )}
-              </Link>
             )}
 
             {/* Phone pill is logo + search + bell + avatar only;
@@ -959,8 +928,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </span>
                     </div>
 
-                    {/* Account: profile, settings, Koin. The coin
-                        balance left the phone top bar (Rizieq,
+                    {/* Account: profile, settings, Koin. No coin
+                        pill in the navbar on any size (Rizieq,
                         2026-12-20), so Koin + balance live here;
                         check-in still lives on /coins. */}
                     <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">

@@ -379,8 +379,8 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
     shell.includes("{item.active && ("),
     "label renders only for the active menu",
   );
-  // Koin reachable from the profile menu (phone top bar drops
-  // the coin pill).
+  // Koin reachable from the profile menu (no coin pill in the
+  // navbar on any size).
   assert.match(
     shell,
     /href="\/coins" onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<CoinMark \/>\s*\{t\.navCoins\}/,
@@ -434,9 +434,10 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
     "hero backdrop uses the ice ground, not graphite under the scrim",
   );
   // Top bar variant D (Rizieq, 2026-12-20): floating pill —
-  // phones logo + search + bell + avatar, coin pill
-  // desktop-only; desktop same pill at content width with the
-  // text menu centered, no bottom bar on PC.
+  // phones logo + search + bell + avatar; desktop same pill at
+  // content width with the text menu centered, no bottom bar
+  // on PC, and no coin pill in the navbar on any size (Koin
+  // lives in the profile menu).
   const shell = read("components/AppShell.tsx");
   assert.ok(
     shell.includes("mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full"),
@@ -451,8 +452,13 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
     "desktop text menu centered in the pill",
   );
   assert.ok(
-    shell.includes("dark:hover:text-ice-bright lg:inline-flex"),
-    "coin pill desktop-only",
+    !shell.includes("yourBalance") && !shell.includes("aks-coin-pop"),
+    "no coin pill in the navbar, desktop included",
+  );
+  assert.equal(
+    shell.split('href="/coins"').length - 1,
+    1,
+    "only /coins link in the shell is the profile menu item",
   );
   assert.ok(
     shell.includes('className="hidden shrink-0 lg:block"'),
