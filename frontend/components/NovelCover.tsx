@@ -52,6 +52,13 @@ interface NovelCoverProps {
   /** Hero backdrop: typographic ground/frame only, no cover text —
    *  the hero slide sets its own title over it. */
   backdrop?: boolean;
+  /**
+   * Real-art fit inside the frame. Default "cover" fills the frame
+   * (cards/hero). "contain" shows the whole cover uncropped —
+   * novel detail header (Rizieq, 2026-12-20: pembaca harus bisa
+   * lihat cover full, fill pasti kepotong).
+   */
+  fit?: "cover" | "contain";
 }
 
 interface CoverVariant {
@@ -197,6 +204,7 @@ export function NovelCover({
   reserveTopRight = false,
   readsLabel,
   backdrop = false,
+  fit = "cover",
 }: NovelCoverProps) {
   // Hero backdrop always uses the ice ground: the graphite variant
   // under the hero scrim rendered as an empty black box (seed
@@ -223,7 +231,9 @@ export function NovelCover({
         <img
           src={artUrl}
           alt={alt ?? title}
-          className="absolute inset-0 h-full w-full object-cover transition duration-500 ease-out group-hover/cover:scale-[1.04]"
+          className={`absolute inset-0 h-full w-full transition duration-500 ease-out group-hover/cover:scale-[1.04] ${
+            fit === "contain" ? "object-contain" : "object-cover"
+          }`}
           loading="lazy"
           onError={() => setFailedArt(artUrl)}
         />

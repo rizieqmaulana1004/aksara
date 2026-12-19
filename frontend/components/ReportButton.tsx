@@ -30,11 +30,19 @@ export function ReportButton({
   targetId,
   className = "",
   withIcon = false,
+  onDark = false,
 }: {
   targetType: ReportTargetType;
   targetId: string;
   className?: string;
   withIcon?: boolean;
+  /**
+   * Sits on a dark ground in both themes (novel detail anime
+   * header backdrop): white text, and the reason form overlays
+   * as a solid panel below instead of expanding in flow. The
+   * parent must be position:relative.
+   */
+  onDark?: boolean;
 }) {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -45,11 +53,17 @@ export function ReportButton({
     "idle" | "sending" | "sent" | "error" | "tooShort"
   >("idle");
 
+  const triggerClass = onDark
+    ? "text-white/75 hover:text-white"
+    : "text-ink/55 hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright";
+
   if (state === "sent") {
     return (
       <p
         role="status"
-        className={`min-w-0 basis-full text-sm font-semibold text-ice-deep dark:text-ice-bright sm:basis-auto ${className}`}
+        className={`min-w-0 basis-full text-sm font-semibold sm:basis-auto ${
+          onDark ? "text-ice-bright" : "text-ice-deep dark:text-ice-bright"
+        } ${className}`}
       >
         {t.reportSent}
       </p>
@@ -60,7 +74,7 @@ export function ReportButton({
     return (
       <Link
         href={`/login?next=${encodeURIComponent(pathname)}`}
-        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
+        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline ${triggerClass} ${className}`}
       >
         {withIcon && <ReportIcon />}
         {t.report}
@@ -88,7 +102,7 @@ export function ReportButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright ${className}`}
+        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline ${triggerClass} ${className}`}
       >
         {withIcon && <ReportIcon />}
         {t.report}
@@ -99,7 +113,11 @@ export function ReportButton({
   return (
     <form
       onSubmit={onSubmit}
-      className={`w-full min-w-0 max-w-md basis-full rounded-lg border border-ice-deep/20 bg-ice-soft/60 p-4 dark:border-white/15 dark:bg-white/5 ${className}`}
+      className={
+        onDark
+          ? `absolute right-0 top-[calc(100%+4px)] z-50 w-[min(24rem,calc(100vw-48px))] rounded-lg border border-ink/10 bg-white p-4 text-left shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface ${className}`
+          : `w-full min-w-0 max-w-md basis-full rounded-lg border border-ice-deep/20 bg-ice-soft/60 p-4 dark:border-white/15 dark:bg-white/5 ${className}`
+      }
     >
       <label
         htmlFor={`report-reason-${targetType}-${targetId}`}

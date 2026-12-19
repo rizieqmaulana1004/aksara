@@ -15,6 +15,7 @@ import { ReportButton } from "@/components/ReportButton";
 import { AddToReadingListModal } from "@/components/ReadingLists";
 import { SynopsisText } from "@/components/SynopsisText";
 import { fetchNovelAuthed, type NovelDetail } from "@/lib/api";
+import { isTypographicCover, usableCoverUrl } from "@/lib/coverArt";
 import { useAuth } from "@/lib/auth";
 import { isAdultNovel, type Novel } from "@/lib/mock";
 import { formatChapterTitle } from "@/lib/formatChapter";
@@ -105,9 +106,8 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
   const lastRead = entryFor(detail.novel.slug)?.lastRead ?? null;
   const { chapters } = detail;
   // Chapter list pagination (Rizieq, 2026-12-18): no row numbers,
-  // 10 per page on phones (one column), 20 on desktop in two
-  // columns (first 10 down the left column, next 10 down the
-  // right), pagination centered at the very bottom.
+  // 10 per page on phones, 20 on desktop stacked in the right
+  // column, pagination centered at the very bottom.
   const [chapterPage, setChapterPage] = useState(1);
   // Secondary actions (⋯ beside Laporkan): Tambah ke Koleksi lives
   // here — the Koleksi Baca picker previously only existed inside
@@ -172,6 +172,128 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
     };
   }, [user, detail.source, detail.novel.slug, detail.novel.fanficLicenseEnabled]);
 
+  // Anime header backdrop: the novel's own real cover art, blurred
+  // + darkened. Typographic seed covers (baked-in title text),
+  // generated placeholders, missing art, and a 404 all fall back
+  // to the solid safe ground — header text stays white on dark in
+  // both themes either way.
+  const [backdropFailed, setBackdropFailed] = useState<string | null>(null);
+  const rawBackdrop = isTypographicCover(novel.coverUrl)
+    ? null
+    : usableCoverUrl(novel.coverUrl);
+  const backdropUrl =
+    rawBackdrop && rawBackdrop !== backdropFailed ? rawBackdrop : null;
+
+  // Stats + read actions, one source rendered in two places:
+  // desktop inside the header right of the cover (white on the
+  // blurred backdrop), phone below the header rata halaman
+  // (Rizieq's approved desktop + phone mockups, 2026-12-20).
+  // The hidden copy is display:none, so only one is ever visible
+  // or reachable.
+  const renderStats = (onDark: boolean) => (
+    <dl className="grid w-full grid-cols-4 gap-2 sm:gap-3">
+      <div className="min-w-0 text-center">
+        <dt className={`text-[11px] font-bold uppercase tracking-[0.08em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.likesLabel}</dt>
+        <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+          <HeartIcon filled className={`h-5 w-5 shrink-0 ${onDark ? "text-danger-bright" : "text-danger dark:text-danger-bright"}`} />
+          {formatCount(novel.likesCount, lang)}
+        </dd>
+      </div>
+      <div className="min-w-0 text-center">
+        <dt className={`text-[11px] font-bold uppercase tracking-[0.08em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.readersLabel}</dt>
+        <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+          <EyeIcon className="h-5 w-5 shrink-0 text-ice" />
+          {formatCount(novel.readsCount, lang)}
+        </dd>
+      </div>
+      <div className="min-w-0 text-center">
+        <dt className={`text-[11px] font-bold uppercase tracking-[0.08em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.chapters}</dt>
+        <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+          <BookIcon className={`h-5 w-5 shrink-0 ${onDark ? "text-ice-bright" : "text-ice-deep dark:text-ice-bright"}`} />
+          {formatCount(novel.totalChapters, lang)}
+        </dd>
+      </div>
+      <div className="min-w-0 text-center">
+        <dt className={`text-[11px] font-bold uppercase tracking-[0.08em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.statusLabel}</dt>
+        <dd className="mt-0.5 break-words text-[14px] font-bold leading-[1.5] min-[400px]:text-[15px] sm:text-[17px]">
+          {novelStatusLabel(t, novel.status)}
+        </dd>
+      </div>
+    </dl>
+  );
+
+  const renderActions = (onDark: boolean) => (
+    <div className="min-w-0">
+      {novel.isPublic === false && (
+        <p role="status" className={`mt-4 inline-flex rounded-md px-3 py-1.5 text-[13px] font-medium leading-5 ${onDark ? "bg-white/10 text-ice-bright" : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"}`}>
+          {lang === "id"
+            ? "Draf privat — hanya kamu yang bisa melihat halaman ini. Novel tampil publik setelah bab pertama terbit."
+            : "Private draft — only you can see this page. It goes public when the first chapter is published."}
+        </p>
+      )}
+      {novel.totalChapters === 0 ? (
+        <p className={`mt-6 border-t pt-5 font-reader text-[17px] italic ${onDark ? "border-white/15 text-white/75" : "border-ink/10 text-ink/65 dark:border-white/10 dark:text-white/65"}`}>
+          {lang === "id"
+            ? "Penulis belum menerbitkan bab untuk novel ini."
+            : "The author has not published a chapter for this novel yet."}
+        </p>
+      ) : (
+        <>
+          {/* Baca fills the row with Baca Nanti beside it and
+              share at the right edge; last-read under the row. */}
+          <div className="mt-6 flex w-full items-stretch gap-1.5 sm:gap-2.5">
+            <Link
+              href={`/novel/${novel.id}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
+              className="aks-btn-primary flex h-[52px] min-w-0 flex-[2] items-center justify-center whitespace-nowrap px-1 text-[11px] min-[360px]:px-2 min-[360px]:text-[12px] min-[400px]:px-3 min-[400px]:text-[14px] min-[480px]:text-[15px] sm:px-6 sm:text-[16px]"
+            >
+              {lastRead ? t.continueReadingLong : t.startReading}<span aria-hidden="true" className="hidden min-[400px]:inline">{" →"}</span>
+            </Link>
+            <div className="min-w-0 flex-1 [&>span]:flex [&>span]:w-full [&_a]:w-full [&_button]:w-full [&_svg]:hidden min-[400px]:[&_svg]:block min-[400px]:[&_svg]:h-5 min-[400px]:[&_svg]:w-5">
+              <LibraryToggleButton
+                novel={novel}
+                readLater
+                className="h-[52px] gap-1 whitespace-nowrap px-1 text-[11px] min-[360px]:px-2 min-[360px]:text-[12px] min-[400px]:gap-2 min-[400px]:px-3 min-[400px]:text-[14px] min-[480px]:text-[15px] sm:px-6"
+              />
+            </div>
+            <ShareNovelButton
+              iconOnly
+              className={`inline-flex h-[52px] w-[44px] shrink-0 items-center justify-center rounded-lg border transition ${
+                onDark
+                  ? "border-white/25 text-white/80 hover:border-ice hover:text-ice-bright"
+                  : "border-ink/15 text-ink/70 hover:border-ice hover:text-ice-deep dark:border-white/15 dark:text-white/70 dark:hover:text-ice-bright"
+              }`}
+              novel={{
+                slug: novel.slug,
+                id: novel.id,
+                title: novel.title,
+                authorName: novel.author.displayName,
+                genreLabel: genreLabel(t, novel.genre),
+                synopsis: novel.synopsis,
+                coverUrl: novel.coverUrl,
+                coverTone: novel.coverTone,
+                shareCard: novel.shareCard,
+              }}
+            />
+          </div>
+          {lastRead && (
+            <p className={`mt-3 text-center text-[13px] leading-snug min-[360px]:text-[14px] ${onDark ? "text-white/80" : "text-ink/75 dark:text-white/75"}`}>
+              <span className={onDark ? "text-white/60" : "aks-meta"}>{`${t.lastReadChapter}: `}</span>
+              <Link
+                href={`/novel/${novel.id}/chapter/${lastRead.chapterNumber}`}
+                className={`font-semibold underline-offset-4 hover:underline ${onDark ? "hover:text-ice-bright" : "hover:text-ice-deep dark:hover:text-ice-bright"}`}
+              >
+                {formatChapterTitle(lastRead.chapterLabel, lastRead.chapterNumber, lastRead.chapterTitle)}
+              </Link>
+              {lastRead.updatedAt && (
+                <span className={onDark ? "text-white/60" : "aks-meta"}>{` · ${relativeTime(lastRead.updatedAt, lang)}`}</span>
+              )}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+
   const bookJsonLd = {
     "@context": "https://schema.org",
     "@type": "Book",
@@ -203,57 +325,106 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         </p>
       )}
 
-      {/* Header: flat ground, cover + meta. No blurred backdrop. */}
-      <section className="border-b border-ink/15 pb-8 text-ink dark:border-white/15 dark:text-white">
-        {/* Reference layout: cover on top, title below it, then
-            author left / Report right on one row. */}
-        <div className="mx-auto max-w-3xl lg:flex lg:max-w-none lg:items-stretch lg:gap-12">
-          {/* Cover plain (no title overlay) and larger. */}
-          <div className="relative mx-auto w-[208px] shrink-0 sm:w-[240px] lg:mx-0 lg:w-[280px]">
-            <NovelCover
-              title={novel.title}
-              author={novel.author.displayName}
-              genre={genreLabel(t, novel.genre)}
-              coverUrl={novel.coverUrl}
-              coverTone={novel.coverTone}
-              reserveTopLeft={isAdultNovel(novel)}
-              bare
-              className="aspect-[3/4] w-full"
+      {/* Header ala anime (Rizieq, 2026-12-20): latar = cover novel
+          itu sendiri diblur + digelapkan, cover asli tampil UTUH
+          portrait di kiri (tidak kepotong), genre/judul/penulis/
+          rating di sampingnya. Cover tipografi polos / rusak /
+          tanpa art: latar warna aman solid, teks putih selalu
+          kebaca di terang maupun gelap. */}
+      <section className="relative text-white">
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 overflow-hidden rounded-2xl ${
+            backdropUrl ? "bg-graphite" : "bg-ice-calmHover"
+          }`}
+        >
+          {backdropUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={backdropUrl}
+              alt=""
+              className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl"
+              onError={() => setBackdropFailed(backdropUrl)}
             />
-            {isAdultNovel(novel) && (
-              <AdultBadge className="absolute left-2 top-2" />
-            )}
-            {/* Rating badge top-right of the cover, card style. */}
-            <span
-              className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-ice-calm px-1.5 py-1 text-[12px] font-bold leading-none tabular-nums text-white"
-              title={t.mpRating}
-              aria-label={`${t.mpRating} ${formatLikeRating(novel, lang) ?? formatDecimal(0, lang)}`}
-            >
-              <StarIcon className="h-3.5 w-3.5 shrink-0 text-warning-bright" />
-              {formatLikeRating(novel, lang) ?? formatDecimal(0, lang)}
-            </span>
-          </div>
-          <div className="min-w-0 flex-1 lg:flex lg:flex-col">
-          <h1 className="mt-6 break-words text-center lg:mt-10 lg:text-left font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-balance sm:text-[44px]">
-            {novel.title}
-          </h1>
-          {/* oleh <pen name> left, Report right corner. */}
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 lg:justify-start lg:gap-5">
-            <p className="min-w-0 flex-1 truncate text-[15px] text-ink/70 dark:text-white/70 lg:flex-none">
-              {`${t.by} `}
-              {novel.author.id ? (
-                <Link
-                  href={`/users/${novel.author.id}`}
-                  className="font-semibold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
-                >
-                  {novel.author.displayName}
-                </Link>
-              ) : (
-                <span className="font-semibold text-ink dark:text-white">
-                  {novel.author.displayName}
-                </span>
+          )}
+          {/* Flat darkening layer (no gradient): white header text
+              stays readable over any cover art. */}
+          <div className="absolute inset-0 bg-graphite/65" />
+        </div>
+        <div className="relative px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-9">
+          <div className="flex items-end gap-3.5 sm:gap-6 lg:items-start lg:gap-10">
+            {/* Cover utuh: fit="contain" shows the whole cover
+                inside the portrait frame, never fill/crop. */}
+            <div className="relative w-[96px] shrink-0 min-[400px]:w-[112px] sm:w-[160px] lg:w-[240px]">
+              <NovelCover
+                title={novel.title}
+                author={novel.author.displayName}
+                genre={genreLabel(t, novel.genre)}
+                coverUrl={novel.coverUrl}
+                coverTone={novel.coverTone}
+                reserveTopLeft={isAdultNovel(novel)}
+                bare
+                fit="contain"
+                className="aspect-[3/4] w-full"
+              />
+              {isAdultNovel(novel) && (
+                <AdultBadge className="absolute left-2 top-2" />
               )}
-            </p>
+            </div>
+            <div className="min-w-0 flex-1 pb-0.5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
+                {genreLabel(t, novel.genre)}
+              </p>
+              <h1 className="mt-1.5 break-words font-reader text-[22px] font-bold leading-[1.15] tracking-[-0.01em] text-balance min-[400px]:text-[26px] sm:text-[40px] lg:text-[48px]">
+                {novel.title}
+              </h1>
+              <p className="mt-2 min-w-0 break-words text-[14px] text-white/80 sm:text-[15px]">
+                {`${t.by} `}
+                {novel.author.id ? (
+                  <Link
+                    href={`/users/${novel.author.id}`}
+                    className="font-semibold text-white underline-offset-4 hover:text-ice-bright hover:underline"
+                  >
+                    {novel.author.displayName}
+                  </Link>
+                ) : (
+                  <span className="font-semibold text-white">
+                    {novel.author.displayName}
+                  </span>
+                )}
+              </p>
+              {novel.fanficOf && (
+                <p className="mt-1 break-words text-sm font-semibold text-ice-bright">
+                  {`${t.fanficOf} `}
+                  <Link href={`/novel/${novel.fanficOf.id}`} className="underline-offset-2 hover:underline">
+                    {novel.fanficOf.title}
+                  </Link>
+                  <span className="font-semibold opacity-80">
+                    {` ${t.fanficByOriginal.replace("{name}", novel.fanficOf.authorName)}`}
+                  </span>
+                </p>
+              )}
+              {/* Rating badge beside the title block. */}
+              <span
+                className="mt-3 inline-flex items-center gap-1 rounded-full bg-ice-calm px-2.5 py-1 text-[13px] font-bold leading-none tabular-nums text-white"
+                title={t.mpRating}
+                aria-label={`${t.mpRating} ${formatLikeRating(novel, lang) ?? formatDecimal(0, lang)}`}
+              >
+                <StarIcon className="h-3.5 w-3.5 shrink-0 text-warning-bright" />
+                {formatLikeRating(novel, lang) ?? formatDecimal(0, lang)}
+              </span>
+              {/* Desktop mockup: statistik + tombol kanan cover,
+                  inside the blurred header. */}
+              <div className="mt-8 hidden lg:block">
+                {renderStats(true)}
+                {renderActions(true)}
+              </div>
+            </div>
+          </div>
+          {/* Secondary actions on the panel's bottom bar: ⋯ menu
+              (Tambah ke Koleksi) + Laporkan paling kanan. Outside
+              the blurred layer so dropdown/form overlay cleanly. */}
+          <div className="mt-4 flex items-center justify-end gap-1 border-t border-white/15 pt-1">
             <div ref={menuRef} className="relative shrink-0">
               <button
                 type="button"
@@ -261,7 +432,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 aria-label={t.moreActions}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink/55 transition hover:bg-ink/[0.05] hover:text-ink dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-white"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/75 transition hover:bg-white/10 hover:text-white"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
                   <circle cx="5" cy="12" r="1.8" />
@@ -298,130 +469,24 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 </div>
               )}
             </div>
-            <ReportButton targetType="novel" targetId={novel.id} withIcon className="shrink-0 lg:border-l lg:border-ink/15 lg:pl-5 dark:lg:border-white/15" />
-          </div>
-          {novel.fanficOf && (
-            <p className="mt-1 break-words text-center text-sm font-semibold lg:text-left text-ice-deep dark:text-ice-bright">
-              {`${t.fanficOf} `}
-              <Link href={`/novel/${novel.fanficOf.id}`} className="underline-offset-2 hover:underline">
-                {novel.fanficOf.title}
-              </Link>
-              <span className="font-semibold opacity-80">
-                {` ${t.fanficByOriginal.replace("{name}", novel.fanficOf.authorName)}`}
-              </span>
-            </p>
-          )}
-          {/* Labeled stats block (readers/likes/chapters), rating
-              lives on the cover badge. Desktop: pushed down to sit
-              right above the last-read line / button row, with
-              breathing room on both sides. */}
-          <dl className="mt-5 grid w-full grid-cols-3 gap-3 lg:mt-auto lg:flex lg:gap-14 lg:pt-8">
-            <div className="text-center lg:text-left">
-              <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.readersLabel}</dt>
-              <dd className="mt-0.5 flex items-center justify-center gap-1.5 lg:justify-start text-[17px] font-bold tabular-nums">
-                <EyeIcon className="h-5 w-5 shrink-0 text-ice" />
-                {formatCount(novel.readsCount, lang)}
-              </dd>
+            <div className="relative shrink-0">
+              <ReportButton targetType="novel" targetId={novel.id} withIcon onDark />
             </div>
-            <div className="text-center lg:text-left">
-              <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.likesLabel}</dt>
-              <dd className="mt-0.5 flex items-center justify-center gap-1.5 lg:justify-start text-[17px] font-bold tabular-nums">
-                <HeartIcon filled className="h-5 w-5 shrink-0 text-danger dark:text-danger-bright" />
-                {formatCount(novel.likesCount, lang)}
-              </dd>
-            </div>
-            <div className="text-center lg:text-left">
-              <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-white/55">{t.chapters}</dt>
-              <dd className="mt-0.5 flex items-center justify-center gap-1.5 lg:justify-start text-[17px] font-bold tabular-nums">
-                <BookIcon className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright" />
-                {formatCount(novel.totalChapters, lang)}
-              </dd>
-            </div>
-          </dl>
-          {/* Desktop: the stats block above carries the auto margin,
-              so this block (last-read line + buttons) sits at the
-              bottom of the info column, which stretches to the
-              cover height, and the button row's base aligns with
-              the cover's base. */}
-          <div className="min-w-0 lg:flex lg:flex-col lg:pt-6">
-            {novel.isPublic === false && (
-              <p role="status" className="mt-4 inline-flex rounded-md bg-ice-soft px-3 py-1.5 text-[13px] font-medium leading-5 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                {lang === "id"
-                  ? "Draf privat — hanya kamu yang bisa melihat halaman ini. Novel tampil publik setelah bab pertama terbit."
-                  : "Private draft — only you can see this page. It goes public when the first chapter is published."}
-              </p>
-            )}
-            {novel.totalChapters === 0 ? (
-              <p className="mt-6 border-t border-ink/10 pt-5 font-reader text-[17px] italic text-ink/65 dark:border-white/10 dark:text-white/65">
-                {lang === "id"
-                  ? "Penulis belum menerbitkan bab untuk novel ini."
-                  : "The author has not published a chapter for this novel yet."}
-              </p>
-            ) : (
-              <>
-                {/* Read button left, Baca Nanti beside it;
-                    last-read chapter under the row. */}
-                <div className="mt-8 flex items-stretch gap-1.5 sm:gap-2.5 lg:mt-0">
-                  <Link
-                    href={`/novel/${novel.id}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
-                    className="aks-btn-primary flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap px-1 text-[11px] min-[360px]:px-2 min-[360px]:text-[12px] min-[400px]:px-3 min-[400px]:text-[14px] min-[480px]:text-[15px] sm:flex-none sm:min-w-[260px] sm:px-6 sm:text-[16px]"
-                  >
-                    {lastRead ? t.continueReadingLong : t.startReading}<span aria-hidden="true" className="hidden min-[400px]:inline">{" →"}</span>
-                  </Link>
-                  <div className="min-w-0 flex-1 sm:flex-none [&>span]:flex [&>span]:w-full [&_a]:w-full [&_button]:w-full sm:[&_a]:w-auto sm:[&_button]:w-auto [&_svg]:hidden min-[400px]:[&_svg]:block min-[400px]:[&_svg]:h-5 min-[400px]:[&_svg]:w-5">
-                    <LibraryToggleButton
-                      novel={novel}
-                      readLater
-                      className="h-[52px] gap-1 whitespace-nowrap px-1 text-[11px] min-[360px]:px-2 min-[360px]:text-[12px] min-[400px]:gap-2 min-[400px]:px-3 min-[400px]:text-[14px] min-[480px]:text-[15px] sm:px-6"
-                    />
-                  </div>
-                  <ShareNovelButton
-                    iconOnly
-                    className="inline-flex h-[52px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-ink/15 text-ink/70 transition hover:border-ice hover:text-ice-deep dark:border-white/15 dark:text-white/70 dark:hover:text-ice-bright"
-                    novel={{
-                      slug: novel.slug,
-                      id: novel.id,
-                      title: novel.title,
-                      authorName: novel.author.displayName,
-                      genreLabel: genreLabel(t, novel.genre),
-                      synopsis: novel.synopsis,
-                      coverUrl: novel.coverUrl,
-                      coverTone: novel.coverTone,
-                      shareCard: novel.shareCard,
-                    }}
-                  />
-                </div>
-                {lastRead && (
-                  <p className="mt-3 text-center text-[13px] leading-snug min-[360px]:text-[14px] lg:order-first lg:mb-3 lg:mt-0 lg:text-left text-ink/75 dark:text-white/75">
-                    <span className="aks-meta">{`${t.lastReadChapter}: `}</span>
-                    <Link
-                      href={`/novel/${novel.id}/chapter/${lastRead.chapterNumber}`}
-                      className="font-semibold underline-offset-4 hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
-                    >
-                      {formatChapterTitle(lastRead.chapterLabel, lastRead.chapterNumber, lastRead.chapterTitle)}
-                    </Link>
-                    {lastRead.updatedAt && (
-                      <span className="aks-meta">{` · ${relativeTime(lastRead.updatedAt, lang)}`}</span>
-                    )}
-                  </p>
-                )}
-              </>
-            )}
-          </div>
           </div>
         </div>
       </section>
 
-      {/* Body: synopsis + fanfic license in the reading column,
-          classification beside it on wide screens instead of a
-          narrow left stack with an empty right half. */}
-      <div
-        className={
-          novel.synopsis.trim() !== "" || novel.fanficLicenseEnabled
-            ? "grid gap-x-14 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
-            : undefined
-        }
-      >
+      {/* Phone: stats + buttons below the header rata halaman.
+          Desktop carries them inside the header instead. */}
+      <section className="border-b border-ink/15 pb-8 text-ink dark:border-white/15 dark:text-white lg:hidden">
+        <div className="mt-6">{renderStats(false)}</div>
+        {renderActions(false)}
+      </section>
+
+      {/* Body (desktop mockup, Rizieq 2026-12-20): two columns
+          rata halaman — sinopsis + tag kiri, daftar bab kanan.
+          Phone: one column, same order. */}
+      <div className="lg:grid lg:grid-cols-2 lg:gap-x-14">
         <div className="min-w-0">
       {/* Synopsis */}
       {novel.synopsis.trim() !== "" && (
@@ -467,19 +532,11 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         </section>
       )}
 
-        </div>
       {/* Classification as clickable tags (reference layout):
           every chip lands on Jelajahi with that filter active —
           genre/status/language/country use their browse params,
           facet tags use ?tags=<slug> (parseBrowseFilters). */}
-      <section
-        aria-label={t.classification}
-        className={`mt-12 min-w-0 lg:mt-10 ${
-          novel.synopsis.trim() === "" && !novel.fanficLicenseEnabled
-            ? "lg:max-w-3xl"
-            : ""
-        }`}
-      >
+      <section aria-label={t.classification} className="mt-12 min-w-0 lg:mt-10">
         <h2 className="aks-section-title">{t.classification}</h2>
         <div className="mt-4 flex w-full flex-wrap gap-2">
           <Link href={`/jelajahi?genre=${encodeURIComponent(novel.genre)}`} className={`${CLASSIFICATION_CHIP} bg-ice text-white hover:bg-ice-deep`}>
@@ -521,12 +578,11 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         </div>
       </section>
 
-      </div>
-
       <AudiobookPlayer slug={novel.slug} />
+        </div>
 
-      {/* Chapter list */}
-      <section aria-label={t.chapterList} className="mt-12">
+      {/* Chapter list: right column on desktop, below on phone. */}
+      <section aria-label={t.chapterList} className="mt-12 min-w-0 lg:mt-10">
         <div className="flex items-end gap-4">
           <h2 className="aks-section-title">{t.chapterList}</h2>
           <span
@@ -558,10 +614,10 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           <>
           {/* Fixed-layout chapter table (Rizieq, 2026-12-18): fixed
               columns — chapter title+meta, free/locked status, arrow —
-              same widths every row and page. Desktop: two tables side
-              by side (first 10 left, next 10 right); phone: one table
-              of 10. */}
-          <div className="mt-4 grid lg:grid-cols-2 lg:gap-x-14">
+              same widths every row and page. Desktop right column:
+              20 per page stacked (first 10, then next 10); phone:
+              one table of 10. */}
+          <div className="mt-4">
             {[visibleChapters.slice(0, 10), visibleChapters.slice(10, 20)].map(
               (half, halfIndex) =>
                 half.length === 0 ? null : (
@@ -683,6 +739,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           </>
         )}
       </section>
+      </div>
       {listModalOpen && (
         <AddToReadingListModal
           slug={novel.slug}

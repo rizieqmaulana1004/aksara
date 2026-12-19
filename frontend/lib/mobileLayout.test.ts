@@ -173,26 +173,35 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
     "no library/like/menu actions on the novel hero slide",
   );
   const detail = read("components/NovelDetailClient.tsx");
-  // Reference layout: cover on top, title below, author left /
-  // Report right, classification chips link to Jelajahi filters.
-  assert.ok(detail.includes('mx-auto w-[208px]'), "detail cover plain, larger, centered on top");
+  // Anime detail header (Rizieq, 2026-12-20): backdrop = the
+  // novel's own cover blurred + darkened, cover itself UTUH
+  // portrait left (fit contain, never fill/crop), genre/title/
+  // author/rating beside it; stats + buttons rata halaman below.
+  assert.ok(detail.includes("blur-2xl") && detail.includes("bg-graphite/65"), "detail backdrop is own cover blurred + darkened flat");
+  assert.ok(detail.includes('fit="contain"'), "detail cover shown whole, not cropped");
+  assert.ok(detail.includes("isTypographicCover") && detail.includes("bg-ice-calmHover"), "typographic/broken cover falls back to safe solid ground");
   assert.ok(detail.includes("bare"), "detail cover has no title overlay");
   assert.ok(detail.includes("t.startReading"), "big Mulai Baca button");
   assert.ok(detail.includes("t.continueReadingLong"), "Lanjutkan Baca when already reading");
   assert.ok(detail.includes("ShareNovelButton") && detail.includes("iconOnly"), "share icon button in the read row");
   assert.ok(!detail.includes("<LikeButton") && !detail.includes("CommentIcon"), "no like/comment buttons on detail");
   assert.ok(detail.includes("withIcon"), "report carries the red ! icon");
-  assert.ok(detail.includes("{t.by}"), "oleh + pen name left, report right");
-  assert.ok(detail.includes("absolute right-2 top-2") && detail.includes("bg-ice-calm"), "rating badge top-right of detail cover");
-  assert.ok(detail.includes("t.readersLabel") && detail.includes("t.likesLabel"), "labeled stats block readers/likes/chapters");
-  assert.ok(detail.includes("grid w-full grid-cols-3") && detail.includes("lg:flex lg:gap-14"), "stats full width on phone, grouped with sane gaps on desktop");
-  assert.ok(detail.includes("lg:justify-start lg:gap-5"), "desktop author and Report grouped, not flung apart");
-  assert.ok(detail.includes("text-center lg:mt-10 lg:text-left"), "desktop title lowered, phone unchanged");
-  assert.ok(detail.includes("lg:mt-auto lg:flex lg:gap-14 lg:pt-8"), "desktop stats lowered right above last-read/buttons with space, phone unchanged");
-  assert.equal((detail.match(/className="text-center lg:text-left"/g) || []).length >= 3, true, "each stat centered on phone, grouped left on desktop");
+  assert.ok(detail.includes("{t.by}"), "oleh + pen name beside cover");
+  assert.ok(detail.includes("onDark"), "Laporkan readable on dark header backdrop");
+  assert.ok(detail.includes("rounded-full bg-ice-calm"), "rating badge beside title block");
+  assert.ok(detail.includes("t.readersLabel") && detail.includes("t.likesLabel") && detail.includes("t.statusLabel"), "labeled stats Suka/Pembaca/Bab/Status");
+  assert.ok(detail.includes("grid w-full grid-cols-4"), "stats one row rata halaman phone + desktop");
+  assert.equal((detail.match(/className="min-w-0 text-center"/g) || []).length, 4, "four stats centered in their columns");
+  // Desktop mockup: stats+buttons inside header right of the
+  // bigger cover; phone below header; body two columns desktop
+  // (sinopsis+tag kiri, daftar bab kanan), one column phone.
+  assert.ok(detail.includes("lg:w-[240px]"), "desktop cover bigger, still whole");
+  assert.ok(detail.includes("hidden lg:block") && detail.includes("renderStats(true)"), "desktop stats+buttons inside header");
+  assert.ok(detail.includes("lg:hidden") && detail.includes("renderStats(false)"), "phone stats+buttons below header");
+  assert.ok(detail.includes("lg:grid lg:grid-cols-2 lg:gap-x-14"), "desktop body two columns rata halaman");
   assert.ok(detail.includes("readLater"), "Baca Nanti button beside read button");
   assert.ok(
-    detail.includes('h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap'),
+    detail.includes('h-[52px] min-w-0 flex-[2] items-center justify-center whitespace-nowrap'),
     "read button label never wraps, arrow stays on the line",
   );
   assert.ok(
@@ -210,7 +219,7 @@ test("hero novel slide: full-bleed cover, Baca + Detail buttons", () => {
   // Chapter list (Rizieq): no row numbers, 10/page phone, 20/page
   // desktop two columns column-major, pagination centered below.
   assert.ok(detail.includes("isDesktop ? 20 : 10"), "chapter page size 20 desktop / 10 phone");
-  assert.ok(detail.includes("visibleChapters.slice(0, 10)") && detail.includes("visibleChapters.slice(10, 20)"), "desktop chapters 10 left then 10 right");
+  assert.ok(detail.includes("visibleChapters.slice(0, 10)") && detail.includes("visibleChapters.slice(10, 20)"), "desktop chapters 20 stacked in right column");
   assert.ok(detail.includes("table-fixed") && detail.includes("<colgroup>"), "chapter list is a fixed-layout table with fixed columns");
   assert.ok(detail.includes("justify-center") && detail.includes("paginationWindow"), "chapter pagination centered at bottom");
   assert.ok(!detail.includes("w-10 shrink-0 text-center font-reader"), "no chapter row numbers");
