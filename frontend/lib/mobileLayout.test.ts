@@ -151,7 +151,7 @@ test("shared button system and audited surfaces keep >=44px targets", () => {
 
 test("hero novel slide: banner blur cover + cover utuh, Baca + Detail", () => {
   const hero = read("components/HeroCarousel.tsx");
-  assert.ok(hero.includes("h-[500px]"), "hero slides share one fixed frame height");
+  assert.ok(hero.includes("h-[320px]"), "hero slides share one fixed frame height");
   // Rizieq, 2026-12-20: banner landscape = cover itu sendiri
   // di-fill lalu diblur + digelapkan; cover asli UTUH portrait
   // kiri (fit contain, tidak kepotong), konsisten detail anime.
@@ -160,7 +160,7 @@ test("hero novel slide: banner blur cover + cover utuh, Baca + Detail", () => {
     "hero banner is own cover filled + blurred",
   );
   assert.ok(hero.includes('fit="contain"'), "hero cover shown whole, not cropped");
-  assert.ok(hero.includes("lg:w-[240px]"), "desktop hero cover bigger, still whole");
+  assert.ok(hero.includes("lg:w-[200px]"), "desktop hero cover bigger, still whole");
   assert.ok(hero.includes("metaCompact"), "phone rating/suka/bab beside cover");
   assert.ok(hero.includes("bg-ice-calmHover"), "typographic/broken cover falls back to safe solid ground");
   assert.ok(hero.includes("Tanpa indikator titik slide"), "no slide dots/arrows, hero stays clean");
@@ -172,7 +172,7 @@ test("hero novel slide: banner blur cover + cover utuh, Baca + Detail", () => {
     "Baca goes to the chapter route (login gate for guests)",
   );
   assert.ok(
-    hero.includes("line-clamp-2 break-words font-reader text-[24px]"),
+    hero.includes("line-clamp-2 break-words font-reader text-[22px]"),
     "hero novel title max 2 lines at every size, ellipsis beyond",
   );
   assert.ok(!hero.includes("line-clamp-3 break-words font-reader"), "no 3-line hero title");

@@ -110,7 +110,7 @@ function NovelHeroLayout({
   // (Rizieq's approved mockups). The hidden copy is display:none.
   const renderSynopsis = (className: string) =>
     synopsis ? (
-      <p className={`line-clamp-2 break-words font-reader text-[15px] leading-[1.6] text-white/85 sm:text-[17px] ${className}`}>
+      <p className={`line-clamp-2 break-words font-reader text-sm leading-[1.55] text-white/85 sm:text-base ${className}`}>
         {synopsis}
       </p>
     ) : null;
@@ -153,10 +153,10 @@ function NovelHeroLayout({
         )}
         <div className="absolute inset-0 bg-graphite/65" />
       </div>
-      <div className="relative flex h-full flex-col justify-center p-5 text-white sm:p-8 lg:p-10">
-        <div className="flex items-end gap-3.5 sm:items-center sm:gap-7 lg:gap-10">
+      <div className="relative flex h-full flex-col justify-center px-4 py-4 text-white sm:px-8 sm:py-6 lg:px-10 lg:py-7">
+        <div className="flex items-end gap-3 sm:items-center sm:gap-6 lg:gap-8">
           {/* Cover asli UTUH portrait, tidak kepotong. */}
-          <div className="relative w-[104px] shrink-0 min-[400px]:w-[118px] sm:w-[190px] lg:w-[240px]">
+          <div className="relative w-[88px] shrink-0 min-[400px]:w-[100px] sm:w-[160px] lg:w-[200px]">
             <NovelCover
               title={title}
               author={coverAuthor}
@@ -179,25 +179,25 @@ function NovelHeroLayout({
                 </span>
               ))}
             </p>
-            <h2 className="mt-2 line-clamp-2 break-words font-reader text-[24px] font-bold leading-[1.12] tracking-[-0.01em] text-balance min-[400px]:text-[27px] sm:text-[40px] lg:text-[52px]">
+            <h2 className="mt-1.5 line-clamp-2 break-words font-reader text-[22px] font-bold leading-[1.12] tracking-[-0.01em] text-balance min-[400px]:text-[25px] sm:mt-2 sm:text-[36px] lg:text-[46px]">
               {title}
             </h2>
             {/* HP: rating/suka/bab beside the cover. Desktop: full
                 meta line (author, rating, readers, chapters). */}
             {metaCompact && (
-              <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-white/85 sm:hidden">
+              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-white/85 sm:hidden">
                 {metaCompact}
               </p>
             )}
-            <p className={`mt-3.5 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/80 ${metaCompact ? "hidden sm:flex" : "flex"}`}>
+            <p className={`mt-3 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/80 ${metaCompact ? "hidden sm:flex" : "flex"}`}>
               {meta}
             </p>
-            {renderSynopsis("mt-3 hidden max-w-xl sm:block")}
-            {renderButtons("mt-5 hidden flex-wrap items-center gap-2.5 sm:flex")}
+            {renderSynopsis("mt-2.5 hidden max-w-xl sm:block")}
+            {renderButtons("mt-4 hidden flex-wrap items-center gap-2.5 sm:flex")}
           </div>
         </div>
-        {renderSynopsis("mt-4 sm:hidden")}
-        {renderButtons("mt-4 flex items-center gap-2.5 sm:hidden")}
+        {renderSynopsis("mt-3 sm:hidden")}
+        {renderButtons("mt-3 flex items-center gap-2.5 sm:hidden")}
       </div>
     </div>
   );
@@ -277,7 +277,7 @@ function SlideCtas({ slide, dark = false }: { slide: PromoSlide; dark?: boolean 
   const { lang } = useI18n();
   const { href: creatorHref } = useStudioHost();
   return (
-    <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
+    <div className="mt-4 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
       <Link href={creatorHref(slide.ctaHref)} className="aks-btn-primary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-6">
         {`${slide.ctaLabel[lang]} →`}
       </Link>
@@ -314,16 +314,16 @@ function BannerSlideView({ slide }: { slide: PromoSlide }) {
           onError={() => setImgFailed(true)}
         />
       )}
-      <div className="relative flex h-full items-end p-5 sm:items-center sm:p-8 lg:p-10">
-        <div className="max-w-xl rounded-lg bg-graphite/85 p-5 text-white sm:p-6">
+      <div className="relative flex h-full items-end p-4 sm:items-center sm:px-8 sm:py-6 lg:px-10 lg:py-7">
+        <div className="max-w-xl rounded-lg bg-graphite/85 p-4 text-white sm:p-5">
           <p className="break-words text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-bright">
             {slide.kicker[lang]}
           </p>
-          <h2 className="mt-2 line-clamp-2 break-words font-reader text-[26px] font-bold leading-[1.12] text-balance sm:text-[36px]">
+          <h2 className="mt-1.5 line-clamp-2 break-words font-reader text-2xl font-bold leading-[1.12] text-balance sm:text-[32px]">
             {slide.title[lang]}
           </h2>
           {slide.body[lang] && (
-            <p className="mt-2.5 line-clamp-3 text-[15px] leading-[1.65] text-white/85">
+            <p className="mt-2 line-clamp-2 text-sm leading-[1.55] text-white/85 sm:line-clamp-3 sm:text-[15px]">
               {slide.body[lang]}
             </p>
           )}
@@ -396,20 +396,20 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             : []),
         ];
   return (
-    <div className="relative flex h-full w-full flex-1 flex-col justify-center overflow-hidden bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
+    <div className="relative flex h-full w-full flex-1 flex-col justify-center overflow-hidden bg-ice-soft/50 px-4 py-4 dark:bg-graphite-surface sm:px-8 sm:py-6 lg:px-10 lg:py-7">
       <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
         <div className="min-w-0">
           <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-deep dark:text-ice-bright">
             <span aria-hidden="true" className="h-px w-8 bg-ink/25 dark:bg-white/30" />
             {slide.kicker[lang]}
           </p>
-          <h2 className="mt-3 font-reader text-[28px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
+          <h2 className="mt-2 font-reader text-2xl font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[34px] lg:text-[40px]">
             {slide.title[lang]}
           </h2>
-          <p className="mt-3.5 line-clamp-3 max-w-2xl text-[15px] leading-[1.7] sm:line-clamp-none text-ink/75 dark:text-white/75 sm:text-base">
+          <p className="mt-2.5 line-clamp-2 max-w-2xl text-sm leading-[1.6] text-ink/75 dark:text-white/75 sm:line-clamp-3 sm:text-base lg:line-clamp-none">
             {slide.body[lang]}
           </p>
-          <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
+          <div className="mt-4 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
             <Link href={creatorHref(slide.ctaHref)} className="aks-btn-primary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-6">
               {`${slide.ctaLabel[lang]} →`}
             </Link>
@@ -421,7 +421,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
           </div>
         </div>
         {slide.imageUrl ? (
-          <div className="hidden overflow-hidden rounded-lg border border-ink/10 dark:border-white/10 sm:block">
+          <div className="hidden overflow-hidden rounded-lg border border-ink/10 dark:border-white/10 lg:block">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={slide.imageUrl}
@@ -431,7 +431,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             />
           </div>
         ) : (
-        <div className="hidden border-t border-ink/15 pt-1 dark:border-white/15 sm:block lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+        <div className="hidden border-l border-ink/15 pl-8 dark:border-white/15 lg:block">
           <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
             {rows.map((row, i) => {
               const inner = (
@@ -476,7 +476,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
  * homepage carousel without rotation/swipe. */
 export function HeroSlidePreview({ slide }: { slide: PromoSlide }) {
   return (
-    <div className="h-[500px] overflow-hidden rounded-lg border border-ink/10 bg-white text-ink dark:border-white/10 dark:bg-graphite dark:text-white sm:h-[430px] lg:h-[450px]">
+    <div className="h-[320px] overflow-hidden rounded-lg border border-ink/10 bg-white text-ink dark:border-white/10 dark:bg-graphite dark:text-white sm:h-[340px] lg:h-[360px]">
       <PromoSlideView slide={slide} />
     </div>
   );
@@ -663,7 +663,7 @@ export function HeroCarousel({ slides: inputSlides }: { slides: HeroSlide[] }) {
               aria-label={slideLabel(slide, i)}
               aria-hidden={i !== index}
               inert={i !== index}
-              className={`flex h-[500px] w-full shrink-0 overflow-hidden sm:h-[430px] lg:h-[450px] ${
+              className={`flex h-[320px] w-full shrink-0 overflow-hidden sm:h-[340px] lg:h-[360px] ${
                 i === index || i === prevIndex || dragX !== null
                   ? "visible opacity-100"
                   : "invisible opacity-0"
