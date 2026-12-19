@@ -817,6 +817,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               <LogoWordmark className="text-[15px] sm:text-[18px] lg:text-[22px]" />
             </Link>
             {!isStaff && <InlineNav />}
+            {/* Phones: push search + bell + avatar into one tight
+                group at the pill's right corner (Rizieq,
+                2026-12-20); desktop's centered InlineNav
+                (flex-1) already does this. */}
+            {!isStaff && <div className="min-w-0 flex-1 lg:hidden" />}
             {isStaff && <div className="min-w-0 flex-1" />}
 
             {/* Search: magnifier icon only; opens the search card
