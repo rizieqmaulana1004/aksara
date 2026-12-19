@@ -607,6 +607,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user, loading, balance, logout } = useAuth();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  // Navbar tenggelam/muncul (Rizieq, 2026-12-20): scroll turun
+  // pill slide keluar ke atas, scroll naik muncul lagi dari atas;
+  // di paling atas selalu tampil, dan panel profil/notifikasi/
+  // pencarian yang terbuka mengunci navbar tetap tampil.
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const headerLocked = openMenu !== null || searchOpen || notifOpen;
   const pathname = usePathname();
   const { onStudioHost, href: creatorHrefForHost } = useStudioHost();
   // On studio.<domain> the browser URL is short (/writer); guard,
@@ -704,6 +711,28 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (entry) document.title = `${entry} — Novelovia`;
   }, [pathname, internalPathname, onStudioHost, t]);
 
+  useEffect(() => { setHeaderVisible(true); }, [pathname]);
+  useEffect(() => {
+    if (headerLocked) { setHeaderVisible(true); return; }
+    let lastY = window.scrollY;
+    let ticking = false;
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const y = window.scrollY;
+        const delta = y - lastY;
+        if (y < 80) setHeaderVisible(true);
+        else if (delta > 8) setHeaderVisible(false);
+        else if (delta < -8) setHeaderVisible(true);
+        if (Math.abs(delta) > 8) lastY = y;
+      });
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [headerLocked]);
+
   // Ctrl/Cmd+K opens the search card from anywhere.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -797,7 +826,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             console runs full width so its pill does too.
             Sticky sub-bars offset 72px (phones) / 76px
             (desktop) to clear the pill. */}
-        <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)]">
+        <header
+          aria-hidden={!headerVisible}
+          inert={!headerVisible}
+          onFocusCapture={() => setHeaderVisible(true)}
+          style={{ transform: headerVisible ? "translateY(0)" : "translateY(-110%)" }}
+          className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${headerVisible ? "" : "pointer-events-none"}`}
+        >
           <div
             className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/95 px-2.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${
               pathname.startsWith("/admin")
@@ -867,7 +902,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
 
             {/* Notifications */}
-            <NotificationBell icon={<NavIcon path={ICONS.bell} />} />
+            <NotificationBell icon={<NavIcon path={ICONS.bell} />} onOpenChange={setNotifOpen} />
 
             {/* Profile / auth */}
             {!loading && !user && (

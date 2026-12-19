@@ -467,6 +467,14 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   // No 400px size jump: it overflowed 412-427px phones and
   // clipped the avatar; compact sizes hold until sm.
   assert.ok(!shell.includes("min-[400px]"), "top bar has no 400px enlargement");
+  // Navbar tenggelam/muncul (Rizieq, 2026-12-20): scroll turun
+  // slide keluar ke atas, scroll naik muncul dari atas, paling
+  // atas selalu tampil, panel terbuka mengunci, reduced-motion
+  // dihormati (motion-safe).
+  assert.ok(shell.includes('translateY(-110%)'), "header slides out upward on scroll down");
+  assert.ok(shell.includes("if (y < 80) setHeaderVisible(true)"), "header always visible at top");
+  assert.ok(shell.includes("headerLocked = openMenu !== null || searchOpen || notifOpen"), "open panels lock header visible");
+  assert.ok(shell.includes("motion-safe:transition-transform"), "header transition respects reduced motion");
   const heroSrc = read("components/HeroCarousel.tsx");
   assert.ok(heroSrc.includes("heroCoverUrl(coverUrl)"), "hero excludes typographic cover text");
   const chat = read("components/ChatBadgeLink.tsx");
