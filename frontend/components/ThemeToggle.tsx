@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { writePrefCookie } from "@/lib/prefCookie";
 
 function SunIcon() {
   return (
@@ -64,6 +65,8 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   function setTheme(dark: boolean) {
     const root = document.documentElement;
     root.classList.toggle("dark", dark);
+    // Domain-wide cookie so studio.<domain> follows root (and back).
+    writePrefCookie("novelovia-theme", dark ? "dark" : "light");
     try {
       localStorage.setItem("novelovia-theme", dark ? "dark" : "light");
       localStorage.removeItem("aksara-theme");

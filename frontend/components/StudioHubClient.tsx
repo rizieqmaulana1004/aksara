@@ -1563,7 +1563,7 @@ export function StudioHubClient({
             <li key={contract.id}>
               <PendingLink
                 href={`/contracts/${contract.id}`}
-                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
@@ -1598,7 +1598,7 @@ export function StudioHubClient({
             <li key={contract.id}>
               <PendingLink
                 href="/studio/illustrator"
-                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
@@ -1625,7 +1625,7 @@ export function StudioHubClient({
             <li key={project.id}>
               <PendingLink
                 href="/studio/voice"
-                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
@@ -1734,7 +1734,7 @@ export function StudioHubClient({
             <li key={contract.id}>
               <PendingLink
                 href={`/contracts/${contract.id}`}
-                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
@@ -1766,7 +1766,7 @@ export function StudioHubClient({
             <li key={contract.id}>
               <PendingLink
                 href={creatorHrefForHost("/studio/illustrator")}
-                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
@@ -1786,7 +1786,7 @@ export function StudioHubClient({
             <li key={project.id}>
               <PendingLink
                 href={creatorHrefForHost("/studio/voice")}
-                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
@@ -1832,7 +1832,7 @@ export function StudioHubClient({
             <li key={job.id}>
               <PendingLink
                 href={creatorHrefForHost(`/marketplace/jobs/${job.id}`)}
-                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
@@ -1877,7 +1877,7 @@ export function StudioHubClient({
             <li key={offer.id}>
               <PendingLink
                 href={creatorHrefForHost("/studio/writer?tab=works&part=fanfic")}
-                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
@@ -1918,7 +1918,7 @@ export function StudioHubClient({
             <li key={row.chapterId}>
               <PendingLink
                 href={creatorHrefForHost("/studio/writer?tab=works")}
-                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
@@ -1949,16 +1949,16 @@ export function StudioHubClient({
     <div>
       <section
         aria-label={t.navStudio}
-        className="flex flex-wrap items-end gap-x-6 gap-y-4 pt-6 sm:pt-8"
+        className="aks-card mt-6 flex flex-wrap items-end gap-x-8 gap-y-5 border-t-2 border-t-ice-calm px-5 py-5 dark:border-t-ice sm:mt-8 sm:px-7 sm:py-6"
       >
         <div className="min-w-0 flex-1 basis-64">
-          <p className="aks-stat-label">
+          <p className="aks-stat-label text-ice-deep dark:text-ice-bright">
             {isCreator
               ? "Creator"
               : s2("hubStartCreator", "Mulai jadi Creator", "Start as a Creator")}
           </p>
           <h1 className="aks-page-title mt-1 break-words">{penName}</h1>
-          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
+          <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3 border-t aks-divider pt-4">
             <div>
               <dt className="aks-stat-label">{t.yourBalance}</dt>
               <dd className="aks-stat-num mt-0.5 tabular-nums">
@@ -1983,13 +1983,17 @@ export function StudioHubClient({
             </div>
           </dl>
         </div>
-        <PendingLink href={primaryAction.href} className="aks-btn-primary shrink-0">
+        <PendingLink
+          href={primaryAction.href}
+          className="aks-btn-primary min-h-[48px] shrink-0 px-6 text-[15px]"
+        >
           {primaryAction.label}
         </PendingLink>
       </section>
 
-      <section aria-label={t.studioRolesTitle} className="mt-8">
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
+      <section aria-label={t.studioRolesTitle} className="mt-10">
+        <h2 className="aks-h2">{t.studioRolesTitle}</h2>
+        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
           {sortedHubRoles.map((role) => {
             const queue =
               role.section !== "writer" &&
@@ -2003,10 +2007,10 @@ export function StudioHubClient({
                 <PendingLink
                   href={creatorHrefForHost(role.studioHref)}
                   aria-label={`${role.openLabel} — ${role.active ? t.studioActive : t.studioInactive}`}
-                  className={`aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-2 py-3 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3 ${
+                  className={`aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-2 py-3 text-center transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04] sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3 ${
                     role.active
                       ? "border-t-2 border-t-ice-calm dark:border-t-ice"
-                      : ""
+                      : "opacity-75 hover:opacity-100"
                   }`}
                 >
                   {queue && queue.open > 0 && (
@@ -2059,7 +2063,7 @@ export function StudioHubClient({
             <PendingLink
               href={creatorHrefForHost("/marketplace")}
               aria-label={t.studioViewMarketplace}
-              className="aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-2 py-3 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3"
+              className="aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 border-t-2 border-t-ice-calm px-2 py-3 text-center transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-t-ice dark:hover:bg-white/[0.04] sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3"
             >
               {incomingBidCount > 0 && (
                 <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">

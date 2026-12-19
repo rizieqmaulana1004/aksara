@@ -17,6 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import { detectLanguageFromList } from "./deviceLanguage";
+import { readPrefCookie, writePrefCookie } from "./prefCookie";
 import type { Genre } from "./mock";
 import {
   dictionaries,
@@ -106,9 +107,14 @@ export function I18nProvider({
 
   useEffect(() => {
     try {
+      // Domain-wide cookie wins over per-origin localStorage: a
+      // manual pick on root must beat a stale pick on studio.
+      const cookieLang = readPrefCookie(STORAGE_KEY);
       const stored =
-        window.localStorage.getItem(STORAGE_KEY) ??
-        window.localStorage.getItem(LEGACY_STORAGE_KEY);
+        cookieLang === "en" || cookieLang === "id"
+          ? cookieLang
+          : (window.localStorage.getItem(STORAGE_KEY) ??
+            window.localStorage.getItem(LEGACY_STORAGE_KEY));
       if (stored !== "en" && stored !== "id") {
         // No manual choice yet: default to this device's language.
         // Not persisted — only an explicit pick is saved, so the
@@ -125,7 +131,7 @@ export function I18nProvider({
         // adopt it once and persist the cookie so the next server
         // render starts in the right language.
         if (stored !== initialLang) setLangState(stored);
-        document.cookie = `${STORAGE_KEY}=${stored}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
+        writePrefCookie(STORAGE_KEY, stored);
         document.documentElement.lang = stored;
       }
     } catch {
@@ -139,7 +145,7 @@ export function I18nProvider({
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
       window.localStorage.removeItem(LEGACY_STORAGE_KEY);
-      document.cookie = `${STORAGE_KEY}=${next}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
+      writePrefCookie(STORAGE_KEY, next);
       document.documentElement.lang = next;
     } catch {
       // ignore persistence failures
