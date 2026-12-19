@@ -5,7 +5,8 @@
 // Polite rotation: a long interval, pausing on hover, keyboard focus,
 // touch/drag, and for a good while after any manual navigation;
 // prefers-reduced-motion disables auto-advance entirely. No play/pause
-// button or dot indicators by design (Maulana, 2026-12-15) — autoplay,
+// button or dot indicators by design (Maulana, 2026-12-15;
+// ditegaskan lagi Rizieq, 2026-12-20: biar tetap clean) — autoplay,
 // swipe/drag (touch + desktop mouse), and keyboard navigation only.
 // No prev/next arrows by design
 // (Maulana, 2026-12-13).
@@ -21,7 +22,7 @@ import {
   type ReactNode,
 } from "react";
 import { AdultBadge } from "@/components/AdultBadge";
-import { formatLikeRating } from "@/components/LikeButton";
+import { formatLikeRating, HeartIcon } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
 import { useStudioHost } from "@/components/useStudioHost";
@@ -48,13 +49,15 @@ const INTERACTION_PAUSE_MS = 20000;
 const SWIPE_THRESHOLD_PX = 48;
 
 /**
- * Novel hero slide (Rizieq, 2026-12-18): the cover is the full-bleed
- * background, anime-site style — label chips, big title, two-line
- * synopsis, one compact meta line, and Baca + Detail buttons.
- * No library / like / menu actions here. A flat graphite
- * scrim (no gradient) keeps white text readable on light and dark
- * covers alike; typographic covers render their ground/frame as
- * the backdrop so the frame is never empty.
+ * Novel hero slide (Rizieq, 2026-12-20): banner landscape-nya cover
+ * novel itu sendiri di-fill lalu diblur + digelapkan, cover asli
+ * tampil UTUH portrait di kiri (tidak kepotong) — konsisten header
+ * detail ala anime. Desktop: label section/genre, judul besar,
+ * sinopsis singkat, Baca + Lihat Detail di kanan cover. HP: judul +
+ * rating/suka/bab di kanan cover, sinopsis + tombol rata halaman di
+ * bawahnya. Tanpa indikator titik slide (clean). No library / like /
+ * menu actions here. Cover tipografi/placeholder/404: latar solid
+ * aman, teks putih selalu kebaca terang/gelap.
  */
 function NovelHeroLayout({
   slug,
@@ -67,6 +70,7 @@ function NovelHeroLayout({
   chips,
   synopsis,
   meta,
+  metaCompact,
   readChapter = 1,
 }: {
   /** Library lookup key (slug). */
@@ -81,6 +85,8 @@ function NovelHeroLayout({
   chips: string[];
   synopsis?: string;
   meta: ReactNode;
+  /** Phone meta beside the cover: rating · suka · bab. */
+  metaCompact?: ReactNode;
   /** First readable chapter; null hides Baca (novel has no chapters). */
   readChapter?: number | null;
 }) {
@@ -92,84 +98,106 @@ function NovelHeroLayout({
   // The hero label is always "Baca" (Rizieq), never "Lanjut Baca".
   const lastRead = entryFor(slug)?.lastRead ?? null;
   const bacaChapter = lastRead?.chapterNumber ?? readChapter;
-  // A cover URL that 404s must not leave an empty graphite frame:
-  // fall back to the typographic backdrop, same as no cover.
+  // Backdrop art: real cover only. Typographic seed covers (baked-in
+  // title text), generated placeholders, and a 404 fall back to the
+  // solid safe ground, same as the detail header.
   const [failedArt, setFailedArt] = useState<string | null>(null);
   const rawArt = heroCoverUrl(coverUrl);
   const artUrl = rawArt && rawArt !== failedArt ? rawArt : null;
+
+  // Synopsis + buttons, one source rendered in two places: desktop
+  // right of the cover, phone rata halaman below the cover row
+  // (Rizieq's approved mockups). The hidden copy is display:none.
+  const renderSynopsis = (className: string) =>
+    synopsis ? (
+      <p className={`line-clamp-2 break-words font-reader text-[15px] leading-[1.6] text-white/85 sm:text-[17px] ${className}`}>
+        {synopsis}
+      </p>
+    ) : null;
+  const renderButtons = (className: string) => (
+    <div className={className}>
+      {bacaChapter !== null && bacaChapter > 0 && (
+        <Link
+          href={`/novel/${urlKey ?? slug}/chapter/${bacaChapter}`}
+          className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-6 sm:flex-none"
+        >
+          {`${t.readNow} \u2192`}
+        </Link>
+      )}
+      <Link
+        href={`/novel/${urlKey ?? slug}`}
+        className="inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-white/50 px-5 text-sm font-semibold text-white transition hover:bg-white/10 sm:flex-none"
+      >
+        {t.viewDetail}
+      </Link>
+    </div>
+  );
+
   return (
     <div className="relative h-full w-full flex-1 overflow-hidden bg-graphite">
-      {artUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={artUrl}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover object-[center_30%]"
-          draggable={false}
-          onError={() => setFailedArt(artUrl)}
-        />
-      ) : (
-        <NovelCover
-          title={title}
-          author={coverAuthor}
-          genre={coverGenre}
-          coverUrl={null}
-          coverTone=""
-          backdrop
-          className="absolute inset-0 h-full w-full"
-        />
-      )}
-      {/* Flat readability scrim: graphite at 65% over even a white
-          cover leaves white text at ~5.9:1 contrast. */}
+      {/* Banner landscape: cover di-fill, diblur, digelapkan flat
+          (no gradient) — white text stays readable on any cover. */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 ${artUrl ? "bg-graphite/65" : "bg-graphite/45"}`}
-      />
-      <div className="relative flex h-full flex-col justify-end p-5 text-white sm:p-8 lg:p-10">
-        <div className="max-w-2xl">
-          <p className="flex flex-wrap items-center gap-2">
-            {chips.map((chip, i) => (
-              <span
-                key={chip}
-                className={`max-w-full break-words ${
-                  i === 0
-                    ? "rounded bg-ice-calm px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-white"
-                    : "rounded border border-white/40 px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-white/90"
-                }`}
-              >
-                {chip}
-              </span>
-            ))}
-            {adult && <AdultBadge />}
-          </p>
-          <h2 className="mt-3 line-clamp-2 break-words font-reader text-[30px] font-bold leading-[1.12] tracking-[-0.01em] sm:text-[44px] lg:text-[52px]">
-            {title}
-          </h2>
-          {synopsis && (
-            <p className="mt-3 line-clamp-2 max-w-xl break-words font-reader text-[15px] leading-[1.6] text-white/85 sm:text-[17px]">
-              {synopsis}
+        className={`absolute inset-0 overflow-hidden ${artUrl ? "bg-graphite" : "bg-ice-calmHover"}`}
+      >
+        {artUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={artUrl}
+            alt=""
+            className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl"
+            draggable={false}
+            onError={() => setFailedArt(artUrl)}
+          />
+        )}
+        <div className="absolute inset-0 bg-graphite/65" />
+      </div>
+      <div className="relative flex h-full flex-col justify-center p-5 text-white sm:p-8 lg:p-10">
+        <div className="flex items-end gap-3.5 sm:items-center sm:gap-7 lg:gap-10">
+          {/* Cover asli UTUH portrait, tidak kepotong. */}
+          <div className="relative w-[104px] shrink-0 min-[400px]:w-[118px] sm:w-[190px] lg:w-[240px]">
+            <NovelCover
+              title={title}
+              author={coverAuthor}
+              genre={coverGenre}
+              coverUrl={coverUrl}
+              coverTone=""
+              bare
+              fit="contain"
+              reserveTopLeft={adult}
+              className="aspect-[3/4] w-full shadow-lift"
+            />
+            {adult && <AdultBadge className="absolute left-2 top-2" />}
+          </div>
+          <div className="min-w-0 flex-1 pb-0.5 sm:pb-0">
+            <p className="break-words text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
+              {chips.map((chip, i) => (
+                <span key={chip} className={i > 1 ? "hidden sm:inline" : undefined}>
+                  {i > 0 && <span aria-hidden="true">{" \u00b7 "}</span>}
+                  {chip}
+                </span>
+              ))}
             </p>
-          )}
-          <p className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/80">
-            {meta}
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-2.5">
-            {bacaChapter !== null && bacaChapter > 0 && (
-              <Link
-                href={`/novel/${urlKey ?? slug}/chapter/${bacaChapter}`}
-                className="aks-btn-primary whitespace-nowrap px-6"
-              >
-                {`${t.readNow} →`}
-              </Link>
+            <h2 className="mt-2 line-clamp-2 break-words font-reader text-[24px] font-bold leading-[1.12] tracking-[-0.01em] text-balance min-[400px]:text-[27px] sm:text-[40px] lg:text-[52px]">
+              {title}
+            </h2>
+            {/* HP: rating/suka/bab beside the cover. Desktop: full
+                meta line (author, rating, readers, chapters). */}
+            {metaCompact && (
+              <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-white/85 sm:hidden">
+                {metaCompact}
+              </p>
             )}
-            <Link
-              href={`/novel/${urlKey ?? slug}`}
-              className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-md border border-white/50 px-5 text-sm font-semibold text-white transition hover:bg-white/10"
-            >
-              {t.viewDetail}
-            </Link>
+            <p className={`mt-3.5 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/80 ${metaCompact ? "hidden sm:flex" : "flex"}`}>
+              {meta}
+            </p>
+            {renderSynopsis("mt-3 hidden max-w-xl sm:block")}
+            {renderButtons("mt-5 hidden flex-wrap items-center gap-2.5 sm:flex")}
           </div>
         </div>
+        {renderSynopsis("mt-4 sm:hidden")}
+        {renderButtons("mt-4 flex items-center gap-2.5 sm:hidden")}
       </div>
     </div>
   );
@@ -197,6 +225,25 @@ function NovelSlide({ novel }: { novel: Novel }) {
         novel.totalChapters > 0 || (novel.latestChapterNumber ?? 0) > 0
           ? 1
           : null
+      }
+      metaCompact={
+        <>
+          {rating && (
+            <span className="inline-flex items-center gap-1">
+              <StarIcon className="h-3.5 w-3.5 shrink-0 text-warning-bright" />
+              {rating}
+            </span>
+          )}
+          {rating && <span aria-hidden="true">{" \u00b7 "}</span>}
+          <span className="inline-flex items-center gap-1">
+            <HeartIcon filled className="h-3.5 w-3.5 shrink-0 text-danger-bright" />
+            {formatCount(novel.likesCount, lang)}
+          </span>
+          <span aria-hidden="true">{" \u00b7 "}</span>
+          <span>
+            {`${formatCount(novel.totalChapters, lang)} ${t.chapters.toLowerCase()}`}
+          </span>
+        </>
       }
       meta={
         <>
