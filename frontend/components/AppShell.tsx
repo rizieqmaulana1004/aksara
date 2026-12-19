@@ -18,7 +18,12 @@
 //   nav into the profile menu; Populer/Baru anchor links are gone
 //   (/jelajahi carries those sorts).
 //   Search lives in the SearchCard panel (magnifier / Ctrl+K).
-//   Coin balance lives on the top-bar pill (straight to /coins).
+//   Phones get a floating pill top bar (logo, search, bell,
+//   avatar — Rizieq, 2026-12-20); the coin balance pill is
+//   desktop-only there, Koin lives in the profile menu instead.
+//   Desktop is the same floating pill at content width: logo
+//   left, text menu centered, search + coin pill + bell +
+//   avatar right; no bottom bar on PC.
 //   Flat ice blue / graphite, no gradients.
 
 import Link from "next/link";
@@ -246,7 +251,7 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-50 w-auto max-w-none rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${className}`}
+      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-50 w-auto max-w-none rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${className}`}
     >
       {children}
     </div>
@@ -284,7 +289,7 @@ function InlineNav() {
   const { t } = useI18n();
   const navItems = useNavItems();
   return (
-    <nav aria-label={t.navLabel} className="ml-2 hidden items-center gap-0.5 lg:flex">
+    <nav aria-label={t.navLabel} className="hidden flex-1 items-center justify-center gap-0.5 lg:flex">
       {navItems.map((item) => (
         <PendingLink
           key={item.href}
@@ -299,15 +304,18 @@ function InlineNav() {
   );
 }
 
-/* ---------- phone bottom nav (app-like, mobile-first audit) ---------- */
+/* ---------- phone bottom nav (floating pill, Rizieq 2026-12-20) ---------- */
 /* Same four destinations as the desktop inline nav, in the thumb
    zone. Below lg only — desktop never sees it next to the header
-   nav. Active reads as lit: ice tint pill + glow + accent label,
-   never a blue side bar (Maulana, 2026-12-16). Chat/notification
-   badges stay on the header icons (their polling components live
-   there); none of these four destinations has a badge source.
-   Visibility per route/account: lib/mobileNav.ts (staff, reader,
-   chat, auth, and admin surfaces keep their own bottom edge). */
+   nav. Variant A: the bar is a floating pill; the active menu
+   expands to icon + label inside a filled ice pill, the other
+   three are icon-only (full label stays in aria-label). At
+   320px the longest active label (Perpustakaan) plus three 44px
+   icon targets fits the pill with room to spare. Chat/
+   notification badges stay on the header icons; none of these
+   four destinations has a badge source. Visibility per route/
+   account: lib/mobileNav.ts (staff, reader, chat, auth, and
+   admin surfaces keep their own bottom edge). */
 
 function MobileBottomNav() {
   const { t } = useI18n();
@@ -397,39 +405,29 @@ function MobileBottomNav() {
           ? `translateY(${keyboardOffset}px)`
           : `translateY(calc(100% + 1rem + ${keyboardOffset}px))`,
       }}
-      className={`fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
+      className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl rounded-full border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
         visible ? "" : "pointer-events-none"
       } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
     >
-      <div className="mx-auto grid w-full max-w-xl grid-cols-4">
+      <div className="flex items-center gap-1 p-1.5">
         {navItems.map((item) => (
           <PendingLink
             key={item.href}
             href={item.href}
             aria-current={item.active ? "page" : undefined}
             aria-label={item.label}
-            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[10px] font-semibold leading-tight tracking-[-0.01em] min-[360px]:text-[11px]"
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold leading-none transition-colors duration-150 ${
+              item.active
+                ? "shrink-0 bg-ice-calm px-3.5 text-white dark:bg-ice-calmDark"
+                : "min-w-[44px] flex-1 text-ink/55 hover:bg-ink/[0.04] hover:text-ink dark:text-white/55 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            }`}
           >
-            <span
-              aria-hidden="true"
-              className={`flex items-center justify-center rounded-full px-3.5 py-0.5 transition-colors duration-150 ${
-                item.active
-                  ? "bg-ice-soft text-ice-deep shadow-[0_0_14px_rgba(56,189,248,0.55)] dark:bg-ice/20 dark:text-ice-bright dark:shadow-[0_0_14px_rgba(56,189,248,0.45)]"
-                  : "text-ink/55 dark:text-white/55"
-              }`}
-            >
-              <NavIcon path={item.icon} className="h-[22px] w-[22px]" />
-            </span>
-            <span
-              aria-hidden="true"
-              className={`max-w-full truncate whitespace-nowrap ${
-                item.active
-                  ? "text-ice-deep dark:text-ice-bright"
-                  : "text-ink/60 dark:text-white/60"
-              }`}
-            >
-              {item.shortLabel}
-            </span>
+            <NavIcon path={item.icon} className="h-5 w-5" />
+            {item.active && (
+              <span aria-hidden="true" className="whitespace-nowrap">
+                {item.shortLabel}
+              </span>
+            )}
           </PendingLink>
         ))}
       </div>
@@ -739,7 +737,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [openMenu]);
 
-  const iconBtn = "aks-icon-btn h-10 w-10 sm:h-11 sm:w-11";
+  const iconBtn = "aks-icon-btn h-10 w-10 rounded-full sm:h-11 sm:w-11 lg:rounded-lg";
 
   // Guard placeholder: the redirect effect above is already
   // navigating; never render the doomed page (or its action
@@ -788,8 +786,22 @@ export function AppShell({ children }: { children: ReactNode }) {
             avatar (Rizieq screenshot, 2026-12-19). Full logo =
             home, inline nav (desktop),
             search, coins, bell, profile. */}
-        <header className="sticky top-0 z-40 border-b border-ink/10 bg-white pt-[env(safe-area-inset-top)] dark:border-white/10 dark:bg-graphite">
-          <div className="flex h-14 min-w-0 items-center gap-0.5 px-2 sm:gap-1.5 sm:px-4">
+        {/* Variant D (Rizieq, 2026-12-20): the top bar floats
+            as a pill over the page. Phones: logo left, search +
+            bell + avatar right. Desktop: same pill at content
+            width (max-w-7xl, matching main), text menu
+            centered, coin pill back on the right; the admin
+            console runs full width so its pill does too.
+            Sticky sub-bars offset 72px (phones) / 76px
+            (desktop) to clear the pill. */}
+        <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)]">
+          <div
+            className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/95 px-2.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${
+              pathname.startsWith("/admin")
+                ? "lg:mx-4"
+                : "lg:mx-4 xl:mx-auto lg:max-w-7xl"
+            }`}
+          >
             {/* Logo = home (staff: the console), full logo on
                 every size — no hamburger on phones anymore
                 (Maulana, 2026-12-17), the bottom bar is the nav. */}
@@ -802,8 +814,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <LogoWordmark className="text-[15px] sm:text-[18px] lg:text-[22px]" />
             </Link>
             {!isStaff && <InlineNav />}
-
-            <div className="min-w-0 flex-1" />
+            {isStaff && <div className="min-w-0 flex-1" />}
 
             {/* Search: magnifier icon only; opens the search card
                 (history / most searched / recommendations).
@@ -839,7 +850,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="sr-only">{t.mpLoading}</span>
                 <span
                   aria-hidden="true"
-                  className="hidden min-h-[40px] items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 dark:border-white/15 dark:bg-graphite-surface sm:inline-flex"
+                  className="hidden min-h-[40px] items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 dark:border-white/15 dark:bg-graphite-surface lg:inline-flex"
                 >
                   <CoinMark />
                   <span className="aks-skeleton h-4 w-8" />
@@ -848,17 +859,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             )}
 
-            {/* Coin balance: always visible in the header when signed in.
-                Clicking goes straight to /coins (top-up lives there);
-                the profile dropdown stays on the avatar. Staff are
-                console-only, so no coin pill for them. */}
+            {/* Coin balance: desktop header pill when signed in
+                (clicking goes straight to /coins). The phone
+                floating pill drops it (Rizieq, 2026-12-20) —
+                Koin + balance live in the profile menu there.
+                Staff are console-only, so no coin pill for them. */}
             {!loading && user && !isAdminRole(user.role) && (
               <Link
                 href="/coins"
                 onClick={() => setOpenMenu(null)}
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                 title={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-ink/10 bg-white px-1 text-[13px] font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright sm:gap-1.5 sm:px-3 sm:text-sm"
+                className="hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 text-sm font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright lg:inline-flex"
               >
                 <CoinMark />
                 {balance === null || balance === undefined ? (
@@ -867,21 +879,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span aria-hidden="true" className="aks-skeleton h-4 w-8" />
                 ) : (
                   <span key={balance} className="aks-coin-pop whitespace-nowrap">
-                    {/* Phones: compact balance (1,1 rb) so a large
-                        balance never pushes the profile icon off
-                        screen; full number + label from sm up and
-                        always in aria-label/title. */}
-                    <span className="sm:hidden">{formatCompactCount(balance, lang)}</span>
-                    <span className="hidden sm:inline">
-                      {`${formatCount(balance, lang)} `}
-                      <span className="font-medium text-ink/55 dark:text-white/55">{t.coins}</span>
-                    </span>
+                    {`${formatCount(balance, lang)} `}
+                    <span className="font-medium text-ink/55 dark:text-white/55">{t.coins}</span>
                   </span>
                 )}
               </Link>
             )}
 
-            <ChatBadgeLink icon={<NavIcon path={ICONS.chat} />} />
+            {/* Phone pill is logo + search + bell + avatar only;
+                Pesan lives in the profile menu there. */}
+            <span className="hidden shrink-0 lg:block">
+              <ChatBadgeLink icon={<NavIcon path={ICONS.chat} />} />
+            </span>
 
             {/* Notifications */}
             <NotificationBell icon={<NavIcon path={ICONS.bell} />} />
@@ -891,13 +900,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="flex shrink-0 items-center gap-2">
                 <Link
                   href="/login"
-                  className="aks-btn-ghost px-3 sm:px-4"
+                  className="aks-btn-ghost px-2 sm:px-4"
                 >
                   {t.login}
                 </Link>
                 <Link
                   href="/register"
-                  className="aks-btn-primary px-4 sm:px-6"
+                  className="aks-btn-primary px-3 sm:px-6"
                 >
                   {t.register}
                 </Link>
@@ -950,10 +959,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </span>
                     </div>
 
-                    {/* Account: profile + settings. No coin balance
-                        or check-in here (Maulana, 2026-12-15) — the
-                        balance is on the top-bar pill and check-in
-                        lives on /coins. */}
+                    {/* Account: profile, settings, Koin. The coin
+                        balance left the phone top bar (Rizieq,
+                        2026-12-20), so Koin + balance live here;
+                        check-in still lives on /coins. */}
                     <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
                       {/* Public profile is ordinary surface —
                           closed to staff, so no dead link for them. */}
@@ -971,6 +980,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavIcon path={ICONS.settings} />
                         {t.tabSettings}
                       </Link>
+                      {!isAdminRole(user.role) && (
+                        <Link href="/coins" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                          <CoinMark />
+                          {t.navCoins}
+                          <span className="ml-auto whitespace-nowrap text-[13px] font-semibold tabular-nums text-ink/55 dark:text-white/55">
+                            {balance === null || balance === undefined
+                              ? "…"
+                              : `${formatCompactCount(balance, lang)} ${t.coins}`}
+                          </span>
+                        </Link>
+                      )}
                       {/* Pesan: header chat icon hides under 400px
                           (top bar cannot fit it at 40px targets), so
                           the profile menu always carries it. */}

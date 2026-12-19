@@ -222,7 +222,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
         }
         aria-haspopup="menu"
         aria-expanded={open}
-        className="aks-icon-btn relative h-10 w-10 sm:h-11 sm:w-11"
+        className="aks-icon-btn relative h-10 w-10 rounded-full sm:h-11 sm:w-11 lg:rounded-lg"
       >
         {icon}
         {unread > 0 && (
@@ -235,7 +235,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
         <div
           role="menu"
           aria-label={t.notifications}
-          className="aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-popover max-h-[calc(100dvh-72px)] w-auto overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-80px)] sm:w-[340px] sm:max-w-[calc(100vw-32px)]"
+          className="aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-popover max-h-[calc(100dvh-84px)] w-auto overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-80px)] sm:w-[340px] sm:max-w-[calc(100vw-32px)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-ink/[0.08] px-2.5 py-2 dark:border-white/10">
             <p className="text-sm font-semibold text-ink dark:text-white">

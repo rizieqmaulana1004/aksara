@@ -826,7 +826,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
 
       {/* Sticky section tabs: one row, scrollable on phones,
           pinned under the top bar. No second drawer. */}
-      <div className="sticky top-14 z-30 -mx-4 mt-5 border-b border-ink/10 bg-white px-4 dark:border-white/10 dark:bg-graphite sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div className="sticky top-[72px] z-30 -mx-4 mt-5 lg:top-[76px] border-b border-ink/10 bg-white px-4 dark:border-white/10 dark:bg-graphite sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <nav
           aria-label={t["cn.panelLabel"]}
           role="tablist"

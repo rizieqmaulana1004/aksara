@@ -89,7 +89,7 @@ test("list-detail / form sheet / sticky toolbar pattern", () => {
   const ui = read("components/AdminUi.tsx");
   assert.ok(ui.includes("export function AdminSheet"));
   assert.ok(ui.includes("export function AdminToolbar"));
-  assert.ok(ui.includes("sticky top-14"), "toolbar sticky");
+  assert.ok(ui.includes("sticky top-[72px]"), "toolbar sticky below floating pill");
   for (const file of [
     "components/AdminDashboardClient.tsx",
     "components/AdminDynamicSections.tsx",

@@ -915,7 +915,7 @@ export function IntegrationsSection() {
   return (
     <div>
       {(notice || actionError) && (
-        <div className="sticky top-14 z-30 -mx-1 bg-white/95 px-1 py-2 backdrop-blur dark:bg-graphite/95">
+        <div className="sticky top-[72px] z-30 -mx-1 bg-white/95 lg:top-[76px] px-1 py-2 backdrop-blur dark:bg-graphite/95">
           {notice && <SuccessBox message={notice} />}
           {actionError && <ErrorBox message={actionError} />}
         </div>

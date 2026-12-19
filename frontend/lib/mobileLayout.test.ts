@@ -356,10 +356,35 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
   assert.ok(navModel.includes('href: "/contracts"'), "studio host Kontrak");
   assert.ok(navModel.includes('rootHref("/")'), "studio host Beranda to root domain");
   assert.ok(!navModel.includes('href: "/marketplace"'), "Pekerjaan out of main nav");
-  // Phone bottom bar: four items, full width.
+  // Phone bottom bar variant A (Rizieq, 2026-12-20): floating
+  // pill, active menu icon + label in a filled ice pill, the
+  // rest icon-only with 44px targets.
   assert.ok(
-    shell.includes("grid w-full max-w-xl grid-cols-4"),
-    "bottom nav four items rata halaman",
+    shell.includes("inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"),
+    "bottom nav floating pill inset",
+  );
+  assert.ok(
+    shell.includes("rounded-full border border-ink/10 bg-white/95 shadow-lift"),
+    "bottom nav pill surface",
+  );
+  assert.ok(
+    shell.includes('"shrink-0 bg-ice-calm px-3.5 text-white dark:bg-ice-calmDark"'),
+    "active menu filled ice pill with label",
+  );
+  assert.ok(
+    shell.includes('"min-w-[44px] flex-1'),
+    "inactive menus icon-only, 44px target",
+  );
+  assert.ok(
+    shell.includes("{item.active && ("),
+    "label renders only for the active menu",
+  );
+  // Koin reachable from the profile menu (phone top bar drops
+  // the coin pill).
+  assert.match(
+    shell,
+    /href="\/coins" onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<CoinMark \/>\s*\{t\.navCoins\}/,
+    "profile menu Koin item missing",
   );
   // Studio + Pekerjaan in the profile menu, with icons, for
   // signed-in non-staff only (the menu itself never renders for
@@ -408,11 +433,31 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
     cover.includes("backdrop ? VARIANTS[0]"),
     "hero backdrop uses the ice ground, not graphite under the scrim",
   );
-  // Top bar: compact coin balance on phones so the profile icon
-  // is never pushed off screen by a large balance.
+  // Top bar variant D (Rizieq, 2026-12-20): floating pill —
+  // phones logo + search + bell + avatar, coin pill
+  // desktop-only; desktop same pill at content width with the
+  // text menu centered, no bottom bar on PC.
   const shell = read("components/AppShell.tsx");
-  assert.ok(shell.includes("formatCompactCount(balance, lang)"), "compact coin pill on phones");
-  assert.ok(shell.includes('className="sm:hidden"'), "compact balance is phone-only");
+  assert.ok(
+    shell.includes("mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full"),
+    "phone top bar floating pill",
+  );
+  assert.ok(
+    shell.includes('"lg:mx-4 xl:mx-auto lg:max-w-7xl"'),
+    "desktop top bar floating pill at content width",
+  );
+  assert.ok(
+    shell.includes("hidden flex-1 items-center justify-center gap-0.5 lg:flex"),
+    "desktop text menu centered in the pill",
+  );
+  assert.ok(
+    shell.includes("dark:hover:text-ice-bright lg:inline-flex"),
+    "coin pill desktop-only",
+  );
+  assert.ok(
+    shell.includes('className="hidden shrink-0 lg:block"'),
+    "chat icon desktop-only, Pesan in profile menu on phones",
+  );
   // No 400px size jump: it overflowed 412-427px phones and
   // clipped the avatar; compact sizes hold until sm.
   assert.ok(!shell.includes("min-[400px]"), "top bar has no 400px enlargement");

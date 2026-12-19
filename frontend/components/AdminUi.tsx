@@ -1241,7 +1241,7 @@ export function AdminShell({
         <nav
           ref={navRef}
           aria-label={t.navAdmin}
-          className={`sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 border-r border-ink/[0.08] py-1.5 transition-[width] duration-200 dark:border-white/[0.08] lg:block ${
+          className={`sticky top-[76px] hidden h-[calc(100dvh-76px)] shrink-0 border-r border-ink/[0.08] py-1.5 transition-[width] duration-200 dark:border-white/[0.08] lg:block ${
             collapsed
               ? "w-12 overflow-hidden px-1.5"
               : "w-60 overflow-y-auto overscroll-contain pr-3"
@@ -1402,7 +1402,7 @@ export function AdminToolbar({
 }) {
   return (
     <div
-      className={`sticky top-14 z-30 -mx-1 flex flex-wrap items-end gap-2 border-b border-ink/10 bg-white/95 px-1 py-3 backdrop-blur dark:border-white/10 dark:bg-graphite/95 ${className}`}
+      className={`sticky top-[72px] z-30 -mx-1 flex flex-wrap lg:top-[76px] items-end gap-2 border-b border-ink/10 bg-white/95 px-1 py-3 backdrop-blur dark:border-white/10 dark:bg-graphite/95 ${className}`}
     >
       {children}
     </div>
