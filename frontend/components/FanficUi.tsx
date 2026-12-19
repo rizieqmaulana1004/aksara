@@ -225,11 +225,34 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
 
 // --- Create fanfic dialog (novel detail) -------------------------------------
 
-export function CreateFanficButton({ novel }: { novel: Novel }) {
+export const MENU_ITEM_CLASS =
+  "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white";
+
+export function CreateFanficButton({
+  novel,
+  menuItem = false,
+  onMenuAction,
+  controlledOpen,
+  onOpenChange,
+}: {
+  novel: Novel;
+  /** Render as a ⋯ menu row on the novel detail header. */
+  menuItem?: boolean;
+  onMenuAction?: () => void;
+  /** Controlled dialog (trigger lives in the detail ⋯ menu,
+      which unmounts on close — dialog must outlive it). */
+  controlledOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const { t, lang } = useI18n();
   const { href: creatorHref } = useStudioHost();
   const { user } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const open = controlledOpen ?? innerOpen;
+  const setOpen = (v: boolean) => {
+    setInnerOpen(v);
+    onOpenChange?.(v);
+  };
   const [mode, setMode] = useState<"accept" | "counter">("accept");
   const [title, setTitle] = useState("");
   const [synopsis, setSynopsis] = useState("");
@@ -245,15 +268,19 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
 
   const listed = novel.fanficAuthorSharePercent ?? 20;
 
-  if (!novel.fanficLicenseEnabled) return null;
+  if (!novel.fanficLicenseEnabled && !menuItem && controlledOpen === undefined) return null;
+  if (user && user.id === novel.author.id) return null;
   if (!user) {
     return (
-      <Link href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`} className="aks-btn-secondary">
+      <Link
+        href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
+        onClick={onMenuAction}
+        className={menuItem ? MENU_ITEM_CLASS : "aks-btn-secondary"}
+      >
         {t.fanficCreate}
       </Link>
     );
   }
-  if (user.id === novel.author.id) return null;
 
   const titleWords = countTitleWords(title);
   const titleExcess = titleExcessWords(title);
@@ -312,9 +339,18 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="aks-btn-secondary">
-        {t.fanficCreate}
-      </button>
+      {controlledOpen === undefined && (
+        <button
+          type="button"
+          onClick={() => {
+            onMenuAction?.();
+            setOpen(true);
+          }}
+          className={menuItem ? MENU_ITEM_CLASS : "aks-btn-secondary"}
+        >
+          {t.fanficCreate}
+        </button>
+      )}
       {open && (
         <div
           className="aks-modal-backdrop fixed inset-0 z-modal flex items-end justify-center bg-ink/45 p-0 dark:bg-black/60 sm:items-center sm:p-6"
@@ -338,7 +374,16 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                 {novel.fanficLicenseTerms}
               </p>
             )}
-            {done ? (
+            {!novel.fanficLicenseEnabled ? (
+              <>
+                <p role="status" className="mt-5 font-semibold text-ink/75 dark:text-white/75">
+                  {t.fanficNotOpen}
+                </p>
+                <button type="button" onClick={() => setOpen(false)} className="aks-btn-secondary mt-5">
+                  {t.pubCancel}
+                </button>
+              </>
+            ) : done ? (
               <>
                 <p role="status" className="mt-5 font-semibold text-success dark:text-success-bright">
                   {done}

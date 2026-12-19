@@ -195,7 +195,13 @@ test("hero novel slide: banner blur cover + cover utuh, Baca + Detail", () => {
   assert.ok(!detail.includes("<LikeButton") && !detail.includes("CommentIcon"), "no like/comment buttons on detail");
   assert.ok(detail.includes("withIcon"), "report carries the red ! icon");
   assert.ok(detail.includes("{t.by}"), "oleh + pen name beside cover");
-  assert.ok(detail.includes("onDark"), "Laporkan readable on dark header backdrop");
+  assert.ok(detail.includes("onDark"), "report form readable on dark header backdrop");
+  // Rizieq 2026-12-20: statistik di bar bawah panel header,
+  // ⋯ pojok kanan atas isi Fanfic/Penawaran/Koleksi/Laporkan.
+  assert.ok(detail.includes("absolute right-3 top-3"), "⋯ menu top-right of header");
+  assert.ok(detail.includes("t.fanficCreate") && detail.includes("t.offerMenu"), "menu has Buat Fanfic + Penawaran");
+  assert.ok(detail.includes("ServiceOfferDialog"), "Penawaran opens service offer dialog");
+  assert.ok(!detail.includes("justify-end gap-1 border-t border-white/15"), "old ⋯/Laporkan bottom bar gone");
   assert.ok(detail.includes("rounded-full bg-ice-calm"), "rating badge beside title block");
   assert.ok(detail.includes("t.readersLabel") && detail.includes("t.likesLabel") && detail.includes("t.statusLabel"), "labeled stats Suka/Pembaca/Bab/Status");
   assert.ok(detail.includes("grid w-full grid-cols-4"), "stats one row rata halaman phone + desktop");
@@ -205,8 +211,9 @@ test("hero novel slide: banner blur cover + cover utuh, Baca + Detail", () => {
   // (sinopsis+tag kiri, daftar bab kanan), one column phone.
   assert.ok(detail.includes("w-[118px]") && detail.includes("min-[400px]:w-[132px]"), "phone cover big like approved mockup");
   assert.ok(detail.includes("lg:w-[240px]"), "desktop cover bigger, still whole");
-  assert.ok(detail.includes("hidden lg:block") && detail.includes("renderStats(true)"), "desktop stats+buttons inside header");
-  assert.ok(detail.includes("lg:hidden") && detail.includes("renderStats(false)"), "phone stats+buttons below header");
+  assert.ok(detail.includes("hidden lg:block") && detail.includes("renderActions(true)"), "desktop buttons inside header right of cover");
+  assert.ok(detail.includes("lg:hidden") && detail.includes("renderActions(false)"), "phone buttons below header");
+  assert.equal((detail.match(/renderStats\(true\)/g) || []).length, 1, "stats once, in header bottom bar");
   assert.ok(detail.includes("lg:grid lg:grid-cols-2 lg:gap-x-14"), "desktop body two columns rata halaman");
   assert.ok(detail.includes("readLater"), "Baca Nanti button beside read button");
   assert.ok(

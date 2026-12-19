@@ -31,11 +31,19 @@ export function ReportButton({
   className = "",
   withIcon = false,
   onDark = false,
+  menuItem = false,
+  controlledOpen,
+  onOpenChange,
 }: {
   targetType: ReportTargetType;
   targetId: string;
   className?: string;
   withIcon?: boolean;
+  /** Render the trigger as a ⋯ menu row (novel detail header). */
+  menuItem?: boolean;
+  /** Controlled form visibility (menu closes, form opens). */
+  controlledOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /**
    * Sits on a dark ground in both themes (novel detail anime
    * header backdrop): white text, and the reason form overlays
@@ -47,7 +55,12 @@ export function ReportButton({
   const { t } = useI18n();
   const { user } = useAuth();
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const open = controlledOpen ?? innerOpen;
+  const setOpen = (v: boolean) => {
+    setInnerOpen(v);
+    onOpenChange?.(v);
+  };
   const [reason, setReason] = useState("");
   const [state, setState] = useState<
     "idle" | "sending" | "sent" | "error" | "tooShort"
@@ -74,7 +87,11 @@ export function ReportButton({
     return (
       <Link
         href={`/login?next=${encodeURIComponent(pathname)}`}
-        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline ${triggerClass} ${className}`}
+        className={
+          menuItem
+            ? `flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-danger transition-colors duration-150 hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger-soft0/10 ${className}`
+            : `inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline ${triggerClass} ${className}`
+        }
       >
         {withIcon && <ReportIcon />}
         {t.report}
@@ -102,7 +119,11 @@ export function ReportButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline ${triggerClass} ${className}`}
+        className={
+          menuItem
+            ? `flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-danger transition-colors duration-150 hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger-soft0/10 ${className}`
+            : `inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline ${triggerClass} ${className}`
+        }
       >
         {withIcon && <ReportIcon />}
         {t.report}

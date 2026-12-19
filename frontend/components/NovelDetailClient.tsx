@@ -8,7 +8,8 @@ import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { useLibrary } from "@/lib/library";
 import { ShareNovelButton } from "@/components/ShareNovel";
 import { AdultBadge } from "@/components/AdultBadge";
-import { CreateFanficButton } from "@/components/FanficUi";
+import { CreateFanficButton, MENU_ITEM_CLASS } from "@/components/FanficUi";
+import { ServiceOfferDialog } from "@/components/ServiceOffer";
 import { AudiobookPlayer } from "@/components/AudiobookPlayer";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
@@ -114,6 +115,9 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
   // the orphaned NovelActionBar, so no reader could reach it.
   const [menuOpen, setMenuOpen] = useState(false);
   const [listModalOpen, setListModalOpen] = useState(false);
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [fanficOpen, setFanficOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menuOpen) return;
@@ -352,6 +356,119 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           <div className="absolute inset-0 bg-graphite/65" />
         </div>
         <div className="relative px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-9">
+          {/* ⋯ pojok kanan atas header: Buat Fanfic, Penawaran,
+              Tambah ke Koleksi, Laporkan (Rizieq, 2026-12-20). */}
+          <div ref={menuRef} className="absolute right-3 top-3 z-40 sm:right-5 sm:top-5 lg:right-7 lg:top-7">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label={t.moreActions}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/80 transition hover:bg-white/10 hover:text-white"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
+                <circle cx="12" cy="5" r="1.8" />
+                <circle cx="12" cy="12" r="1.8" />
+                <circle cx="12" cy="19" r="1.8" />
+              </svg>
+            </button>
+            {menuOpen && (
+              <div
+                role="menu"
+                aria-label={t.moreActions}
+                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 text-ink shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface dark:text-white"
+              >
+                {user?.id !== novel.author.id &&
+                  (user ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setFanficOpen(true);
+                      }}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      {t.fanficCreate}
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
+                      onClick={() => setMenuOpen(false)}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      {t.fanficCreate}
+                    </Link>
+                  ))}
+                {user?.id !== novel.author.id &&
+                  (user ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setOfferOpen(true);
+                      }}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      {t.offerMenu}
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
+                      onClick={() => setMenuOpen(false)}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      {t.offerMenu}
+                    </Link>
+                  ))}
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setListModalOpen(true);
+                    }}
+                    className={MENU_ITEM_CLASS}
+                  >
+                    {lang === "id" ? "Tambah ke Koleksi" : "Add to Reading List"}
+                  </button>
+                ) : (
+                  <Link
+                    href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
+                    onClick={() => setMenuOpen(false)}
+                    className={MENU_ITEM_CLASS}
+                  >
+                    {lang === "id" ? "Tambah ke Koleksi" : "Add to Reading List"}
+                  </Link>
+                )}
+                <ReportButton
+                  targetType="novel"
+                  targetId={novel.id}
+                  withIcon
+                  menuItem
+                  controlledOpen={reportOpen}
+                  onOpenChange={(v) => {
+                    setReportOpen(v);
+                    if (v) setMenuOpen(false);
+                  }}
+                />
+              </div>
+            )}
+            {/* Report form stays anchored under the ⋯ after the
+                menu closes. */}
+            {reportOpen && user && (
+              <div className="absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] text-right">
+                <ReportButton
+                  targetType="novel"
+                  targetId={novel.id}
+                  withIcon
+                  onDark
+                  controlledOpen={reportOpen}
+                  onOpenChange={setReportOpen}
+                />
+              </div>
+            )}
+          </div>
           <div className="flex items-end gap-4 sm:gap-6 lg:items-start lg:gap-10">
             {/* Cover utuh: fit="contain" shows the whole cover
                 inside the portrait frame, never fill/crop. */}
@@ -372,7 +489,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               )}
             </div>
             <div className="min-w-0 flex-1 pb-0.5">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
+              <p className="pr-11 text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
                 {genreLabel(t, novel.genre)}
               </p>
               <h1 className="mt-1.5 break-words font-reader text-[24px] font-bold leading-[1.15] tracking-[-0.01em] text-balance min-[400px]:text-[28px] sm:text-[40px] lg:text-[48px]">
@@ -415,71 +532,22 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </span>
               {/* Desktop mockup: statistik + tombol kanan cover,
                   inside the blurred header. */}
-              <div className="mt-8 hidden lg:block">
-                {renderStats(true)}
-                {renderActions(true)}
-              </div>
+              <div className="mt-8 hidden lg:block">{renderActions(true)}</div>
             </div>
           </div>
-          {/* Secondary actions on the panel's bottom bar: ⋯ menu
-              (Tambah ke Koleksi) + Laporkan paling kanan. Outside
-              the blurred layer so dropdown/form overlay cleanly. */}
-          <div className="mt-3 flex items-center justify-end gap-1 border-t border-white/15">
-            <div ref={menuRef} className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setMenuOpen((v) => !v)}
-                aria-label={t.moreActions}
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/75 transition hover:bg-white/10 hover:text-white"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
-                  <circle cx="5" cy="12" r="1.8" />
-                  <circle cx="12" cy="12" r="1.8" />
-                  <circle cx="19" cy="12" r="1.8" />
-                </svg>
-              </button>
-              {menuOpen && (
-                <div
-                  role="menu"
-                  aria-label={t.moreActions}
-                  className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
-                >
-                  {user ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setListModalOpen(true);
-                      }}
-                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white"
-                    >
-                      {lang === "id" ? "Tambah ke Koleksi" : "Add to Reading List"}
-                    </button>
-                  ) : (
-                    <Link
-                      href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
-                      onClick={() => setMenuOpen(false)}
-                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white"
-                    >
-                      {lang === "id" ? "Tambah ke Koleksi" : "Add to Reading List"}
-                    </Link>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="relative shrink-0">
-              <ReportButton targetType="novel" targetId={novel.id} withIcon onDark />
-            </div>
+          {/* Statistik di bar bawah panel header, sejajar rata
+              halaman (Rizieq, 2026-12-20) — tempat lama ⋯/Laporkan.
+              ⋯ pindah pojok kanan atas header. */}
+          <div className="mt-4 border-t border-white/15 pt-4">
+            {renderStats(true)}
           </div>
         </div>
       </section>
 
-      {/* Phone: stats + buttons below the header rata halaman.
-          Desktop carries them inside the header instead. */}
+      {/* Phone: buttons below the header rata halaman; statistik
+          sudah di bar bawah panel header. Desktop buttons sit
+          inside the header right of the cover. */}
       <section className="border-b border-ink/15 pb-8 text-ink dark:border-white/15 dark:text-white lg:hidden">
-        <div className="mt-6">{renderStats(false)}</div>
         {renderActions(false)}
       </section>
 
@@ -740,6 +808,16 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         )}
       </section>
       </div>
+      {user && user.id !== novel.author.id && (
+        <CreateFanficButton
+          novel={novel}
+          controlledOpen={fanficOpen}
+          onOpenChange={setFanficOpen}
+        />
+      )}
+      {offerOpen && (
+        <ServiceOfferDialog novel={novel} onClose={() => setOfferOpen(false)} />
+      )}
       {listModalOpen && (
         <AddToReadingListModal
           slug={novel.slug}
