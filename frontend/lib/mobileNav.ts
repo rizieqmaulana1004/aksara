@@ -1,6 +1,7 @@
 // Mobile bottom navigation visibility (mobile-first audit,
 // 2026-12-17). Phones/tablets below lg get an app-like bottom bar
-// with the five main destinations; desktop keeps the inline top
+// with the four reader destinations (Beranda, Komunitas, Event,
+// Perpustakaan — Rizieq, 2026-12-19); desktop keeps the inline top
 // nav, so the bar must never render there (the component also
 // carries lg:hidden — this helper decides route/account fit).
 //

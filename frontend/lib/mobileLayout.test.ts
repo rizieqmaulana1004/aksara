@@ -304,15 +304,17 @@ test("editor queue card + translator panes + voice upload preview (HP 390)", () 
   assert.ok(player.includes("Number.MAX_SAFE_INTEGER"));
 });
 
-test("navbar: Beranda/Komunitas/Event/Pasar Kerja/Studio; Perpustakaan in profile only, not drawer", () => {
-  // Maulana, 2026-12-17: Jelajahi -> Komunitas and Perpustakaan ->
-  // Event in the main nav. Perpustakaan moves to the profile menu
-  // only (removed from phone drawer); /jelajahi via homepage sections.
+test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile menu", () => {
+  // Rizieq, 2026-12-19: root domain is reader-focused. Main nav
+  // (desktop inline + phone bottom bar) is Beranda, Komunitas,
+  // Event, Perpustakaan; creator areas Studio and Pekerjaan
+  // move to the profile menu. Routes unchanged.
   const shell = read("components/AppShell.tsx");
   const navModel = shell.slice(
     shell.indexOf("function useNavItems"),
     shell.indexOf("const navLinkClass"),
   );
+  assert.ok(navModel.includes('href: "/"'), "Beranda in main nav");
   assert.ok(navModel.includes('href: "/komunitas"'), "Komunitas in main nav");
   assert.ok(navModel.includes("t.navCommunity"), "Komunitas label in main nav");
   assert.ok(
@@ -320,17 +322,33 @@ test("navbar: Beranda/Komunitas/Event/Pasar Kerja/Studio; Perpustakaan in profil
     "Event in main nav (guest sees gate explanation)",
   );
   assert.ok(navModel.includes("t.navEvent"), "Event label in main nav");
+  assert.ok(navModel.includes('href: "/library"'), "Perpustakaan in main nav");
+  assert.ok(navModel.includes("t.navLibrary"), "Perpustakaan label in main nav");
   assert.ok(!navModel.includes('"/jelajahi"'), "Jelajahi out of main nav");
-  assert.ok(!navModel.includes('"/library"'), "Perpustakaan out of main nav");
+  assert.ok(!navModel.includes('href: "/studio"'), "Studio out of main nav");
+  assert.ok(!navModel.includes('href: "/marketplace"'), "Pekerjaan out of main nav");
+  // Phone bottom bar: four items, full width.
+  assert.ok(
+    shell.includes("grid w-full max-w-xl grid-cols-4"),
+    "bottom nav four items rata halaman",
+  );
+  // Studio + Pekerjaan in the profile menu, with icons, for
+  // signed-in non-staff only (the menu itself never renders for
+  // guests; staff stay console-only).
   assert.match(
     shell,
-    /href="\/library"[\s\S]{0,120}?<NavIcon path=\{ICONS\.library\} \/>\s*\{t\.navLibrary\}/,
-    "profile menu Perpustakaan item missing",
+    /href="\/studio" onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.studio\} \/>\s*\{t\.navStudio\}/,
+    "profile menu Studio item missing",
   );
-  assert.equal(
-    (shell.match(/href="\/library"/g) ?? []).length,
-    1,
-    "Perpustakaan only in profile menu, not phone drawer",
+  assert.match(
+    shell,
+    /href="\/marketplace" onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.marketplace\} \/>\s*\{t\.navMarketplace\}/,
+    "profile menu Pekerjaan item missing",
+  );
+  // Perpustakaan is main-nav now: no duplicate profile item.
+  assert.ok(
+    !shell.includes('href="/library"'),
+    "Perpustakaan not duplicated in profile menu",
   );
   assert.ok(
     shell.includes(

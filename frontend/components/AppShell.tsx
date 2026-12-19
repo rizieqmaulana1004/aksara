@@ -1,13 +1,15 @@
 "use client";
 
 // App shell — navigation (audit UI konsistensi 2026-12-16):
-//   Logo = home, always visible, never a toggle. Desktop shows the
+//   Logo = home, always visible, never a toggle. The root domain
+//   is reader-focused (Rizieq, 2026-12-19): desktop shows the
 //   main nav inline in the top bar (Beranda, Komunitas, Event,
-//   Pekerjaan, Studio — Maulana, 2026-12-17); phones/tablets
-//   below lg get an app-like bottom nav with the same five
-//   destinations (mobile-first audit, 2026-12-17). No hamburger,
-//   no sidebar on phones (Maulana, 2026-12-17): the bottom bar
-//   is the phone nav, and the full logo fits the top bar.
+//   Perpustakaan); phones/tablets below lg get an app-like
+//   bottom nav with the same four destinations. Creator areas
+//   (Studio, Pekerjaan) live in the profile menu, not the
+//   navbar. No hamburger, no sidebar on phones (Maulana,
+//   2026-12-17): the bottom bar is the phone nav, and the full
+//   logo fits the top bar.
 //   Staff nav lives in AdminShell.
 //   Guests get NO theme/language controls — clean until login
 //   (Maulana, 2026-12-17): both default to the device, and
@@ -131,8 +133,8 @@ interface NavItem {
   href: string;
   label: string;
   /** Compact label for the phone bottom nav (full label stays in
-      aria-label); "Pekerjaan"/"Jobs" cannot fit a fifth
-      of a 320px screen without truncating to mush. */
+      aria-label), for labels too long for a quarter of a 320px
+      screen. */
   shortLabel: string;
   icon: ReactNode;
   active: boolean;
@@ -174,9 +176,7 @@ function useNavItems(): NavItem[] {
       icon: ICONS.community,
       active: pathname.startsWith("/komunitas"),
     },
-    // Event replaces Perpustakaan in the main nav; the library
-    // moved to the profile menu. The events
-    // page itself explains the login gate to guests.
+    // The events page itself explains the login gate to guests.
     {
       href: "/acara",
       label: t.navEvent,
@@ -184,28 +184,23 @@ function useNavItems(): NavItem[] {
       icon: ICONS.events,
       active: pathname.startsWith("/acara"),
     },
+    // Perpustakaan back in the main nav (Rizieq, 2026-12-19):
+    // the root domain is reader-focused, so the reader's own
+    // shelf is a main destination again. Guests clicking it get
+    // the login redirect from the route guard.
     {
-      href: "/marketplace",
-      label: t.navMarketplace,
-      shortLabel: "Job",
-      icon: ICONS.marketplace,
-      active: pathname.startsWith("/marketplace"),
+      href: "/library",
+      label: t.navLibrary,
+      shortLabel: t.navLibrary,
+      icon: ICONS.library,
+      active: pathname.startsWith("/library"),
     },
-    // Creator Studio: one plain item, no dropdown (Maulana,
-    // 2026-12-15). Clicking Studio lands on the Studio dashboard,
-    // where the user picks Penulis/Editor/Penerjemah/Ilustrator/
-    // Voice Over from the panel/cards there.
-    {
-      href: "/studio",
-      label: t.navStudio,
-      shortLabel: t.navStudio,
-      icon: ICONS.studio,
-      active: pathname.startsWith("/studio"),
-    },
-    // Nav: Beranda, Komunitas, Event, Pekerjaan, Studio.
-    // Koin lives on the top-bar balance pill; Perpustakaan lives
-    // in the profile menu; Kontrak + Panduan live
-    // in the profile menu (Kontrak is not reader nav).
+    // Nav: Beranda, Komunitas, Event, Perpustakaan.
+    // Creator areas (Studio, Pekerjaan) live in the profile
+    // menu (Rizieq, 2026-12-19) — routes unchanged, homepage
+    // CTA/hero links still land there. Koin lives on the
+    // top-bar balance pill; Kontrak + Panduan live in the
+    // profile menu (Kontrak is not reader nav).
   ];
 }
 
@@ -292,12 +287,12 @@ function InlineNav() {
 }
 
 /* ---------- phone bottom nav (app-like, mobile-first audit) ---------- */
-/* Same five destinations as the desktop inline nav, in the thumb
+/* Same four destinations as the desktop inline nav, in the thumb
    zone. Below lg only — desktop never sees it next to the header
    nav. Active reads as lit: ice tint pill + glow + accent label,
    never a blue side bar (Maulana, 2026-12-16). Chat/notification
    badges stay on the header icons (their polling components live
-   there); none of these five destinations has a badge source.
+   there); none of these four destinations has a badge source.
    Visibility per route/account: lib/mobileNav.ts (staff, reader,
    chat, auth, and admin surfaces keep their own bottom edge). */
 
@@ -393,7 +388,7 @@ function MobileBottomNav() {
         visible ? "" : "pointer-events-none"
       } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
     >
-      <div className="mx-auto grid w-full max-w-xl grid-cols-5">
+      <div className="mx-auto grid w-full max-w-xl grid-cols-4">
         {navItems.map((item) => (
           <PendingLink
             key={item.href}
@@ -962,23 +957,31 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {t["chat.title"]}
                         </Link>
                       )}
+                      {/* Creator areas live here, not in the reader
+                          navbar (Rizieq, 2026-12-19): Studio and
+                          Pekerjaan, routes unchanged. Guests never
+                          see this menu; staff stay console-only. */}
+                      {!isAdminRole(user.role) && (
+                        <Link href="/studio" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                          <NavIcon path={ICONS.studio} />
+                          {t.navStudio}
+                        </Link>
+                      )}
+                      {!isAdminRole(user.role) && (
+                        <Link href="/marketplace" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                          <NavIcon path={ICONS.marketplace} />
+                          {t.navMarketplace}
+                        </Link>
+                      )}
                       {/* Kontrak lives here, not in the reader nav
                           (audit 2026-12-16); legal/contact/about
-                          stay in the footer + Panduan. */}
+                          stay in the footer + Panduan.
+                          Perpustakaan is main-nav now, so no
+                          duplicate here. */}
                       {!isAdminRole(user.role) && (
                         <Link href="/contracts" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                           <NavIcon path={ICONS.contracts} />
                           {t.navContracts}
-                        </Link>
-                      )}
-                      {/* Perpustakaan lives here only (not the phone
-                          drawer) since Event took its navbar slot (Maulana,
-                          2026-12-17). Komunitas/Event are main-nav
-                          now, so no duplicates here. */}
-                      {!isAdminRole(user.role) && (
-                        <Link href="/library" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                          <NavIcon path={ICONS.library} />
-                          {t.navLibrary}
                         </Link>
                       )}
                       <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
