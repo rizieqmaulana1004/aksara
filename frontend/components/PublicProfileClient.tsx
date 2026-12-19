@@ -815,7 +815,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                 >
                   <div className="flex items-start gap-4 px-2 py-3">
                     <Link
-                      href={`/novel/${novel.slug}`}
+                      href={`/novel/${novel.id}`}
                       aria-label={novel.title}
                       className="group shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
                     >
@@ -833,7 +833,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                     </Link>
                     <span className="min-w-0 flex-1">
                       <Link
-                        href={`/novel/${novel.slug}`}
+                        href={`/novel/${novel.id}`}
                         className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
                       >
                         <span className="block font-reader text-lead font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">

@@ -325,7 +325,11 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
   assert.ok(navModel.includes('href: "/library"'), "Perpustakaan in main nav");
   assert.ok(navModel.includes("t.navLibrary"), "Perpustakaan label in main nav");
   assert.ok(!navModel.includes('"/jelajahi"'), "Jelajahi out of main nav");
-  assert.ok(!navModel.includes('href: "/studio"'), "Studio out of main nav");
+  assert.ok(!navModel.includes('href: "/studio"'), "Studio out of root main nav");
+  // Studio subdomain nav: short creator URLs + Beranda to root.
+  assert.ok(navModel.includes('href: "/jobs"'), "studio host Pekerjaan short URL");
+  assert.ok(navModel.includes('href: "/contracts"'), "studio host Kontrak");
+  assert.ok(navModel.includes('rootHref("/")'), "studio host Beranda to root domain");
   assert.ok(!navModel.includes('href: "/marketplace"'), "Pekerjaan out of main nav");
   // Phone bottom bar: four items, full width.
   assert.ok(
@@ -337,12 +341,12 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
   // guests; staff stay console-only).
   assert.match(
     shell,
-    /href="\/studio" onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.studio\} \/>\s*\{t\.navStudio\}/,
+    /href=\{creatorHrefForHost\("\/studio"\)\} onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.studio\} \/>\s*\{t\.navStudio\}/,
     "profile menu Studio item missing",
   );
   assert.match(
     shell,
-    /href="\/marketplace" onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.marketplace\} \/>\s*\{t\.navMarketplace\}/,
+    /href=\{creatorHrefForHost\("\/marketplace"\)\} onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.marketplace\} \/>\s*\{t\.navMarketplace\}/,
     "profile menu Pekerjaan item missing",
   );
   // Perpustakaan is main-nav now: no duplicate profile item.

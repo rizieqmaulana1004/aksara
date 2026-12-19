@@ -34,6 +34,7 @@ const STATIC_PATHS: { path: string; priority: number }[] = [
 ];
 
 interface ApiNovelRow {
+  id?: string;
   slug?: string;
   updated_at?: string;
 }
@@ -89,7 +90,7 @@ async function freeChapterEntries(
         c.is_published !== false,
     )
     .map((c) => ({
-      url: `${SITE_URL}/novel/${novel.slug}/chapter/${c.number}`,
+      url: `${SITE_URL}/novel/${novel.id ?? novel.slug}/chapter/${c.number}`,
       lastModified: c.published_at ?? novel.updated_at,
       changeFrequency: "monthly" as const,
       priority: 0.7,
@@ -106,7 +107,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const novels = await fetchPublicNovels();
   for (const novel of novels) {
     entries.push({
-      url: `${SITE_URL}/novel/${novel.slug}`,
+      url: `${SITE_URL}/novel/${novel.id ?? novel.slug}`,
       lastModified: novel.updated_at,
       changeFrequency: "weekly",
       priority: 0.9,

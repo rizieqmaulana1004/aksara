@@ -251,7 +251,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
   function openNovel(novel: Novel, fromQuery: boolean) {
     if (fromQuery) remember(query);
     onClose();
-    router.push(`/novel/${novel.slug}`);
+    router.push(`/novel/${novel.id}`);
   }
 
   function removeHistory(term: string) {

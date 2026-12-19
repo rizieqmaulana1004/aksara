@@ -46,6 +46,8 @@ export interface ShareCardNovelInfo {
 
 export interface ShareNovelInfo extends ShareCardNovelInfo {
   slug: string;
+  /** Public URL key (opaque ID); slug only for API lookups. */
+  id?: string;
   /** Bila belum diketahui (mis. dari reader), dialog memuat detail. */
   shareCard?: ShareCard;
 }
@@ -439,8 +441,8 @@ export function ShareNovelButton({
   const shareCard = info.shareCard ?? DEFAULT_SHARE_CARD;
   const url =
     typeof window !== "undefined"
-      ? novelShareUrl(window.location.origin, info.slug)
-      : siteUrl(`/novel/${info.slug}`);
+      ? novelShareUrl(window.location.origin, info.id ?? info.slug)
+      : siteUrl(`/novel/${info.id ?? info.slug}`);
   const text = shareText({
     title: info.title,
     authorName: info.authorName,
@@ -516,7 +518,7 @@ export function ShareNovelButton({
     setDownloadFailed(false);
     try {
       const res = await fetch(
-        `/novel/${encodeURIComponent(info.slug)}/opengraph-image`,
+        `/novel/${encodeURIComponent(info.id ?? info.slug)}/opengraph-image`,
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();

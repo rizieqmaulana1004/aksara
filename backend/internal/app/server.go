@@ -97,6 +97,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(s.securityHeaders)
 	r.Use(s.cors)
+	r.Use(s.novelIDPathRewrite)
 	// Body-size floor under every handler (middleware.go) and a
 	// generous global per-IP ceiling so unrouted/method-mismatch
 	// floods and any route that forgot its own limit still cost

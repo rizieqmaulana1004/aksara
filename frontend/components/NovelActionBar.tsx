@@ -76,7 +76,7 @@ export function NovelActionBar({
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(
-        `${window.location.origin}/novel/${novel.slug}`,
+        `${window.location.origin}/novel/${novel.id}`,
       );
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
@@ -99,7 +99,7 @@ export function NovelActionBar({
           From sm up everything returns to one row in DOM order. */}
       {readChapter !== null && readChapter > 0 && (
         <Link
-          href={`/novel/${novel.slug}/chapter/${readChapter}`}
+          href={`/novel/${novel.id}/chapter/${readChapter}`}
           className={`aks-btn-primary order-1 min-w-[6.5rem] flex-1 whitespace-nowrap !px-3 text-center leading-tight sm:order-none sm:flex-none sm:basis-auto sm:!px-5 ${
             showDetailButton ? "basis-[42%]" : "basis-0"
           }`}
@@ -109,7 +109,7 @@ export function NovelActionBar({
       )}
       {showDetailButton && !onDetailPage && (
         <Link
-          href={`/novel/${novel.slug}`}
+          href={`/novel/${novel.id}`}
           className="aks-btn-secondary order-2 min-w-[6.5rem] flex-1 basis-[42%] whitespace-nowrap !px-3.5 text-center sm:order-none sm:flex-none sm:basis-auto sm:!px-5"
         >
           {t.viewDetail}
@@ -168,7 +168,7 @@ export function NovelActionBar({
           >
             {!onDetailPage && (
               <Link
-                href={`/novel/${novel.slug}`}
+                href={`/novel/${novel.id}`}
                 onClick={() => setMenuOpen(false)}
                 className={menuItemClass}
               >
@@ -188,7 +188,7 @@ export function NovelActionBar({
               </button>
             ) : (
               <Link
-                href={`/login?next=${encodeURIComponent(`/novel/${novel.slug}`)}`}
+                href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
                 onClick={() => setMenuOpen(false)}
                 className={menuItemClass}
               >

@@ -41,7 +41,7 @@ export async function generateMetadata({
   // cover mentah: WhatsApp/X/Facebook menampilkan kartu 1200×630
   // yang sama dengan preview dialog Bagikan.
   const shareImage = {
-    url: `/novel/${novel.slug}/opengraph-image`,
+    url: `/novel/${novel.id}/opengraph-image`,
     width: 1200,
     height: 630,
     alt: novel.title,
@@ -49,12 +49,12 @@ export async function generateMetadata({
   return {
     title: `${novel.title} — Novelovia`,
     description,
-    alternates: { canonical: `/novel/${novel.slug}` },
+    alternates: { canonical: `/novel/${novel.id}` },
     openGraph: {
       title: `${novel.title} — Novelovia`,
       description,
       type: "book",
-      url: `/novel/${novel.slug}`,
+      url: `/novel/${novel.id}`,
       images: [shareImage],
     },
     twitter: {

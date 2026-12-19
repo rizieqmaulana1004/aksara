@@ -69,7 +69,8 @@ test("pekerjaan: renamed, navbar icons per active tab, cards with detail modal a
   // navbar/bottom nav, into the profile menu. Route unchanged.
   assert.ok(!shell.includes('shortLabel: "Job"'), "Job out of bottom nav");
   assert.ok(
-    shell.includes('href="/marketplace"') && shell.includes("{t.navMarketplace}"),
+    shell.includes('creatorHrefForHost("/marketplace")') &&
+      shell.includes("{t.navMarketplace}"),
     "Pekerjaan in profile menu",
   );
   const market = read("components/MarketplaceClient.tsx");

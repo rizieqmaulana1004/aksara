@@ -158,7 +158,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
     ...(novel.synopsis.trim()
       ? { description: novel.synopsis.trim().slice(0, 500) }
       : {}),
-    url: siteUrl(`/novel/${novel.slug}`),
+    url: siteUrl(`/novel/${novel.id}`),
     ...(novel.coverUrl ? { image: novel.coverUrl } : {}),
   };
 
@@ -235,7 +235,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           {novel.fanficOf && (
             <p className="mt-1 text-center text-sm font-semibold lg:text-left text-ice-deep dark:text-ice-bright">
               {`${t.fanficOf} `}
-              <Link href={`/novel/${novel.fanficOf.slug}`} className="underline-offset-2 hover:underline">
+              <Link href={`/novel/${novel.fanficOf.id}`} className="underline-offset-2 hover:underline">
                 {novel.fanficOf.title}
               </Link>
               <span className="font-semibold opacity-80">
@@ -295,7 +295,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     last-read chapter under the row. */}
                 <div className="mt-8 flex items-stretch gap-1.5 sm:gap-2.5 lg:mt-0">
                   <Link
-                    href={`/novel/${novel.slug}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
+                    href={`/novel/${novel.id}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
                     className="aks-btn-primary flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap px-1.5 text-[12px] min-[400px]:px-4 min-[400px]:text-[15px] sm:flex-none sm:min-w-[260px] sm:px-6 sm:text-[16px]"
                   >
                     {lastRead ? t.continueReadingLong : t.startReading}<span aria-hidden="true" className="hidden min-[400px]:inline">{" →"}</span>
@@ -312,6 +312,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     className="inline-flex h-[52px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-ink/15 text-ink/70 transition hover:border-ice hover:text-ice-deep dark:border-white/15 dark:text-white/70 dark:hover:text-ice-bright"
                     novel={{
                       slug: novel.slug,
+                      id: novel.id,
                       title: novel.title,
                       authorName: novel.author.displayName,
                       genreLabel: genreLabel(t, novel.genre),
@@ -326,7 +327,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   <p className="mt-3 text-center text-[13px] leading-snug min-[360px]:text-[14px] lg:order-first lg:mb-3 lg:mt-0 lg:text-left text-ink/75 dark:text-white/75">
                     <span className="aks-meta">{`${t.lastReadChapter}: `}</span>
                     <Link
-                      href={`/novel/${novel.slug}/chapter/${lastRead.chapterNumber}`}
+                      href={`/novel/${novel.id}/chapter/${lastRead.chapterNumber}`}
                       className="font-semibold underline-offset-4 hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
                     >
                       {formatChapterTitle(lastRead.chapterLabel, lastRead.chapterNumber, lastRead.chapterTitle)}
@@ -504,13 +505,13 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                         <tr
                           key={chapter.id}
                           onClick={() =>
-                            router.push(`/novel/${novel.slug}/chapter/${chapter.number}`)
+                            router.push(`/novel/${novel.id}/chapter/${chapter.number}`)
                           }
                           className="group cursor-pointer border-b border-ink/[0.07] transition-colors hover:bg-ink/[0.03] dark:border-white/[0.07] dark:hover:bg-white/[0.04]"
                         >
                           <td className="px-2 py-3">
                             <Link
-                              href={`/novel/${novel.slug}/chapter/${chapter.number}`}
+                              href={`/novel/${novel.id}/chapter/${chapter.number}`}
                               className="block truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright"
                             >
                               {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}

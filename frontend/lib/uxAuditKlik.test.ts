@@ -19,7 +19,8 @@ test("guest gate copy is honest and offers register", () => {
 test("quick view is gone; card click goes to detail (Rizieq 2026-12-18)", () => {
   const card = read("components/NovelCard.tsx");
   assert.doesNotMatch(card, /useQuickView|QuickView/);
-  assert.match(card, /href=\{`\/novel\/\$\{novel\.slug\}`\}/);
+  // Public URL carries the opaque ID, not the slug (2026-12-19).
+  assert.match(card, /href=\{`\/novel\/\$\{novel\.id\}`\}/);
   assert.doesNotMatch(read("app/layout.tsx"), /QuickViewProvider/);
 });
 

@@ -86,6 +86,22 @@ func TestCORSPreflightAndVary(t *testing.T) {
 		rec.Header().Get("Access-Control-Allow-Credentials") != "" {
 		t.Fatalf("allowed preflight: %d %v", rec.Code, rec.Header())
 	}
+	// Studio subdomain of an allowed origin is allowed (creator
+	// gateway); other subdomains are not.
+	req = httptest.NewRequest(http.MethodOptions, "/api/v1/me", nil)
+	req.Header.Set("Origin", "https://studio.novelovia.com")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Header().Get("Access-Control-Allow-Origin") != "https://studio.novelovia.com" {
+		t.Error("studio subdomain of allowed origin refused")
+	}
+	req = httptest.NewRequest(http.MethodOptions, "/api/v1/me", nil)
+	req.Header.Set("Origin", "https://evil.novelovia.com")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Error("CORS grant reflected to non-studio subdomain")
+	}
 	// Disallowed origin: no grant, but Vary present.
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
 	req.Header.Set("Origin", "https://evil.example")

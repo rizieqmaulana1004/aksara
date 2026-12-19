@@ -2582,7 +2582,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-5">
                 {recommendations.map((novel) => (
                   <li key={novel.slug}>
-                    <Link href={`/novel/${novel.slug}`} className="group block">
+                    <Link href={`/novel/${novel.id}`} className="group block">
                       <span className="block">
                         <NovelCover
                           title={novel.title}

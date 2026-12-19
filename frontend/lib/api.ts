@@ -2065,6 +2065,7 @@ export async function deleteComment(
 export type HeroSlideKind = "event" | "marketplace" | "custom" | "novel" | "banner";
 
 export interface HeroSlideNovel {
+  id?: string;
   slug: string;
   title: string;
   author: string;
@@ -2144,6 +2145,7 @@ interface ApiHeroSlide {
   novel_slug?: string | null;
   image_url?: string | null;
   novel?: {
+    id?: string;
     slug: string;
     title: string;
     author?: string | null;
@@ -2194,6 +2196,7 @@ function toAdminHeroSlide(api: ApiHeroSlide): AdminHeroSlide {
     imageUrl: resolveCoverUrl(api.image_url ?? null),
     novel: api.novel
       ? {
+          id: api.novel.id,
           slug: api.novel.slug,
           title: api.novel.title,
           author: api.novel.author ?? "",

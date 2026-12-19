@@ -256,7 +256,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
           <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
         </div>
         <h1 className="aks-page-title mt-3 break-words text-balance">
-          <Link href={`/novel/${job.novel.slug}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
+          <Link href={`/novel/${job.novel.id}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
             {job.novel.title}
           </Link>
         </h1>

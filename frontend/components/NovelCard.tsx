@@ -61,7 +61,7 @@ export function NovelCard({
   return (
     <article className="group flex h-full min-w-0 flex-col">
       <Link
-        href={`/novel/${novel.slug}`}
+        href={`/novel/${novel.id}`}
         aria-label={`${novel.title}${adult ? " (18+)" : ""}, ${t.ratingLabel} ${rating}, ${formatCount(novel.readsCount, lang)} ${t.readersLabel}, ${formatCount(novel.likesCount, lang)} ${t.likesLabel} — ${t.viewDetail}`}
         className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
       >

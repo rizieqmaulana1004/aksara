@@ -397,7 +397,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           />
         </div>
         <h1 className="aks-page-title mt-3 break-words text-balance">
-          <Link href={`/novel/${contract.novel.slug}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
+          <Link href={`/novel/${contract.novel.id}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
             {contract.novel.title}
           </Link>
         </h1>
@@ -411,7 +411,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           <p className="mt-2 text-sm">
             {`${t.ctTranslatedNovel}: `}
             <Link
-              href={`/novel/${contract.translatedNovel.slug}`}
+              href={`/novel/${contract.translatedNovel.id}`}
               className="aks-link"
             >
               {contract.translatedNovel.title}

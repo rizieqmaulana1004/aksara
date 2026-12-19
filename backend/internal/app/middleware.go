@@ -514,10 +514,17 @@ func isLoopbackRequestHost(hostPort string) bool {
 
 // cors is a strict allowlist: only exact origins from CORS_ALLOWED_ORIGINS
 // get CORS headers. No wildcard, no reflection of arbitrary origins.
+// One derived exception (Rizieq, 2026-12-19): the studio subdomain
+// of an allowed origin (studio.<allowed host>, same scheme+port)
+// is allowed too, so studio.dunianaskah.my.id works without a
+// second env entry; listing it explicitly also works.
 func (s *server) cors(next http.Handler) http.Handler {
 	allowed := map[string]bool{}
 	for _, o := range s.cfg.CORSOrigins {
 		allowed[o] = true
+		if i := strings.Index(o, "://"); i >= 0 {
+			allowed[o[:i+3]+"studio."+o[i+3:]] = true
+		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")

@@ -43,6 +43,8 @@ import { routeGuardAction } from "@/lib/staffGuard";
 import { isWritingEditorPath } from "@/lib/studioShell";
 import { formatCompactCount } from "@/lib/compactCount";
 import { formatCount, useI18n } from "@/lib/i18n";
+import { internalPathForStudioHost } from "@/lib/studioHost";
+import { useStudioHost } from "@/components/useStudioHost";
 
 /* ---------- flat stroke icons (18-20px, 1.75 stroke, currentColor) ---------- */
 
@@ -144,6 +146,7 @@ function useNavItems(): NavItem[] {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const pathname = usePathname();
+  const { onStudioHost, rootHref } = useStudioHost();
   // Staff console (Batch D): admin/super_admin accounts get the
   // console surface only — the ordinary reader/writer sidebar
   // (Beranda, Library, Marketplace, Studio, …) is hidden so staff
@@ -162,6 +165,16 @@ function useNavItems(): NavItem[] {
         icon: ICONS.admin,
         active: pathname.startsWith("/admin"),
       },
+    ];
+  }
+  // Studio subdomain (Rizieq, 2026-12-19): nav is the creator
+  // area with short URLs; Beranda points back to the root domain.
+  if (onStudioHost) {
+    return [
+      { href: "/", label: t.navStudio, shortLabel: t.navStudio, icon: ICONS.studio, active: pathname === "/" || pathname.startsWith("/writer") || pathname.startsWith("/editor") || pathname.startsWith("/translator") || pathname.startsWith("/illustrator") || pathname.startsWith("/voice") },
+      { href: "/jobs", label: t.navMarketplace, shortLabel: t.navMarketplace, icon: ICONS.marketplace, active: pathname.startsWith("/jobs") },
+      { href: "/contracts", label: t.navContracts, shortLabel: t.navContracts, icon: ICONS.contracts, active: pathname.startsWith("/contracts") },
+      { href: rootHref("/"), label: t.navHome, shortLabel: t.navHome, icon: ICONS.home, active: false },
     ];
   }
   return [
@@ -430,6 +443,7 @@ function SlimFooter() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const pathname = usePathname();
+  const { href: creatorHrefForHost, rootHref, onStudioHost } = useStudioHost();
   const year = new Date().getFullYear();
   // Reader: footer ramping satu baris (audit UI 2026-12-16) —
   // bukan sitemap setelah bab; padding bawah memberi ruang bar
@@ -543,12 +557,16 @@ function SlimFooter() {
                           resolve, so it spun forever in the footer.
                           Plain Link for anchors, pending feedback
                           only for real route changes. */}
-                      {link.href.includes("#") ? (
+                      {onStudioHost && ["/", "/jelajahi", "/jelajahi?sort=popular", "/jelajahi?sort=updated", "/komunitas", "/acara"].includes(link.href) ? (
+                        <a href={rootHref(link.href)} className={className}>
+                          {link.label}
+                        </a>
+                      ) : link.href.includes("#") ? (
                         <Link href={link.href} className={className}>
                           {link.label}
                         </Link>
                       ) : (
-                        <PendingLink href={link.href} className={className}>
+                        <PendingLink href={creatorHrefForHost(link.href)} className={className}>
                           {link.label}
                         </PendingLink>
                       )}
@@ -591,11 +609,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const pathname = usePathname();
+  const { onStudioHost, href: creatorHrefForHost } = useStudioHost();
+  // On studio.<domain> the browser URL is short (/writer); guard,
+  // bottom-nav and titles reason about the internal route.
+  const internalPathname =
+    (onStudioHost && internalPathForStudioHost(pathname)) || pathname;
   const profileRef = useRef<HTMLDivElement>(null);
   const isStaff = isAdminRole(user?.role);
   // Phone bottom nav (lib/mobileNav.ts): staff/reader/chat/auth/
   // admin surfaces keep their own bottom edge instead.
-  const showBottomNav = shouldShowMobileBottomNav(pathname, isStaff);
+  const showBottomNav = shouldShowMobileBottomNav(internalPathname, isStaff);
   const router = useRouter();
   // Route guard (audit P1-4): staff on the ordinary surface and
   // guests on protected routes redirect instead of rendering a
@@ -606,17 +629,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   // staff (their staff card is already honest).
   const guard =
     !loading && pathname
-      ? routeGuardAction(user?.role ?? null, pathname)
+      ? routeGuardAction(user?.role ?? null, internalPathname)
       : null;
   useEffect(() => {
     if (loading || !pathname) return;
     const action = routeGuardAction(
       user?.role ?? null,
-      pathname,
+      internalPathname,
       window.location.search,
     );
     if (action) router.replace(action.to);
-  }, [loading, pathname, user?.role, router]);
+  }, [loading, pathname, internalPathname, user?.role, router]);
   // Explanation banner after a staff redirect lands on /admin
   // (?staff_redirect=1): say why, don't silently teleport.
   const [staffNotice, setStaffNotice] = useState(false);
@@ -645,7 +668,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // localized title and are skipped here.
   useEffect(() => {
     if (!pathname) return;
-    if (pathname === "/") {
+    if (pathname === "/" && !onStudioHost) {
       document.title = t.homeTabTitle;
       return;
     }
@@ -671,23 +694,23 @@ export function AppShell({ children }: { children: ReactNode }) {
       "/admin": t.navAdmin,
     };
     const entry =
-      titles[pathname] ??
-      (pathname.startsWith("/marketplace/jobs/")
+      titles[internalPathname] ??
+      (internalPathname.startsWith("/marketplace/jobs/")
         ? t.tabMarketplaceJob
-        : pathname.startsWith("/contracts/")
+        : internalPathname.startsWith("/contracts/")
           ? t.tabContractDetail
-          : pathname.startsWith("/admin/")
+          : internalPathname.startsWith("/admin/")
             ? t.navAdmin
             : null);
     if (entry) document.title = `${entry} — Novelovia`;
-  }, [pathname, t]);
+  }, [pathname, internalPathname, onStudioHost, t]);
 
   // Ctrl/Cmd+K opens the search card from anywhere.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       // The writing editor is outside the shell; leave Ctrl+K alone there.
       // Staff have no catalogue search (console-only accounts).
-      if (isWritingEditorPath(pathname) || isStaff) return;
+      if (isWritingEditorPath(internalPathname) || isStaff) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpenMenu(null);
@@ -696,7 +719,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [pathname, isStaff]);
+  }, [internalPathname, isStaff]);
 
   // Dropdowns: close on outside click / Escape.
   useEffect(() => {
@@ -738,7 +761,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Dedicated writing editor: full-screen page outside the normal
   // shell (no top bar / sidebar / footer). Hooks above run regardless.
   // The guard still applies: staff/guests never see the editor shell.
-  if (isWritingEditorPath(pathname)) {
+  if (isWritingEditorPath(internalPathname)) {
     return guardPlaceholder ?? <>{children}</>;
   }
 
@@ -962,13 +985,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                           Pekerjaan, routes unchanged. Guests never
                           see this menu; staff stay console-only. */}
                       {!isAdminRole(user.role) && (
-                        <Link href="/studio" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <Link href={creatorHrefForHost("/studio")} onClick={() => setOpenMenu(null)} className={menuItemClass}>
                           <NavIcon path={ICONS.studio} />
                           {t.navStudio}
                         </Link>
                       )}
                       {!isAdminRole(user.role) && (
-                        <Link href="/marketplace" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <Link href={creatorHrefForHost("/marketplace")} onClick={() => setOpenMenu(null)} className={menuItemClass}>
                           <NavIcon path={ICONS.marketplace} />
                           {t.navMarketplace}
                         </Link>

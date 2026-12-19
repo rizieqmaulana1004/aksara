@@ -57,6 +57,7 @@ const SWIPE_THRESHOLD_PX = 48;
  */
 function NovelHeroLayout({
   slug,
+  urlKey,
   title,
   coverUrl,
   coverAuthor,
@@ -67,7 +68,10 @@ function NovelHeroLayout({
   meta,
   readChapter = 1,
 }: {
+  /** Library lookup key (slug). */
   slug: string;
+  /** Public URL key: opaque novel ID when known. */
+  urlKey?: string;
   title: string;
   coverUrl: string | null;
   coverAuthor?: string;
@@ -146,14 +150,14 @@ function NovelHeroLayout({
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
             {bacaChapter !== null && bacaChapter > 0 && (
               <Link
-                href={`/novel/${slug}/chapter/${bacaChapter}`}
+                href={`/novel/${urlKey ?? slug}/chapter/${bacaChapter}`}
                 className="aks-btn-primary whitespace-nowrap px-6"
               >
                 {`${t.readNow} →`}
               </Link>
             )}
             <Link
-              href={`/novel/${slug}`}
+              href={`/novel/${urlKey ?? slug}`}
               className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-md border border-white/50 px-5 text-sm font-semibold text-white transition hover:bg-white/10"
             >
               {t.viewDetail}
@@ -171,6 +175,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
   return (
     <NovelHeroLayout
       slug={novel.slug}
+      urlKey={novel.id}
       title={novel.title}
       coverUrl={novel.coverUrl}
       coverAuthor={novel.author.displayName}
@@ -282,6 +287,7 @@ function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
   return (
     <NovelHeroLayout
       slug={novel.slug}
+      urlKey={novel.id}
       title={novel.title}
       coverUrl={novel.coverUrl}
       coverAuthor={novel.author}

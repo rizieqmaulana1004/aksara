@@ -1,9 +1,12 @@
 "use client";
 
-// Studio hub (/studio) + Writer studio (/studio/writer) — UI
-// consistency audit 2026-12-16. The Hub contains ONLY (Maulana,
-// 2026-12-17): (1) Masuk Studio cards for each job studio and
-// (2) the universal earnings chart. Nothing else. Writer-specific
+// Studio hub (/studio, studio.<domain>/ ) + Writer studio
+// (/studio/writer, studio.<domain>/writer). The hub is the
+// creator gateway (Rizieq, 2026-12-19 rombak total): greeting +
+// balance/month earnings + primary action, role doors (active
+// first), attention blocks that only render with real content
+// (contracts, incoming applications, fanfic offers, scheduled
+// releases), and the universal earnings chart. Writer-specific
 // blocks (today's stats, novel performance, writer contracts) live
 // in /studio/writer (Maulana, 2026-12-17). It has NO section sidebar
 // and no embedded writer/worker dashboards anymore; old
@@ -47,16 +50,21 @@ import {
   fetchMyCoverContracts,
   fetchEarningsBreakdown,
   fetchEarningsSeries,
+  fetchMyFanficOffers,
   fetchMyNovels,
+  fetchScheduledChapters,
   fetchStudioChapters,
   type EarningsBreakdown,
   type EarningsRange,
   type EarningsSeries,
+  type FanficOffer,
   type NovelDocument,
+  type ScheduledChapter,
   type StudioChapterMeta,
   type StudioNovel,
 } from "@/lib/studio";
-import { fetchMyContracts, type Contract } from "@/lib/marketplace";
+import { fetchJobs, fetchMyContracts, type Contract, type Job } from "@/lib/marketplace";
+import { useStudioHost } from "@/components/useStudioHost";
 import {
   EARNINGS_CATEGORIES,
   EARNINGS_CATEGORY_COLORS,
@@ -303,7 +311,8 @@ export function StudioHubClient({
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
   const h2 = useHub2Text();
-  const { user, loading: authLoading, setBalance } = useAuth();
+  const { user, loading: authLoading, balance, setBalance } = useAuth();
+  const { href: creatorHrefForHost } = useStudioHost();
   const router = useRouter();
   const [writerLoc, setWriterLoc] = useState<WriterLocation>({
     tab: "home",
@@ -367,6 +376,14 @@ export function StudioHubClient({
     AudiobookProject[] | null
   >(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // Creator-gateway attention data (hub only): incoming job
+  // applications, fanfic offers, scheduled releases, and this
+  // calendar month's earnings. Each block renders only when it
+  // has real content; failures hide the block, never fake it.
+  const [incomingJobs, setIncomingJobs] = useState<Job[]>([]);
+  const [fanficOffers, setFanficOffers] = useState<FanficOffer[]>([]);
+  const [scheduled, setScheduled] = useState<ScheduledChapter[]>([]);
+  const [monthEarnings, setMonthEarnings] = useState<number | null>(null);
   const navigateWriter = useCallback((loc: WriterLocation) => {
     setWriterLoc(loc);
     window.history.pushState(null, "", writerLocationUrl(loc));
@@ -566,6 +583,57 @@ export function StudioHubClient({
       cancelled = true;
     };
   }, [userId, reloadKey]);
+
+  useEffect(() => {
+    if (!userId || isWriterStudio) return;
+    let cancelled = false;
+    fetchJobs()
+      .then((jobs) => {
+        if (!cancelled) {
+          setIncomingJobs(
+            jobs.filter((j) => j.writer.id === userId && j.bidCount > 0),
+          );
+        }
+      })
+      .catch(() => undefined);
+    fetchMyFanficOffers()
+      .then((offers) => {
+        if (!cancelled) {
+          setFanficOffers(
+            offers.filter(
+              (o) =>
+                o.direction === "incoming" &&
+                (o.status === "pending" || o.status === "countered"),
+            ),
+          );
+        }
+      })
+      .catch(() => undefined);
+    fetchScheduledChapters(3)
+      .then((rows) => {
+        if (!cancelled) setScheduled(rows);
+      })
+      .catch(() => undefined);
+    fetchEarningsSeries(30)
+      .then((value) => {
+        if (cancelled) return;
+        // Calendar month in Asia/Jakarta, matching series dates.
+        const key = `${new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Jakarta",
+          year: "numeric",
+          month: "2-digit",
+        }).format(new Date())}-`;
+        setMonthEarnings(
+          value.points
+            .filter((point) => point.date.startsWith(key))
+            .reduce((sum, point) => sum + point.coins, 0),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, isWriterStudio, reloadKey]);
 
   const continueTarget = useMemo(() => {
     if (!novels || novels.length === 0) return null;
@@ -1589,24 +1657,353 @@ export function StudioHubClient({
     </section>
   );
 
-  // Hub = ONLY Masuk Studio cards + universal earnings chart
-  // (Maulana, 2026-12-17). No greeting, no other blocks; writer
-  // stats/performance/contracts live in /studio/writer.
+  // Creator gateway (Rizieq, 2026-12-19): greeting + money at a
+  // glance + one primary action, role doors active-first, then
+  // attention blocks that render only with real content, then
+  // the universal earnings chart. Desktop: attention blocks two
+  // per row; phone: one column. Rata halaman throughout.
+  const sortedHubRoles = [...hubRoles].sort(
+    (a, b) => Number(b.active) - Number(a.active),
+  );
+  const isCreator =
+    user.classification === "creator" ||
+    user.accountType === "creator" ||
+    hubRoles.some((role) => role.active);
+  const penName = user.penName?.trim() || user.displayName;
+  const primaryAction = continueTarget
+    ? {
+        href: creatorHrefForHost(
+          `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`,
+        ),
+        label: t.wr2Continue,
+      }
+    : openContracts.length + openCover.length + openAudio.length > 0
+      ? { href: "/contracts", label: t.hubDashViewAllContracts }
+      : hubRoles.some((role) => role.active)
+        ? {
+            href: creatorHrefForHost(
+              hubRoles.find((role) => role.active)?.studioHref ?? "/studio",
+            ),
+            label:
+              hubRoles.find((role) => role.active)?.openLabel ?? t.navStudio,
+          }
+        : {
+            href: creatorHrefForHost("/studio/novels/new"),
+            label: t.wr2Create,
+          };
+  const roleStat = (role: HubRole): string | null => {
+    if (!role.active) return null;
+    if (role.section === "writer") {
+      return s2("hubWorksCount", "{count} karya", "{count} works", {
+        count: formatCount(novels?.length ?? 0, lang),
+      });
+    }
+    const queue =
+      queues !== null && queues !== "error" ? queues[role.section] : null;
+    if (queue && queue.open > 0) {
+      return s2(
+        "hubContractsRunning",
+        "{count} kontrak jalan",
+        "{count} running contracts",
+        { count: formatCount(queue.open, lang) },
+      );
+    }
+    return null;
+  };
+  const incomingBidCount = incomingJobs.reduce(
+    (sum, job) => sum + job.bidCount,
+    0,
+  );
+  const attentionBlocks: ReactNode[] = [];
+  if (openContracts.length + openCover.length + openAudio.length > 0) {
+    attentionBlocks.push(
+      <section
+        key="contracts"
+        aria-label={t.hubDashContractsTitle}
+        className="min-w-0"
+      >
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 className="aks-h2">{t.hubDashContractsTitle}</h2>
+          <PendingLink
+            href="/contracts"
+            className="aks-link ml-auto text-sm font-semibold"
+          >
+            {t.hubDashViewAllContracts}
+          </PendingLink>
+        </div>
+        <ul className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
+          {openContracts.slice(0, 4).map((contract) => (
+            <li key={contract.id}>
+              <PendingLink
+                href={`/contracts/${contract.id}`}
+                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
+                    {contract.novel.title}
+                  </span>
+                  <span className="aks-meta block truncate">
+                    {contract.type === "editor"
+                      ? t.mpTypeEditor
+                      : t.mpTranslator}
+                    {" · "}
+                    {contract.writer.id === user.id
+                      ? t.hubDashAsWriter
+                      : t.hubDashAsWorker}
+                  </span>
+                </span>
+                <span
+                  className={`shrink-0 text-sm font-semibold tabular-nums ${
+                    (deadlineDays(contract.deadlineAt) ?? 1) < 0
+                      ? "text-danger dark:text-danger-bright"
+                      : "text-ink/70 dark:text-white/70"
+                  }`}
+                >
+                  {deadlineLabel(contract.deadlineAt)}
+                </span>
+              </PendingLink>
+            </li>
+          ))}
+          {openCover.slice(0, 2).map((contract) => (
+            <li key={contract.id}>
+              <PendingLink
+                href={creatorHrefForHost("/studio/illustrator")}
+                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
+                    {contract.novel.title}
+                  </span>
+                  <span className="aks-meta block truncate">
+                    {t.hubDashCoverContract}
+                  </span>
+                </span>
+                <span className="aks-badge shrink-0">
+                  {contractStatusLabel(contract.status)}
+                </span>
+              </PendingLink>
+            </li>
+          ))}
+          {openAudio.slice(0, 2).map((project) => (
+            <li key={project.id}>
+              <PendingLink
+                href={creatorHrefForHost("/studio/voice")}
+                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
+                    {project.novel.title}
+                  </span>
+                  <span className="aks-meta block truncate">
+                    {t.hubDashAudiobook}
+                    {" · "}
+                    {`${formatCount(project.deliveredChapters, lang)}/${formatCount(project.chaptersCount, lang)} ${t.chapters}`}
+                  </span>
+                </span>
+                <span className="aks-badge shrink-0">
+                  {contractStatusLabel(project.status)}
+                </span>
+              </PendingLink>
+            </li>
+          ))}
+        </ul>
+      </section>,
+    );
+  }
+  if (incomingJobs.length > 0) {
+    attentionBlocks.push(
+      <section
+        key="applications"
+        aria-label={s2(
+          "hubIncomingApplications",
+          "Lamaran masuk",
+          "Incoming applications",
+        )}
+        className="min-w-0"
+      >
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 className="aks-h2">
+            {s2("hubIncomingApplications", "Lamaran masuk", "Incoming applications")}
+          </h2>
+          <span className="aks-badge ml-auto tabular-nums">
+            {formatCount(incomingBidCount, lang)}
+          </span>
+        </div>
+        <ul className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
+          {incomingJobs.slice(0, 4).map((job) => (
+            <li key={job.id}>
+              <PendingLink
+                href={creatorHrefForHost(`/marketplace/jobs/${job.id}`)}
+                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
+                    {job.novel.title}
+                  </span>
+                  <span className="aks-meta block truncate">
+                    {job.type === "editor" ? t.mpTypeEditor : t.mpTranslator}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums text-ink/70 dark:text-white/70">
+                  {s2(
+                    "hubApplicationsCount",
+                    "{count} lamaran",
+                    "{count} applications",
+                    { count: formatCount(job.bidCount, lang) },
+                  )}
+                </span>
+              </PendingLink>
+            </li>
+          ))}
+        </ul>
+      </section>,
+    );
+  }
+  if (fanficOffers.length > 0) {
+    attentionBlocks.push(
+      <section
+        key="fanfic"
+        aria-label={s2("hubFanficOffers", "Tawaran fanfic", "Fanfic offers")}
+        className="min-w-0"
+      >
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 className="aks-h2">
+            {s2("hubFanficOffers", "Tawaran fanfic", "Fanfic offers")}
+          </h2>
+          <span className="aks-badge ml-auto tabular-nums">
+            {formatCount(fanficOffers.length, lang)}
+          </span>
+        </div>
+        <ul className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
+          {fanficOffers.slice(0, 4).map((offer) => (
+            <li key={offer.id}>
+              <PendingLink
+                href={creatorHrefForHost("/studio/writer?tab=works&part=fanfic")}
+                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
+                    {offer.fanficTitle}
+                  </span>
+                  <span className="aks-meta block truncate">
+                    {offer.fanficAuthorName}
+                    {" · "}
+                    {offer.originalTitle}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums text-ink/70 dark:text-white/70">
+                  {`${offer.proposedAuthorSharePercent}%`}
+                </span>
+              </PendingLink>
+            </li>
+          ))}
+        </ul>
+      </section>,
+    );
+  }
+  if (scheduled.length > 0) {
+    attentionBlocks.push(
+      <section
+        key="scheduled"
+        aria-label={s2(
+          "hubScheduledSoon",
+          "Jadwal rilis terdekat",
+          "Upcoming releases",
+        )}
+        className="min-w-0"
+      >
+        <h2 className="aks-h2">
+          {s2("hubScheduledSoon", "Jadwal rilis terdekat", "Upcoming releases")}
+        </h2>
+        <ul className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
+          {scheduled.slice(0, 3).map((row) => (
+            <li key={row.chapterId}>
+              <PendingLink
+                href={creatorHrefForHost("/studio/writer?tab=works")}
+                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
+                    {row.novelTitle}
+                  </span>
+                  <span className="aks-meta block truncate">
+                    {formatChapterTitle(row.chapterLabel, row.number, row.title)}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums text-ink/70 dark:text-white/70">
+                  {new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-GB", {
+                    timeZone: "Asia/Jakarta",
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }).format(new Date(row.scheduledAt))}
+                </span>
+              </PendingLink>
+            </li>
+          ))}
+        </ul>
+      </section>,
+    );
+  }
+
   const summaryContent = (
     <div>
-      <section aria-label={t.studioRolesTitle}>
+      <section
+        aria-label={t.navStudio}
+        className="flex flex-wrap items-end gap-x-6 gap-y-4 pt-6 sm:pt-8"
+      >
+        <div className="min-w-0 flex-1 basis-64">
+          <p className="aks-stat-label">
+            {isCreator
+              ? "Creator"
+              : s2("hubStartCreator", "Mulai jadi Creator", "Start as a Creator")}
+          </p>
+          <h1 className="aks-page-title mt-1 break-words">{penName}</h1>
+          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
+            <div>
+              <dt className="aks-stat-label">{t.yourBalance}</dt>
+              <dd className="aks-stat-num mt-0.5 tabular-nums">
+                {balance === null
+                  ? "…"
+                  : `${formatCount(balance, lang)} ${t.coins}`}
+              </dd>
+            </div>
+            <div>
+              <dt className="aks-stat-label">
+                {s2(
+                  "hubEarningsThisMonth",
+                  "Penghasilan bulan ini",
+                  "Earnings this month",
+                )}
+              </dt>
+              <dd className="aks-stat-num mt-0.5 tabular-nums">
+                {monthEarnings === null
+                  ? "…"
+                  : `${formatCount(monthEarnings, lang)} ${t.coins}`}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <PendingLink href={primaryAction.href} className="aks-btn-primary shrink-0">
+          {primaryAction.label}
+        </PendingLink>
+      </section>
+
+      <section aria-label={t.studioRolesTitle} className="mt-8">
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
-          {hubRoles.map((role) => {
+          {sortedHubRoles.map((role) => {
             const queue =
               role.section !== "writer" &&
               queues !== null &&
               queues !== "error"
                 ? queues[role.section]
                 : null;
+            const stat = roleStat(role);
             return (
               <li key={role.section} className="min-w-0">
                 <PendingLink
-                  href={role.studioHref}
+                  href={creatorHrefForHost(role.studioHref)}
                   aria-label={`${role.openLabel} — ${role.active ? t.studioActive : t.studioInactive}`}
                   className={`aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-2 py-3 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3 ${
                     role.active
@@ -1650,6 +2047,11 @@ export function StudioHubClient({
                       />
                       {role.active ? t.studioActive : t.studioInactive}
                     </span>
+                    {stat && (
+                      <span className="aks-meta mt-0.5 block truncate">
+                        {stat}
+                      </span>
+                    )}
                   </span>
                 </PendingLink>
               </li>
@@ -1657,23 +2059,46 @@ export function StudioHubClient({
           })}
           <li className="min-w-0">
             <PendingLink
-              href="/marketplace"
+              href={creatorHrefForHost("/marketplace")}
               aria-label={t.studioViewMarketplace}
               className="aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-2 py-3 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3"
             >
+              {incomingBidCount > 0 && (
+                <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
+                  {formatCount(incomingBidCount, lang)}
+                </span>
+              )}
               <span
                 aria-hidden="true"
                 className="flex items-center justify-center text-ice-deep dark:text-ice-bright"
               >
                 <HubRoleIcon section="marketplace" />
               </span>
-              <span className="aks-h3 block max-w-full truncate leading-tight">
-                {t.navMarketplace}
+              <span className="min-w-0">
+                <span className="aks-h3 block max-w-full truncate leading-tight">
+                  {t.navMarketplace}
+                </span>
+                {incomingBidCount > 0 && (
+                  <span className="aks-meta mt-0.5 block truncate">
+                    {s2(
+                      "hubApplicationsCount",
+                      "{count} lamaran",
+                      "{count} applications",
+                      { count: formatCount(incomingBidCount, lang) },
+                    )}
+                  </span>
+                )}
               </span>
             </PendingLink>
           </li>
         </ul>
       </section>
+
+      {attentionBlocks.length > 0 && (
+        <div className="mt-10 grid items-start gap-x-10 gap-y-10 lg:grid-cols-2">
+          {attentionBlocks}
+        </div>
+      )}
 
       {earningsBlockFor(true)}
     </div>
@@ -1815,14 +2240,20 @@ export function StudioHubClient({
     );
   }
 
-  // Hub: cards + earnings chart only, no sidebar, no subtitle,
-  // no writer actions (Maulana, 2026-12-17).
+  // Hub: creator gateway (greeting, role doors, attention,
+  // earnings chart) — Rizieq, 2026-12-19.
   return (
     <div className={studioPageClass}>
-      <StudioHeader title={pageTitle} />
-      <div className="mt-6">
-        {novels === null ? <LoadingCards /> : summaryContent}
-      </div>
+      {novels === null ? (
+        <>
+          <StudioHeader title={pageTitle} />
+          <div className="mt-6">
+            <LoadingCards />
+          </div>
+        </>
+      ) : (
+        summaryContent
+      )}
     </div>
   );
 }

@@ -40,7 +40,7 @@ test("studio entry cards are 4:3 with a big icon and label only", () => {
   assert.ok(section.includes("t.studioInactive"));
 });
 
-test("writer stats/performance/contracts live in writer studio, not hub", () => {
+test("writer stats/performance live in writer studio, not hub", () => {
   const summary = hub.slice(
     hub.indexOf("const summaryContent"),
     hub.indexOf("const commentsContent"),
@@ -60,7 +60,7 @@ test("writer stats/performance/contracts live in writer studio, not hub", () => 
   assert.ok(hub.includes("performance: novelPerfBlock"), "performance in tab Karya");
 });
 
-test("write-new and continue-writing actions live in writer studio, not hub", () => {
+test("continue-writing is the gateway primary action; create lives in writer studio", () => {
   const writer = hub.slice(
     hub.indexOf("if (isWriterStudio)"),
     hub.indexOf("// Hub: cards + earnings chart only"),
@@ -72,29 +72,40 @@ test("write-new and continue-writing actions live in writer studio, not hub", ()
     writerStudio.includes("t.wr2Continue"),
     "continue writing in writer studio",
   );
-  const hubReturn = hub.slice(hub.indexOf("// Hub: cards + earnings chart only"));
-  for (const banned of ["t.studioWriteNew", "t.hubContinueWriting"]) {
-    assert.ok(!hubReturn.includes(banned), `hub must not render ${banned}`);
-  }
+  // Gateway primary action (Rizieq, 2026-12-19): Lanjutkan
+  // Menulis when the author has works.
+  assert.ok(hub.includes("label: t.wr2Continue"), "gateway primary action");
+  const hubReturn = hub.slice(hub.indexOf("// Hub: creator gateway"));
+  assert.ok(!hubReturn.includes("t.studioWriteNew"), "no legacy write-new");
+  assert.ok(!hubReturn.includes("t.hubContinueWriting"), "no legacy continue");
 });
 
-test("hub contains only studio cards and the universal earnings chart", () => {
+test("hub is the creator gateway: greeting, doors, attention, chart", () => {
   const summary = hub.slice(
-    hub.indexOf("const summaryContent"),
+    hub.indexOf("const sortedHubRoles"),
     hub.indexOf("const commentsContent"),
   );
-  // Exactly two blocks: role cards section + earnings chart.
   assert.ok(summary.includes("aria-label={t.studioRolesTitle}"));
   assert.ok(summary.includes("{earningsBlockFor(true)}"));
-  for (const banned of [
-    "t.studioGreeting",
-    "t.hubCreatorPathTitle",
-    "t.hubCreatorPathBody",
-    "{todayBlock}",
-    "{novelPerfBlock}",
-    "{contractsBlock}",
-    "PayoutLinkCard",
+  // Greeting + money + primary action.
+  assert.ok(summary.includes("{penName}"), "greeting uses pen name");
+  assert.ok(summary.includes("t.yourBalance"), "balance at a glance");
+  assert.ok(summary.includes("hubEarningsThisMonth"), "month earnings");
+  assert.ok(summary.includes("{primaryAction.label}"), "primary action");
+  // Active role doors first, with real small stats.
+  assert.ok(hub.includes("sortedHubRoles"), "active roles first");
+  assert.ok(summary.includes("{stat}"), "role stat line");
+  // Attention blocks only with content.
+  for (const block of [
+    "hubIncomingApplications",
+    "hubFanficOffers",
+    "hubScheduledSoon",
+    "attentionBlocks.length > 0",
+    "lg:grid-cols-2",
   ]) {
+    assert.ok(summary.includes(block), `attention ${block}`);
+  }
+  for (const banned of ["{todayBlock}", "{novelPerfBlock}", "PayoutLinkCard"]) {
     assert.ok(!summary.includes(banned), `hub must not render ${banned}`);
   }
   // Hub earnings branch is chart-only; full block stays for writer.
@@ -104,21 +115,13 @@ test("hub contains only studio cards and the universal earnings chart", () => {
   );
   assert.ok(hubEarnings.includes("{earningsChart}"));
   assert.ok(hubEarnings.includes("{earningsRangeToggle}"));
-  for (const banned of [
-    "PayoutLinkCard",
-    "byRole",
-    "earnings.entries",
-    "export.csv",
-    "t.yourBalance",
-  ]) {
+  for (const banned of ["PayoutLinkCard", "byRole", "earnings.entries", "export.csv"]) {
     assert.ok(!hubEarnings.includes(banned), `hub chart must not render ${banned}`);
   }
   const writerEarnings = hub.slice(hub.indexOf("return (\n    <section"));
   assert.ok(writerEarnings.includes("PayoutLinkCard"), "writer keeps payout card");
   assert.ok(writerEarnings.includes("earnings.entries"), "writer keeps entries");
-  // Hub return: title only, no subtitle, no import modal.
-  const hubReturn = hub.slice(hub.indexOf("// Hub: cards + earnings chart only"));
-  assert.ok(!hubReturn.includes("subtitle="), "hub header has no subtitle");
+  const hubReturn = hub.slice(hub.indexOf("// Hub: creator gateway"));
   assert.ok(!hubReturn.includes("{importModal}"), "hub has no import modal");
 });
 

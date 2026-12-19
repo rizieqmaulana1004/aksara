@@ -205,7 +205,7 @@ export function LibraryClient() {
                     </div>
                     <div className="mt-3 flex flex-col gap-2">
                       <Link
-                        href={`/novel/${entry.novel.slug}/chapter/${entry.lastRead?.chapterNumber ?? 1}`}
+                        href={`/novel/${entry.novel.id}/chapter/${entry.lastRead?.chapterNumber ?? 1}`}
                         className="aks-btn-primary aks-btn-sm w-full"
                       >
                         {entry.lastRead

@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  isStudioHostname,
+  rootHostname,
+  studioHostAction,
+} from "./lib/studioHost";
 
 // Real 404s for novel URLs.
 //
@@ -42,6 +47,35 @@ const POSITIVE_TTL_MS = 60_000;
 const NEGATIVE_TTL_MS = 5_000;
 
 const existenceCache = new Map<string, { exists: boolean; expires: number }>();
+
+// Public novel URLs carry the opaque novel ID (UUID), not the
+// title slug (Rizieq, 2026-12-19). Old slug links redirect to
+// the ID URL; the API still resolves slugs, so the lookup below
+// doubles as the existence check.
+const NOVEL_ID_RE =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+async function novelIdForSlug(slug: string): Promise<string | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
+  try {
+    const res = await fetch(
+      `${API_URL}/api/v1/novels/${encodeURIComponent(slug)}`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as {
+      novel?: { id?: string };
+      id?: string;
+    } | null;
+    const id = data?.novel?.id ?? data?.id;
+    return typeof id === "string" && NOVEL_ID_RE.test(id) ? id : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 async function novelExists(slug: string): Promise<boolean> {
   const cached = existenceCache.get(slug);
@@ -87,7 +121,36 @@ function notFoundRewrite(request: NextRequest) {
   return NextResponse.rewrite(url, { status: 404 });
 }
 
+// Studio subdomain (Rizieq, 2026-12-19): studio.<domain> serves
+// the creator gateway at / and short role URLs (/writer, /jobs)
+// rewritten onto the existing /studio/* + /marketplace routes.
+// Long creator URLs canonicalize to short; reader surfaces
+// redirect to the same path on the root domain. The root domain
+// is untouched, so /studio/writer keeps working there.
+function studioHostResponse(request: NextRequest): NextResponse | null {
+  const hostHeader = request.headers.get("host") ?? "";
+  const hostname = hostHeader.split(":")[0] || request.nextUrl.hostname;
+  if (!isStudioHostname(hostname)) return null;
+  const action = studioHostAction(request.nextUrl.pathname);
+  if (action.kind === "next") return null;
+  const url = request.nextUrl.clone();
+  if (action.kind === "rewrite") {
+    url.pathname = action.to;
+    return NextResponse.rewrite(url);
+  }
+  if (action.kind === "redirect-short") {
+    url.pathname = action.to;
+    return NextResponse.redirect(url);
+  }
+  // redirect-root: same path/query on the root domain.
+  url.hostname = rootHostname(hostname);
+  url.pathname = action.to;
+  return NextResponse.redirect(url);
+}
+
 export async function middleware(request: NextRequest) {
+  const studio = studioHostResponse(request);
+  if (studio) return studio;
   const { pathname } = request.nextUrl;
   const chapterMatch = pathname.match(/^\/novel\/([^/]+)\/chapter\/([^/]+)\/?$/);
   const detailMatch = chapterMatch
@@ -113,6 +176,19 @@ export async function middleware(request: NextRequest) {
   } catch {
     return notFoundRewrite(request);
   }
+  if (!NOVEL_ID_RE.test(slug)) {
+    // Legacy slug URL: redirect to the ID URL when the novel
+    // resolves; otherwise fall through to the existence check
+    // (real 404 for unknown slugs, pass-through when API is sick).
+    const id = await novelIdForSlug(slug);
+    if (id) {
+      const url = request.nextUrl.clone();
+      url.pathname = chapterMatch
+        ? `/novel/${id}/chapter/${chapterMatch[2]}`
+        : `/novel/${id}`;
+      return NextResponse.redirect(url, 308);
+    }
+  }
   if (!(await novelExists(slug))) {
     return notFoundRewrite(request);
   }
@@ -120,5 +196,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/novel/:slug", "/novel/:slug/chapter/:number"],
+  // Everything except API/static/assets: the studio-host rules
+  // need the gateway + short paths; novel 404 checks run inside.
+  matcher: ["/((?!api/|_next/|favicon.ico|.*\\..*).*)"],
 };

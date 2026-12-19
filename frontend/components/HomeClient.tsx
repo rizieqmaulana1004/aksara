@@ -151,7 +151,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
   const { t } = useI18n();
   return (
     <Link
-      href={`/novel/${novel.slug}`}
+      href={`/novel/${novel.id}`}
       aria-label={`${novel.title} — ${t.viewDetail}`}
       className="group flex w-full items-center gap-4 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/[0.04]"
     >
@@ -250,7 +250,7 @@ function EditorRow({ novel }: { novel: Novel }) {
   const { t, lang } = useI18n();
   return (
     <Link
-      href={`/novel/${novel.slug}`}
+      href={`/novel/${novel.id}`}
       aria-label={`${novel.title} — ${t.viewDetail}`}
       className="group flex items-start gap-4 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
     >

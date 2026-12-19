@@ -122,6 +122,7 @@ type heroSlide struct {
 // slide so the carousel/admin preview can show cover + title without
 // a second request.
 type heroNovelInfo struct {
+	ID       string  `json:"id"`
 	Slug     string  `json:"slug"`
 	Title    string  `json:"title"`
 	Author   string  `json:"author"`
@@ -156,7 +157,7 @@ const heroSlideAdminCols = heroSlidePublicCols + `,
 	hero_slides.created_at, hero_slides.updated_at`
 
 // Novel join columns appended in list queries (never in RETURNING).
-const heroNovelJoinCols = `, n.slug, n.title, u.display_name, n.genre,
+const heroNovelJoinCols = `, n.id::text, n.slug, n.title, u.display_name, n.genre,
 	n.synopsis, n.cover_url`
 
 const heroNovelJoin = ` LEFT JOIN novels n ON n.slug = hero_slides.novel_slug
@@ -164,16 +165,16 @@ const heroNovelJoin = ` LEFT JOIN novels n ON n.slug = hero_slides.novel_slug
 
 func scanPublicSlide(row pgx.Row) (heroSlide, error) {
 	var sl heroSlide
-	var slug, title, author, genre, synopsis *string
+	var novelID, slug, title, author, genre, synopsis *string
 	var cover *string
 	err := row.Scan(&sl.ID, &sl.Kind, &sl.KickerID, &sl.KickerEN,
 		&sl.TitleID, &sl.TitleEN, &sl.BodyID, &sl.BodyEN,
 		&sl.CTALabelID, &sl.CTALabelEN, &sl.CTAHref,
 		&sl.SecondaryLabelID, &sl.SecondaryLabelEN, &sl.SecondaryHref,
 		&sl.NovelSlug, &sl.ImageURL, &sl.Glyph, &sl.SortOrder,
-		&slug, &title, &author, &genre, &synopsis, &cover)
+		&novelID, &slug, &title, &author, &genre, &synopsis, &cover)
 	if err == nil && slug != nil && title != nil {
-		sl.Novel = &heroNovelInfo{Slug: *slug, Title: *title,
+		sl.Novel = &heroNovelInfo{ID: strOrEmpty(novelID), Slug: *slug, Title: *title,
 			Author: strOrEmpty(author), Genre: strOrEmpty(genre),
 			Synopsis: strOrEmpty(synopsis), CoverURL: cover}
 	}
@@ -215,7 +216,7 @@ func collectAdminSlidesJoined(rows pgx.Rows) ([]adminHeroSlide, error) {
 	slides := []adminHeroSlide{}
 	for rows.Next() {
 		var sl adminHeroSlide
-		var slug, title, author, genre, synopsis, cover *string
+		var novelID, slug, title, author, genre, synopsis, cover *string
 		err := rows.Scan(&sl.ID, &sl.Kind, &sl.KickerID, &sl.KickerEN,
 			&sl.TitleID, &sl.TitleEN, &sl.BodyID, &sl.BodyEN,
 			&sl.CTALabelID, &sl.CTALabelEN, &sl.CTAHref,
@@ -223,12 +224,12 @@ func collectAdminSlidesJoined(rows pgx.Rows) ([]adminHeroSlide, error) {
 			&sl.NovelSlug, &sl.ImageURL, &sl.Glyph, &sl.SortOrder,
 			&sl.IsActive, &sl.StartsAt, &sl.EndsAt,
 			&sl.CreatedBy, &sl.UpdatedBy, &sl.CreatedAt, &sl.UpdatedAt,
-			&slug, &title, &author, &genre, &synopsis, &cover)
+			&novelID, &slug, &title, &author, &genre, &synopsis, &cover)
 		if err != nil {
 			return nil, err
 		}
 		if slug != nil && title != nil {
-			sl.Novel = &heroNovelInfo{Slug: *slug, Title: *title,
+			sl.Novel = &heroNovelInfo{ID: strOrEmpty(novelID), Slug: *slug, Title: *title,
 				Author: strOrEmpty(author), Genre: strOrEmpty(genre),
 				Synopsis: strOrEmpty(synopsis), CoverURL: cover}
 		}
@@ -245,10 +246,10 @@ func (s *server) enrichHeroNovel(ctx context.Context, sl *adminHeroSlide) {
 	}
 	var info heroNovelInfo
 	err := s.pool.QueryRow(ctx,
-		`SELECT n.slug, n.title, u.display_name, n.genre, n.synopsis, n.cover_url
+		`SELECT n.id::text, n.slug, n.title, u.display_name, n.genre, n.synopsis, n.cover_url
 		   FROM novels n JOIN users u ON u.id = n.author_id
 		  WHERE n.slug = $1`, *sl.NovelSlug).
-		Scan(&info.Slug, &info.Title, &info.Author, &info.Genre,
+		Scan(&info.ID, &info.Slug, &info.Title, &info.Author, &info.Genre,
 			&info.Synopsis, &info.CoverURL)
 	if err == nil {
 		sl.Novel = &info

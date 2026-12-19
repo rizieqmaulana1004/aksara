@@ -78,7 +78,7 @@ function NovelRefLine({
     <span className="min-w-0">
       {novel?.slug ? (
         <Link
-          href={`/novel/${novel.slug}`}
+          href={`/novel/${novel.id}`}
           className="font-semibold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
         >
           {title}

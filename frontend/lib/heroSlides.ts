@@ -30,6 +30,7 @@ export interface PromoSlide {
   imageUrl?: string | null;
   /** Recommended novel joined by the API for kind='novel' slides. */
   novel?: {
+    id?: string;
     slug: string;
     title: string;
     author: string;

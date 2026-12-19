@@ -26,6 +26,22 @@ fail fast; `PORT` (default 8080), `CORS_ALLOWED_ORIGINS` (comma-separated
 exact origins, default `http://localhost:3000`), `AUTO_MIGRATE`
 (true/false). See `.env.example` (placeholders only).
 
+### Studio subdomain (studio.<domain>)
+
+The creator gateway also lives on `studio.<domain>` with short
+URLs (`/writer`, `/editor`, `/translator`, `/illustrator`,
+`/voice`, `/jobs`); the root domain keeps `/studio/*` +
+`/marketplace`. Same frontend process serves both hosts.
+Cloudflare Tunnel: add a second public hostname
+`studio.dunianaskah.my.id` -> `http://localhost:3000` (same
+service as the root hostname). CORS: the API automatically
+allows `studio.<host>` for every origin in
+`CORS_ALLOWED_ORIGINS` (same scheme/port), so no extra env entry
+is needed; listing `https://studio.dunianaskah.my.id` explicitly
+also works. Sessions are per-origin localStorage, so users log
+in once on the studio host too (no cross-subdomain SSO yet).
+Locally, `http://studio.localhost:3000` works the same way.
+
 ### Payments (coin purchase, migration 000042)
 
 Provider is **Midtrans Snap**. Keys come ONLY from `backend/.env`
