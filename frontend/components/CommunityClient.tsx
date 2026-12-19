@@ -102,6 +102,7 @@ export function CommunityClient() {
   const [composerNotice, setComposerNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const feedRequestRef = useRef(0);
+  const novelSearchRef = useRef(0);
 
   const loadFirst = useCallback(
     async (deepId: string | null) => {
@@ -145,24 +146,34 @@ export function CommunityClient() {
     void loadFirst(deepPostId);
   }, [loadFirst, deepPostId]);
 
-  // Debounced novel search for the attach panel.
+  // Debounced novel search for the attach panel. Sequence-guarded:
+  // a slow earlier query must never overwrite a newer one's results
+  // (or clear its searching state).
   useEffect(() => {
     if (!novelPanelOpen) return;
     const q = novelQuery.trim();
     if (!q) {
+      novelSearchRef.current += 1;
       setNovelResults(null);
       setNovelSearchError(false);
+      setNovelSearching(false);
       return;
     }
     setNovelSearching(true);
+    const seq = ++novelSearchRef.current;
     const timer = window.setTimeout(() => {
       searchNovels(q)
         .then((result) => {
+          if (novelSearchRef.current !== seq) return;
           setNovelResults(result.novels);
           setNovelSearchError(false);
         })
-        .catch(() => setNovelSearchError(true))
-        .finally(() => setNovelSearching(false));
+        .catch(() => {
+          if (novelSearchRef.current === seq) setNovelSearchError(true);
+        })
+        .finally(() => {
+          if (novelSearchRef.current === seq) setNovelSearching(false);
+        });
     }, 300);
     return () => window.clearTimeout(timer);
   }, [novelPanelOpen, novelQuery]);
@@ -280,7 +291,7 @@ export function CommunityClient() {
                 onChange={(e) => setBody(e.target.value)}
                 placeholder={t["post.composerPlaceholder"]}
                 rows={3}
-                maxLength={5000}
+                maxLength={2000}
                 className="aks-input mt-0 resize-y"
               />
             </label>
@@ -357,7 +368,7 @@ export function CommunityClient() {
                 novelResults.length === 0 ? (
                   <p className="aks-meta mt-2">{t["post.novelSearchEmpty"]}</p>
                 ) : (
-                  <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+                  <ul className="mt-2 max-h-[320px] divide-y divide-ink/[0.07] overflow-y-auto dark:divide-white/[0.07]">
                     {novelResults.map((novel) => (
                       <li key={novel.slug}>
                         <button
@@ -411,7 +422,7 @@ export function CommunityClient() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               className="sr-only"
               aria-label={t["post.addImage"]}
               onChange={(e) => pickImage(e.target.files?.[0] ?? null)}
@@ -435,10 +446,22 @@ export function CommunityClient() {
             >
               <ComposerIcon d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
             </button>
+            {body.length > 1600 && (
+              <span
+                aria-live="polite"
+                className={`ml-auto shrink-0 text-[12px] tabular-nums ${
+                  body.length >= 2000
+                    ? "font-bold text-danger dark:text-danger-bright"
+                    : "text-ink/45 dark:text-white/45"
+                }`}
+              >
+                {body.length}/2000
+              </span>
+            )}
             <button
               type="submit"
               disabled={posting}
-              className="aks-btn-primary ml-auto shrink-0"
+              className={`aks-btn-primary shrink-0 ${body.length > 1600 ? "" : "ml-auto"}`}
             >
               {posting ? t["post.posting"] : t["post.postButton"]}
             </button>

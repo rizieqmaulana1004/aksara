@@ -30,7 +30,7 @@ import {
 function formatDate(iso: string, lang: UiLanguage): string {
   if (!iso) return "—";
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
+  if (Number.isNaN(date.getTime())) return "—";
   return new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
     day: "numeric",
     month: "short",
@@ -175,16 +175,24 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
 
       {loadError ? (
         <ErrorBox message={t["cn.loadError"]} onRetry={() => void load()} />
+      ) : loaded && !order ? (
+        <div className="aks-empty mt-6">
+          <p className="aks-empty-title">{t["cn.orderNotFound"]}</p>
+          <p className="aks-empty-sub">{t["cn.orderNotFoundBody"]}</p>
+          <Link href="/coins?section=orders" className={`${secondaryButtonClass} mt-4`}>
+            {t["cn.checkoutBack"]}
+          </Link>
+        </div>
       ) : !loaded ? (
         <div aria-busy="true" className="aks-skeleton mt-6 h-48" />
       ) : (
         <div className="aks-card aks-card-pad mt-6">
           <dl className="grid gap-3">
             <div className="flex items-center justify-between gap-4">
-              <dt className="aks-meta font-semibold">
+              <dt className="aks-meta min-w-0 break-all font-semibold">
                 {t["cn.orderId"].replace("{id}", orderId)}
               </dt>
-              <dd>
+              <dd className="shrink-0">
                 <StatusBadge
                   label={coinStatusLabel(t, order?.status ?? "pending")}
                   tone={alreadyPaid ? "green" : "ice"}
@@ -204,7 +212,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
                 <div className="flex items-center justify-between gap-4">
                   <dt className="aks-meta font-semibold">
                     {formatDate(order.createdAt, lang)}
-                    {order.provider && ` · ${order.provider}`}
+                    {order.provider && ` · ${order.provider === "midtrans" ? "Midtrans" : order.provider === "sandbox" ? "Sandbox" : order.provider}`}
                   </dt>
                   <dd className="aks-stat-num">
                     {formatIdr(order.priceIdr, lang)}
@@ -217,7 +225,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
           {instructions && (
             <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10">
               <p className="aks-label">{t["cn.checkoutInstructions"]}</p>
-              <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-ink/80 dark:text-white/80">
+              <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink/80 dark:text-white/80">
                 {instructions}
               </p>
             </div>
@@ -249,14 +257,25 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
                 {t["cn.checkoutPaid"]}
               </p>
             ) : order?.provider === "midtrans" ? (
-              <button
-                type="button"
-                disabled={syncing}
-                onClick={() => void onCheckStatus()}
-                className={primaryButtonClass}
-              >
-                {syncing ? t["cn.checkingStatus"] : t["cn.checkStatus"]}
-              </button>
+              <>
+                {order.redirectUrl.startsWith("https://") && (
+                  <a href={order.redirectUrl} className={primaryButtonClass}>
+                    {t["cn.continuePay"]}
+                  </a>
+                )}
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={() => void onCheckStatus()}
+                  className={
+                    order.redirectUrl.startsWith("https://")
+                      ? secondaryButtonClass
+                      : primaryButtonClass
+                  }
+                >
+                  {syncing ? t["cn.checkingStatus"] : t["cn.checkStatus"]}
+                </button>
+              </>
             ) : (
               <button
                 type="button"

@@ -107,7 +107,7 @@ function eventDescription(event: CoinEvent, lang: "id" | "en"): string {
 
 export function EventsClient() {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, setBalance, refreshBalance } = useAuth();
   const [tab, setTab] = useState<EventTab>("ongoing");
   const [tabStates, setTabStates] = useState<
     Record<EventTab, EventTabState>
@@ -129,6 +129,8 @@ export function EventsClient() {
   const [claimNotice, setClaimNotice] = useState("");
   const [claimError, setClaimError] = useState("");
   const seqRef = useRef(0);
+  const tabStatesRef = useRef(tabStates);
+  tabStatesRef.current = tabStates;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -218,10 +220,12 @@ export function EventsClient() {
   };
 
   const onSearchChange = (value: string) => {
-    const next = updateTabState(tab, { q: value });
+    updateTabState(tab, { q: value });
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     searchTimerRef.current = setTimeout(() => {
-      void load(tab, next, true);
+      // Read the newest state: a filter picked during the debounce
+      // window is part of this search, not overwritten by it.
+      void load(tab, tabStatesRef.current[tab], true);
     }, 300);
   };
 
@@ -272,6 +276,8 @@ export function EventsClient() {
     try {
       const result = await claimCoinEvent(event.id);
       patchEvent(event.id, { claimed: true });
+      if (result.balance > 0) setBalance(result.balance);
+      void refreshBalance();
       setClaimNotice(
         t["ev.claimSuccess"].replace(
           "{coins}",
@@ -466,7 +472,7 @@ export function EventsClient() {
 
       <TabPanel idPrefix="event" tabKey={tab} active={tab}>
         <div className="pt-4">
-          {joinError && (
+          {joinError && !detail && (
             <p
               role="alert"
               className="mb-4 text-sm font-medium text-danger dark:text-danger-bright"
@@ -568,7 +574,7 @@ export function EventsClient() {
           closeOnBack
           panelClassName="max-w-lg"
         >
-          <div className="-mx-5 -mt-5 overflow-hidden rounded-t-lg sm:-mx-6 sm:-mt-6">
+          <div className="-mx-5 -mt-5 overflow-hidden rounded-t-lg sm:-mx-6 sm:-mt-6 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4">
             {banner(detail, true)}
           </div>
           <div className="mt-4 flex items-start justify-between gap-3">

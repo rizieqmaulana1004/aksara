@@ -49,7 +49,7 @@ export function ReportButton({
     return (
       <p
         role="status"
-        className={`text-sm font-semibold text-ice-deep dark:text-ice-bright ${className}`}
+        className={`min-w-0 basis-full text-sm font-semibold text-ice-deep dark:text-ice-bright sm:basis-auto ${className}`}
       >
         {t.reportSent}
       </p>
@@ -99,7 +99,7 @@ export function ReportButton({
   return (
     <form
       onSubmit={onSubmit}
-      className={`w-full max-w-md rounded-lg border border-ice-deep/20 bg-ice-soft/60 p-4 dark:border-white/15 dark:bg-white/5 ${className}`}
+      className={`w-full min-w-0 max-w-md basis-full rounded-lg border border-ice-deep/20 bg-ice-soft/60 p-4 dark:border-white/15 dark:bg-white/5 ${className}`}
     >
       <label
         htmlFor={`report-reason-${targetType}-${targetId}`}

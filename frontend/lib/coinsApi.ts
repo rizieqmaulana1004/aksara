@@ -134,6 +134,9 @@ export interface CoinOrder {
   status: string;
   provider: string;
   createdAt: string;
+  /** Stored Midtrans payment page for a still-payable order
+   *  (resume after closing Snap); "" otherwise. */
+  redirectUrl: string;
 }
 
 function toCoinOrder(row: ApiRecord): CoinOrder {
@@ -144,6 +147,7 @@ function toCoinOrder(row: ApiRecord): CoinOrder {
     status: pickString(row, "status") || "pending",
     provider: pickString(row, "provider"),
     createdAt: pickString(row, "created_at"),
+    redirectUrl: pickString(row, "redirect_url"),
   };
 }
 

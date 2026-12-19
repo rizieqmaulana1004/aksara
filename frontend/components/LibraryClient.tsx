@@ -1,12 +1,11 @@
 "use client";
 
-// /library (Maulana, 2026-12-13): saved books in the same simplified
-// cover+title cards; clicking opens the quick-view modal (its library
-// toggle removes the book and the grid updates via LibraryProvider).
-// Each entry with progress shows "Bab X • Y%" + Lanjut Baca.
+// /library: saved books in the standard cover cards; clicking a
+// card opens the novel detail page. Each entry with progress
+// shows its last chapter + percent and a Lanjut Baca button.
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LogoMark } from "@/components/Logo";
 import { NovelCard } from "@/components/NovelCard";
 import { ReadingListsSection } from "@/components/ReadingLists";
@@ -37,6 +36,35 @@ export function LibraryClient() {
   const { entries, loading, loadError, refresh, toggle, pending } = useLibrary();
   const [removeError, setRemoveError] = useState(false);
   const [confirmSlug, setConfirmSlug] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"recent" | "title" | "progress">("recent");
+  // Search + sort once the shelf outgrows one screen; the default
+  // order stays the provider's (most recent activity first).
+  const visibleEntries = useMemo(() => {
+    if (!entries) return [];
+    const q = query.trim().toLowerCase();
+    const filtered = q
+      ? entries.filter(
+          (entry) =>
+            entry.novel.title.toLowerCase().includes(q) ||
+            entry.novel.author.displayName.toLowerCase().includes(q),
+        )
+      : [...entries];
+    if (sort === "title") {
+      filtered.sort((a, b) => a.novel.title.localeCompare(b.novel.title));
+    } else if (sort === "progress") {
+      filtered.sort(
+        (a, b) =>
+          (b.lastRead?.overallPercent ?? -1) -
+          (a.lastRead?.overallPercent ?? -1),
+      );
+    } else {
+      const stamp = (e: (typeof entries)[number]) =>
+        Date.parse(e.lastRead?.updatedAt ?? e.savedAt ?? "") || 0;
+      filtered.sort((a, b) => stamp(b) - stamp(a));
+    }
+    return filtered;
+  }, [entries, query, sort]);
 
   // The provider cache loads once per session; visiting /library is
   // the moment to reconcile it (novels read/auto-saved since, or on
@@ -128,12 +156,12 @@ export function LibraryClient() {
               {(lang === "id"
                 ? [
                     "Buka katalog, lalu pilih novel.",
-                    "Buka novelnya, lalu pilih “Tambah ke Perpustakaan”.",
+                    "Buka novelnya, lalu pilih “Baca Nanti”.",
                     "Novelnya muncul di sini lengkap dengan posisi bacamu.",
                   ]
                 : [
                     "Browse the catalog and pick a novel.",
-                    "Open the novel, then choose “Add to Library”.",
+                    "Open the novel, then choose “Read Later”.",
                     "It will appear here with your reading position.",
                   ]).map((step, i) => (
                 <li key={step} className="flex gap-3 py-3">
@@ -160,6 +188,43 @@ export function LibraryClient() {
           <p className="aks-meta mt-6 tabular-nums">
             {t.libraryCount.replace("{count}", String(entries.length))}
           </p>
+          {entries.length > 4 && (
+            <div className="mt-4 flex gap-2">
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={
+                  lang === "id"
+                    ? "Cari judul atau penulis…"
+                    : "Search title or author…"
+                }
+                aria-label={
+                  lang === "id"
+                    ? "Cari di Perpustakaan"
+                    : "Search your Library"
+                }
+                className="aks-input mt-0 min-w-0 flex-1"
+              />
+              <select
+                value={sort}
+                onChange={(e) =>
+                  setSort(e.target.value as "recent" | "title" | "progress")
+                }
+                aria-label={lang === "id" ? "Urutkan" : "Sort by"}
+                className="aks-input mt-0 w-auto shrink-0"
+              >
+                <option value="recent">
+                  {lang === "id" ? "Terbaru" : "Recent"}
+                </option>
+                <option value="title">
+                  {lang === "id" ? "Judul A–Z" : "Title A–Z"}
+                </option>
+                <option value="progress">
+                  {lang === "id" ? "Progres" : "Progress"}
+                </option>
+              </select>
+            </div>
+          )}
           {removeError && (
             <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
               {lang === "id"
@@ -167,8 +232,24 @@ export function LibraryClient() {
                 : "Could not remove from Library. Please try again."}
             </p>
           )}
+          {visibleEntries.length === 0 ? (
+            <div className="aks-empty mt-6 max-w-xl">
+              <p className="aks-empty-title">
+                {lang === "id"
+                  ? "Tidak ada novel yang cocok."
+                  : "No novels match your search."}
+              </p>
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="aks-btn-secondary mt-5"
+              >
+                {lang === "id" ? "Hapus Pencarian" : "Clear Search"}
+              </button>
+            </div>
+          ) : (
           <div className={`mt-4 ${gridClass}`}>
-            {entries.map((entry) => (
+            {visibleEntries.map((entry) => (
               <NovelCard
                 key={entry.novel.id}
                 novel={entry.novel}
@@ -176,7 +257,7 @@ export function LibraryClient() {
                   // Fixed-height metadata rows so every card in a row
                   // lines up: 2-line label slot, progress track (empty
                   // when unread), then full-width stacked actions.
-                  <div className="mt-3">
+                  <div className="mt-auto pt-3">
                     <p className="aks-meta line-clamp-2 min-h-10">
                       {entry.lastRead ? (
                         <>
@@ -232,14 +313,14 @@ export function LibraryClient() {
                                   .then(() => setConfirmSlug(null))
                                   .catch(() => setRemoveError(true));
                               }}
-                              className="aks-btn-danger aks-btn-sm flex-1"
+                              className="aks-btn-danger aks-btn-sm flex-1 whitespace-nowrap !px-2"
                             >
                               {lang === "id" ? "Ya, Hapus" : "Yes, Remove"}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmSlug(null)}
-                              className="aks-btn-ghost aks-btn-sm flex-1"
+                              className="aks-btn-ghost aks-btn-sm flex-1 whitespace-nowrap !px-2"
                             >
                               {lang === "id" ? "Batal" : "Cancel"}
                             </button>
@@ -249,7 +330,7 @@ export function LibraryClient() {
                         <button
                           type="button"
                           disabled={pending.has(entry.novel.slug)}
-                          aria-label={`${lang === "id" ? "Hapus dari Perpustakaan" : "Remove from Library"}: ${entry.novel.title}`}
+                          aria-label={`${lang === "id" ? "Hapus" : "Remove"}: ${entry.novel.title}`}
                           onClick={() => setConfirmSlug(entry.novel.slug)}
                           className="aks-btn-ghost aks-btn-sm w-full text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright"
                         >
@@ -262,6 +343,7 @@ export function LibraryClient() {
               />
             ))}
           </div>
+          )}
         </>
       ) : null}
       <ReadingListsSection />

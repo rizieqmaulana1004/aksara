@@ -38,7 +38,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { LikeButton } from "@/components/LikeButton";
 import { GiftButton } from "@/components/GiftButton";
 import { ShareNovelButton } from "@/components/ShareNovel";
-import { NovelCover } from "@/components/NovelCover";
+import { NovelCard } from "@/components/NovelCard";
 import { ReportButton } from "@/components/ReportButton";
 import { useAuth } from "@/lib/auth";
 import {
@@ -263,7 +263,7 @@ function CommentList({
         <li
           key={c.id}
           id={`comment-${c.id}`}
-          style={depth ? { marginLeft: depth * 28 } : undefined}
+          style={depth ? { marginLeft: `calc(${depth} * clamp(12px, 4vw, 28px))` } : undefined}
           className={`flex scroll-mt-24 gap-3 py-4 first:pt-0 last:pb-0 ${
             highlightedId === c.id
               ? "-mx-2 rounded-md bg-ice-soft/60 px-2 dark:bg-ice/10"
@@ -478,6 +478,18 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [textWidth, setTextWidth] = useState<"sempit" | "sedang" | "lebar">("sedang");
   const [comfortOpen, setComfortOpen] = useState(false);
   const [chapterSheetOpen, setChapterSheetOpen] = useState(false);
+  const [chapterQuery, setChapterQuery] = useState("");
+  // Opening Daftar Bab lands on the chapter being read instead of
+  // forcing a scroll from bab 1 on long novels.
+  useEffect(() => {
+    if (!chapterSheetOpen) return;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById(`reader-chapter-${currentRef.current}`)
+        ?.scrollIntoView({ block: "center" });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [chapterSheetOpen]);
   // Floating reader bar (Rizieq, 2026-12-18): sinks while
   // scrolling down, rises on scroll up / swipe from bottom edge,
   // same pattern as the home bottom nav.
@@ -2052,8 +2064,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         {insufficientBalance && balance !== null && (
           <p role="status" className="mx-auto mt-2 max-w-sm text-sm leading-6 text-danger dark:text-danger-bright">
             {lang === "id"
-              ? `Kurang ${cost - balance} koin lagi. Beli koin, atau dapatkan koin gratis dari absen harian dan membaca bab sampai selesai.`
-              : `You need ${cost - balance} more coins. Buy coins, or earn free coins from daily check-in and finishing chapters.`}
+              ? `Kurang ${formatCount(cost - balance, lang)} koin lagi. Beli koin, atau dapatkan koin gratis dari absen harian dan membaca bab sampai selesai.`
+              : `You need ${formatCount(cost - balance, lang)} more coins. Buy coins, or earn free coins from daily check-in and finishing chapters.`}
           </p>
         )}
         {mock && (
@@ -2398,55 +2410,56 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               </aside>
             )}
 
-            {/* Compact chapter-end row: like + comments toggle. */}
-            <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
-              {!segment.mock && (
+            {/* Chapter-end actions: even 2x2 grid on phones (4
+                across from sm) instead of ragged centered wraps. */}
+            {!segment.mock && (
+            <div className="mx-auto mt-10 grid w-full max-w-md grid-cols-2 gap-2.5 sm:max-w-2xl sm:grid-cols-4">
               <LikeButton
                 slug={content.novel.slug}
                 initialLikes={content.novel.likesCount}
                 initialLiked={content.novel.likedByMe}
+                className="w-full [&_button]:w-full [&_button]:justify-center"
               />
-              )}
-              {!segment.mock && (
-                <GiftButton
-                  novelSlug={content.novel.slug}
-                  authorId={content.novel.authorId}
-                  authorName={content.novel.authorName}
-                />
-              )}
-              {!segment.mock && (
-                <ShareNovelButton
-                  novel={{
-                    slug: content.novel.slug,
-                    id: content.novel.id || slug,
-                    title: content.novel.title,
-                    authorName: content.novel.authorName ?? "Novelovia",
-                    coverUrl: null,
-                  }}
-                />
-              )}
-              {!segment.mock && (
-                <button
-                  type="button"
-                  aria-expanded={segment.commentsOpen}
-                  onClick={() =>
-                    setSegments((prev) =>
-                      prev.map((s) =>
-                        s.number === segment.number
-                          ? { ...s, commentsOpen: !s.commentsOpen }
-                          : s,
-                      ),
-                    )
-                  }
-                  className="aks-btn-secondary"
-                >
-                  <CommentIcon className="h-5 w-5" />
-                  {user && segment.comments !== null
-                    ? `${t.commentsTitle} (${segment.comments.length})`
-                    : t.commentsTitle}
-                </button>
-              )}
+              <GiftButton
+                novelSlug={content.novel.slug}
+                authorId={content.novel.authorId}
+                authorName={content.novel.authorName}
+                className="aks-btn-secondary w-full whitespace-nowrap !px-2"
+              />
+              <ShareNovelButton
+                className="aks-btn-secondary w-full whitespace-nowrap !px-2"
+                novel={{
+                  slug: content.novel.slug,
+                  id: content.novel.id || slug,
+                  title: content.novel.title,
+                  authorName: content.novel.authorName ?? "Novelovia",
+                  coverUrl: null,
+                }}
+              />
+              <button
+                type="button"
+                aria-expanded={segment.commentsOpen}
+                aria-label={t.commentsTitle}
+                onClick={() =>
+                  setSegments((prev) =>
+                    prev.map((s) =>
+                      s.number === segment.number
+                        ? { ...s, commentsOpen: !s.commentsOpen }
+                        : s,
+                    ),
+                  )
+                }
+                className="aks-btn-secondary w-full whitespace-nowrap !px-2"
+              >
+                <CommentIcon className="h-5 w-5" />
+                {user && segment.comments !== null
+                  ? `${lang === "id" ? "Komen" : "Comments"} (${segment.comments.length})`
+                  : lang === "id"
+                    ? "Komen"
+                    : "Comments"}
+              </button>
             </div>
+            )}
 
             {!segment.mock && segment.commentsOpen && (
               <section id={`chapter-comments-${segment.number}`} aria-label={t.commentsTitle} className="mt-8 scroll-mt-24 border-t border-ink/10 pt-6 dark:border-white/10">
@@ -2583,20 +2596,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               )}
               <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-5">
                 {recommendations.map((novel) => (
-                  <li key={novel.slug}>
-                    <Link href={`/novel/${novel.id}`} className="group block">
-                      <span className="block">
-                        <NovelCover
-                          title={novel.title}
-                          author={novel.author.displayName}
-                          coverUrl={novel.coverUrl}
-                          coverTone={novel.coverTone}
-                        />
-                      </span>
-                      <span className="mt-2.5 line-clamp-2 block font-reader text-[16px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                        {novel.title}
-                      </span>
-                    </Link>
+                  <li key={novel.slug} className="min-w-0">
+                    <NovelCard novel={novel} />
                   </li>
                 ))}
               </ul>
@@ -2650,25 +2651,25 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             type="button"
             aria-haspopup="dialog"
             aria-expanded={chapterSheetOpen}
-            onClick={() => setChapterSheetOpen(true)}
-            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+            onClick={() => { setChapterQuery(""); setChapterSheetOpen(true); }}
+            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-center text-[10px] font-semibold leading-tight text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright min-[360px]:text-[11px]"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-[22px] w-[22px]">
               <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
             </svg>
-            {t.chapterList}
+            <span className="flex min-h-[24px] items-start justify-center">{t.chapterList}</span>
           </button>
           <button
             type="button"
             aria-haspopup="dialog"
             aria-expanded={comfortOpen}
             onClick={() => setComfortOpen(true)}
-            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-center text-[10px] font-semibold leading-tight text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright min-[360px]:text-[11px]"
           >
             <span aria-hidden="true" className="flex h-[22px] items-center font-reader text-[17px] font-bold leading-none">Aa</span>
-            {lang === "id" ? "Pengaturan Baca" : "Reading Settings"}
+            <span className="flex min-h-[24px] items-start justify-center">{lang === "id" ? "Pengaturan Baca" : "Reading Settings"}</span>
           </button>
-          <div className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink/70 dark:text-white/70">
+          <div className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-center text-[10px] font-semibold leading-tight text-ink/70 dark:text-white/70 min-[360px]:text-[11px]">
             {currentSegment && !currentSegment.mock ? (
               <LikeButton
                 slug={currentSegment.content.novel.slug}
@@ -2680,7 +2681,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             ) : (
               <span aria-hidden="true" className="flex h-[22px] items-center text-base">♡</span>
             )}
-            {lang === "id" ? "Like" : "Like"}
+            <span className="flex min-h-[24px] items-start justify-center">{lang === "id" ? "Like" : "Like"}</span>
           </div>
           <button
             type="button"
@@ -2701,10 +2702,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   ?.scrollIntoView({ block: "start", behavior: "smooth" });
               }, 80);
             }}
-            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-center text-[10px] font-semibold leading-tight text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright min-[360px]:text-[11px]"
           >
             <CommentIcon className="h-[22px] w-[22px]" />
-            {lang === "id" ? "Komen" : "Comments"}
+            <span className="flex min-h-[24px] items-start justify-center">{lang === "id" ? "Komen" : "Comments"}</span>
           </button>
         </div>
       </nav>
@@ -2759,10 +2760,39 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   {lang === "id" ? "Belum ada bab terbit." : "No published chapters yet."}
                 </p>
               ) : null}
+              {chapters.length > 20 && (
+                <input
+                  value={chapterQuery}
+                  onChange={(e) => setChapterQuery(e.target.value)}
+                  placeholder={
+                    lang === "id"
+                      ? "Cari nomor atau judul bab…"
+                      : "Search chapter number or title…"
+                  }
+                  aria-label={
+                    lang === "id"
+                      ? "Cari nomor atau judul bab"
+                      : "Search chapter number or title"
+                  }
+                  className="aks-input mt-3"
+                />
+              )}
               <nav aria-label={t.chapterList} className="mt-2">
-                {chapters.map((c) => (
+                {chapters
+                  .filter((c) => {
+                    const q = chapterQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      String(c.number).includes(q) ||
+                      formatChapterTitle(c.chapterLabel, c.number, c.title)
+                        .toLowerCase()
+                        .includes(q)
+                    );
+                  })
+                  .map((c) => (
                   <Link
                     key={c.id}
+                    id={`reader-chapter-${c.number}`}
                     href={`/novel/${slug}/chapter/${c.number}`}
                     aria-current={c.number === currentNumber ? "page" : undefined}
                     onClick={() => setChapterSheetOpen(false)}
@@ -2775,13 +2805,35 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                     <span className="min-w-0 truncate">
                       {formatChapterTitle(c.chapterLabel, c.number, c.title)}
                     </span>
-                    {c.isLocked && (
+                    {c.isLocked ? (
                       <span className="aks-badge shrink-0 bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                        {t.locked}
+                        <span className="hidden min-[480px]:inline">{`${t.locked} · `}</span>
+                        {`${formatCount(c.unlockCostCoins, lang)} ${t.coins}`}
+                      </span>
+                    ) : (
+                      <span className="aks-badge shrink-0 bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
+                        {t.free}
                       </span>
                     )}
                   </Link>
-                ))}
+                  ))}
+                {chapters.length > 0 &&
+                  chapterQuery.trim() !== "" &&
+                  !chapters.some((c) => {
+                    const q = chapterQuery.trim().toLowerCase();
+                    return (
+                      String(c.number).includes(q) ||
+                      formatChapterTitle(c.chapterLabel, c.number, c.title)
+                        .toLowerCase()
+                        .includes(q)
+                    );
+                  }) && (
+                    <p className="aks-empty-sub py-3">
+                      {lang === "id"
+                        ? "Tidak ada bab yang cocok."
+                        : "No matching chapters."}
+                    </p>
+                  )}
               </nav>
             </div>
           </>,

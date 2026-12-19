@@ -29,6 +29,8 @@ function listCopy(lang: "id" | "en") {
         subtitle:
           "Kelompokkan novel ke koleksi buatanmu. Koleksi publik dapat dibagikan dan tampil di profilmu.",
         create: "Buat Koleksi",
+        nameLabel: "Nama koleksi",
+        close: "Tutup",
         namePlaceholder: "Nama koleksi, mis. Favorit Sepanjang Masa",
         descPlaceholder: "Deskripsi singkat (opsional)",
         publicLabel: "Publik — siapa pun bisa melihat",
@@ -53,6 +55,8 @@ function listCopy(lang: "id" | "en") {
         subtitle:
           "Group novels into lists you create. Public lists can be shared and appear on your profile.",
         create: "Create List",
+        nameLabel: "List name",
+        close: "Close",
         namePlaceholder: "List name, e.g. All-Time Favourites",
         descPlaceholder: "Short description (optional)",
         publicLabel: "Public — anyone can view",
@@ -242,7 +246,7 @@ export function ReadingListsSection() {
       {formOpen && (
         <div className="aks-card mt-5 max-w-xl p-4 sm:p-5">
           <label className="aks-label" htmlFor="reading-list-title">
-            {c.title}
+            {c.nameLabel}
           </label>
           <input
             id="reading-list-title"
@@ -327,14 +331,14 @@ export function ReadingListsSection() {
                         type="button"
                         disabled={busyId === list.id}
                         onClick={() => void remove(list)}
-                        className="aks-btn-danger aks-btn-sm flex-1"
+                        className="aks-btn-danger aks-btn-sm flex-1 whitespace-nowrap !px-2"
                       >
                         {c.yesRemove}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmId(null)}
-                        className="aks-btn-ghost aks-btn-sm flex-1"
+                        className="aks-btn-ghost aks-btn-sm flex-1 whitespace-nowrap !px-2"
                       >
                         {c.cancel}
                       </button>
@@ -346,7 +350,7 @@ export function ReadingListsSection() {
                       type="button"
                       disabled={busyId === list.id}
                       onClick={() => void togglePublic(list)}
-                      className="aks-btn-secondary aks-btn-sm"
+                      className="aks-btn-secondary aks-btn-sm flex-1 whitespace-nowrap !px-2"
                     >
                       {list.isPublic ? c.makePrivate : c.makePublic}
                     </button>
@@ -354,7 +358,7 @@ export function ReadingListsSection() {
                       type="button"
                       disabled={busyId === list.id}
                       onClick={() => setConfirmId(list.id)}
-                      className="aks-btn-ghost aks-btn-sm text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10"
+                      className="aks-btn-ghost aks-btn-sm flex-1 whitespace-nowrap !px-2 text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10"
                     >
                       {c.remove}
                     </button>
@@ -440,8 +444,20 @@ export function AddToReadingListModal({
     lang === "id" ? "Tambah ke Koleksi" : "Add to Reading List";
   return (
     <ModalShell label={heading} onClose={onClose} panelClassName="max-w-md">
-      <h3 className="aks-h2">{heading}</h3>
-      <p className="aks-meta mt-1 line-clamp-1">{novelTitle}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="aks-h2">{heading}</h3>
+          <p className="aks-meta mt-1 line-clamp-1">{novelTitle}</p>
+        </div>
+        <button
+          type="button"
+          aria-label={c.close}
+          onClick={onClose}
+          className="aks-icon-btn shrink-0 text-lg"
+        >
+          ×
+        </button>
+      </div>
 
       {saveError && (
         <p role="alert" className="mt-4 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">

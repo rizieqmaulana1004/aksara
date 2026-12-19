@@ -115,7 +115,14 @@ export function UnderlineTabs<T extends string>({
             strokeWidth="1.75"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="h-[18px] w-[18px] shrink-0"
+            className={`h-[18px] w-[18px] shrink-0 ${
+              // With trailing filter/search icons pinned right, the
+              // decorative tab icons are what pushes the second tab
+              // off a 320px phone (Berlangsung|Mendatang + 2x44px
+              // toolbar > 288px content): drop them under 420px so
+              // both labels stay fully visible, no sideways scroll.
+              trailing ? "hidden min-[420px]:block" : ""
+            }`}
           >
             <path d={tab.icon} />
           </svg>

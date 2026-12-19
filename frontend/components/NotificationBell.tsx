@@ -20,7 +20,9 @@ import { relativeTime, useI18n } from "@/lib/i18n";
 import { notificationHref } from "@/lib/notificationHref";
 
 const CATEGORIES: NotificationCategory[] = [
+  "chapters",
   "comments",
+  "community",
   "contracts",
   "marketplace",
   "fanfic",
@@ -40,6 +42,9 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
   const [unread, setUnread] = useState(0);
   const [showPrefs, setShowPrefs] = useState(false);
   const [prefs, setPrefs] = useState<Record<NotificationCategory, boolean> | null>(null);
+  const [prefsLoading, setPrefsLoading] = useState(false);
+  const [prefsError, setPrefsError] = useState(false);
+  const [actionError, setActionError] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
@@ -56,7 +61,9 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
   useEffect(() => {
     void refresh();
     if (!user) return;
-    const timer = window.setInterval(() => void refresh(), 60_000);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 60_000);
     return () => window.clearInterval(timer);
   }, [refresh, user]);
 
@@ -116,6 +123,9 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
       job_alert: t.notifJobAlert,
       talent_invited: t.notifTalentInvited,
       rating_new: t.notifRatingNew,
+      post_like: t.notifPostLike,
+      post_comment: t.notifPostComment,
+      chat_message: t.notifChatMessage,
       chapter_new: t.notifChapterNew,
       fanfic_offer_new: t.notifFanficOfferNew,
       fanfic_offer_accepted: t.notifFanficOfferAccepted,
@@ -143,18 +153,24 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
           timeStyle: "short",
         }).format(new Date(n.payload.suspended_until))
       : "—";
-    return template
-      .replace("{actor}", n.payload.actor_name ?? "—")
-      .replace(
-        "{novel}",
-        n.payload.novel_title ?? n.payload.novel_slug ?? "—",
-      )
-      .replace("{chapter}", String(n.payload.chapter_number ?? "—"))
-      .replace("{amount}", amount === undefined ? "—" : String(amount))
-      .replace("{until}", until)
-      .replace("{message}", message)
-      .replace(/:\s*$/, "")
-      .trim();
+    const fill = (text: string, token: string, value: string) =>
+      text.replace(token, () => value);
+    let out = template;
+    out = fill(out, "{actor}", n.payload.actor_name ?? "—");
+    out = fill(
+      out,
+      "{novel}",
+      n.payload.novel_title ?? n.payload.novel_slug ?? "—",
+    );
+    out = fill(out, "{chapter}", String(n.payload.chapter_number ?? "—"));
+    out = fill(
+      out,
+      "{amount}",
+      amount === undefined ? "—" : String(amount),
+    );
+    out = fill(out, "{until}", until);
+    out = fill(out, "{message}", message);
+    return out.replace(/:\s*$/, "").trim();
   };
 
   const categoryLabel = (category: NotificationCategory): string => {
@@ -167,20 +183,28 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
       cover: t.notifCatCover,
       audiobook: t.notifCatAudiobook,
       chapters: t.notifCatChapters,
+      community: t.notifCatCommunity,
       system: t.notifCatSystem,
     };
     return labels[category];
   };
 
-  const togglePrefs = async () => {
-    setShowPrefs((prev) => !prev);
-    if (!prefs) {
-      try {
-        setPrefs(await fetchNotificationPreferences());
-      } catch {
-        // Keep the panel usable; toggles retry on next open.
-      }
+  const loadPrefs = async () => {
+    setPrefsLoading(true);
+    setPrefsError(false);
+    try {
+      setPrefs(await fetchNotificationPreferences());
+    } catch {
+      setPrefsError(true);
+    } finally {
+      setPrefsLoading(false);
     }
+  };
+
+  const togglePrefs = async () => {
+    const next = !showPrefs;
+    setShowPrefs(next);
+    if (next && !prefs && !prefsLoading) void loadPrefs();
   };
 
   return (
@@ -191,7 +215,11 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
           setOpen((prev) => !prev);
           void refresh();
         }}
-        aria-label={t.notifications}
+        aria-label={
+          unread > 0
+            ? `${t.notifications} — ${t.notifUnreadLabel.replace("{count}", String(unread))}`
+            : t.notifications
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         className="aks-icon-btn relative h-10 w-10 sm:h-11 sm:w-11"
@@ -207,20 +235,27 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
         <div
           role="menu"
           aria-label={t.notifications}
-          className="aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-popover w-auto rounded-lg border border-ink/10 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-[340px] sm:max-w-[calc(100vw-32px)]"
+          className="aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-popover max-h-[calc(100dvh-72px)] w-auto overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-80px)] sm:w-[340px] sm:max-w-[calc(100vw-32px)]"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-ink/[0.08] px-2.5 py-2 dark:border-white/10">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-ink/[0.08] px-2.5 py-2 dark:border-white/10">
             <p className="text-sm font-semibold text-ink dark:text-white">
               {t.notifications}
             </p>
-            <div className="flex gap-1">
+            <div className="ml-auto flex flex-wrap gap-1">
               {unread > 0 && (
                 <button
                   type="button"
                   className="min-h-[40px] rounded-md px-2.5 text-[13px] font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                   onClick={async () => {
-                    setUnread(await markNotificationsRead("all"));
-                    setItems((prev) => prev.map((n) => ({ ...n, read: true })));
+                    setActionError(false);
+                    try {
+                      setUnread(await markNotificationsRead("all"));
+                      setItems((prev) =>
+                        prev.map((n) => ({ ...n, read: true })),
+                      );
+                    } catch {
+                      setActionError(true);
+                    }
                   }}
                 >
                   {t.notifMarkAllRead}
@@ -237,6 +272,36 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
             </div>
           </div>
 
+          {actionError && (
+            <p
+              role="alert"
+              className="border-b border-ink/[0.08] px-2.5 py-2 text-[13px] font-medium text-danger dark:border-white/10 dark:text-danger-bright"
+            >
+              {t.notifActionError}
+            </p>
+          )}
+
+          {showPrefs && !prefs && (
+            <div className="border-b border-ink/[0.08] px-2.5 py-3 dark:border-white/10">
+              {prefsError ? (
+                <p role="alert" className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-danger dark:text-danger-bright">
+                  {t.notifPrefsError}
+                  <button
+                    type="button"
+                    onClick={() => void loadPrefs()}
+                    className="min-h-[40px] rounded-md px-2.5 font-semibold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                  >
+                    {t.retry}
+                  </button>
+                </p>
+              ) : (
+                <p role="status" className="text-[13px] text-ink/55 dark:text-white/55">
+                  {t.mpLoading}
+                </p>
+              )}
+            </div>
+          )}
+
           {showPrefs && prefs && (
             <ul className="border-b border-ink/[0.08] px-2.5 py-1.5 dark:border-white/10">
               {CATEGORIES.map((category) => (
@@ -245,18 +310,20 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
                     {categoryLabel(category)}
                     <input
                       type="checkbox"
-                      checked={prefs[category]}
+                      checked={prefs[category] ?? true}
                       onChange={async (event) => {
                         const enabled = event.target.checked;
                         setPrefs((prev) =>
                           prev ? { ...prev, [category]: enabled } : prev,
                         );
+                        setActionError(false);
                         try {
                           await updateNotificationPreference(category, enabled);
                         } catch {
                           setPrefs((prev) =>
                             prev ? { ...prev, [category]: !enabled } : prev,
                           );
+                          setActionError(true);
                         }
                       }}
                       className="h-[18px] w-[18px] shrink-0 accent-ice-deep"
@@ -285,12 +352,19 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
                     onClick={async () => {
                       setOpen(false);
                       if (!n.read) {
-                        setUnread(await markNotificationsRead([n.id]));
-                        setItems((prev) =>
-                          prev.map((item) =>
-                            item.id === n.id ? { ...item, read: true } : item,
-                          ),
-                        );
+                        try {
+                          setUnread(await markNotificationsRead([n.id]));
+                          setItems((prev) =>
+                            prev.map((item) =>
+                              item.id === n.id
+                                ? { ...item, read: true }
+                                : item,
+                            ),
+                          );
+                        } catch {
+                          // Navigation already happened; the next
+                          // poll reconciles the badge.
+                        }
                       }
                     }}
                     className={`flex items-start gap-2.5 rounded-md px-2.5 py-2 text-sm leading-5 transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06] ${

@@ -487,7 +487,13 @@ type coinOrder struct {
 	RefundedAt          *time.Time      `json:"refunded_at"`
 	CreatedAt           time.Time       `json:"created_at"`
 	UpdatedAt           time.Time       `json:"updated_at"`
-	metadata            json.RawMessage `json:"-"`
+	// RedirectURL is not a column: myCoinOrders fills it from the
+	// stored checkout metadata for the owner's own still-payable
+	// Midtrans order so "Lanjut Bayar" can resume the payment
+	// instead of landing on a check-status-only dead end. Empty
+	// (omitted) everywhere else, including the admin list.
+	RedirectURL string          `json:"redirect_url,omitempty"`
+	metadata    json.RawMessage `json:"-"`
 }
 
 // checkoutFields extracts the stored Snap token / redirect URL.
@@ -1001,6 +1007,10 @@ func (s *server) myCoinOrders(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		o.UserID = "" // own history; no need to echo it back
+		if o.Provider == "midtrans" &&
+			(o.Status == "pending" || o.Status == "unpaid") {
+			_, o.RedirectURL = o.checkoutFields()
+		}
 		orders = append(orders, o)
 	}
 	if err := rows.Err(); err != nil {

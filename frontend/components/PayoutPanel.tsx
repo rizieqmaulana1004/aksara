@@ -22,6 +22,7 @@ import {
 } from "@/lib/payoutApi";
 import { fillPayoutError, payoutErrorInfo } from "@/lib/payoutErrors";
 import { ErrorBox, SuccessBox } from "./MarketplaceUi";
+import { useConfirm } from "./ConfirmDialog";
 import { PendingLink } from "./PendingLink";
 
 function newIdempotencyKey(): string {
@@ -42,6 +43,7 @@ export function PayoutPanel({
   const headingClass = embedded ? "aks-h3" : "aks-section-title";
   const { t, lang } = useI18n();
   const { user } = useAuth();
+  const confirm = useConfirm();
   const [summary, setSummary] = useState<PayoutSummary | null>(null);
   const [payouts, setPayouts] = useState<MyPayout[]>([]);
   const [destination, setDestination] =
@@ -102,7 +104,8 @@ export function PayoutPanel({
     user?.fullName?.trim() || destination?.accountName?.trim() || "";
   const accountName = lockedAccountName || accountNameInput;
 
-  const coinsNum = Number.parseInt(coins, 10);
+  const coinsIsInteger = /^\d+$/.test(coins.trim());
+  const coinsNum = coinsIsInteger ? Number.parseInt(coins, 10) : NaN;
   const estimate =
     summary && Number.isFinite(coinsNum) && coinsNum > 0
       ? coinsNum * summary.settings.rateIdrPerCoin
@@ -130,6 +133,11 @@ export function PayoutPanel({
         ),
       );
     };
+    if (coins.trim() !== "" && !coinsIsInteger) {
+      setNotice(null);
+      setFormError(t["payout.errCoinsInvalid"]);
+      return;
+    }
     if (!Number.isFinite(coinsNum) || coinsNum < summary.settings.minCoins) {
       setNotice(null);
       showSpecific("below_minimum");
@@ -184,7 +192,11 @@ export function PayoutPanel({
   }
 
   async function onCancel(payout: MyPayout) {
-    if (!window.confirm(t["payout.cancelConfirm"])) return;
+    const ok = await confirm(t["payout.cancelConfirm"], {
+      destructive: true,
+      confirmLabel: t["payout.cancel"],
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await cancelPayout(payout.id);
@@ -290,7 +302,7 @@ export function PayoutPanel({
         {stats.map((stat) => (
           <div key={stat.label}>
             <dt className="aks-stat-label">{stat.label}</dt>
-            <dd className="aks-stat-num mt-1">{stat.value}</dd>
+            <dd className="aks-stat-num mt-1 break-words">{stat.value}</dd>
             {stat.hint && (
               <dd className="aks-meta mt-0.5 max-w-xs leading-5">
                 {stat.hint}
@@ -501,7 +513,7 @@ export function PayoutPanel({
               <span className="font-semibold tabular-nums text-ink dark:text-white">
                 {`${formatIdr(payout.amountIdr, lang)} · ${formatCount(payout.coins, lang)} ${t.coins}`}
               </span>
-              <span className="aks-meta">
+              <span className="aks-meta min-w-0 break-words">
                 {payout.destination}
                 {payout.accountName ? ` · ${payout.accountName}` : ""}
                 {" · "}

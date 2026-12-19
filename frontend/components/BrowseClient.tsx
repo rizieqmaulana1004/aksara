@@ -78,6 +78,18 @@ export function BrowseClient({
   const browse = liveActive?.browse ?? ssrBrowse;
   const filtering =
     activeFilterCount(filters) > 0 || filters.sort !== "popular";
+  // Title names the actual view: a keyword search is not a
+  // "filter result", and editor/ranking view-alls keep their
+  // section name instead of reading as a generic filter.
+  const pageTitle = filters.q
+    ? t.browseSearchResults
+    : filters.source === "editor"
+      ? t.editorPick
+      : filters.source === "ranking"
+        ? t.top10Ranking
+        : filtering
+          ? t.browseResults
+          : t.browseTitle;
 
   return (
     <div className="pb-4">
@@ -96,7 +108,7 @@ export function BrowseClient({
             <circle cx="12" cy="12" r="9" />
             <path d="m15.5 8.5-2 5-5 2 2-5z" />
           </svg>
-          {filtering ? t.browseResults : t.browseTitle}
+          {pageTitle}
         </h1>
       </div>
       {(() => {
@@ -128,6 +140,18 @@ export function BrowseClient({
       {browse.length === 0 ? (
         <div className="aks-empty mt-6">
           <p className="aks-empty-title">{t.emptyFeed}</p>
+          {filtering && (
+            <>
+              <p className="aks-empty-sub">{t.browseEmptySub}</p>
+              <button
+                type="button"
+                onClick={() => router.push("/jelajahi")}
+                className="aks-btn-secondary mt-4"
+              >
+                {t.browseClearFilters}
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">

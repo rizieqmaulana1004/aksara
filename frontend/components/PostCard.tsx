@@ -245,15 +245,46 @@ export function PostCard({
     }
   }
 
-  async function onShare() {
-    const url = `${window.location.origin}${postSharePath(post.id)}`;
+  /** Copy the share link; false (with the error shown) on failure.
+   *  The textarea fallback covers insecure contexts where
+   *  navigator.clipboard does not exist. */
+  async function copyLink(url: string): Promise<boolean> {
     try {
-      await navigator.clipboard.writeText(url);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = url;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        area.remove();
+        if (!ok) throw new Error("copy failed");
+      }
     } catch {
       setError(t["post.copyFailed"]);
-      return;
+      return false;
     }
     setNotice(t.linkCopied);
+    return true;
+  }
+
+  async function onShare() {
+    const url = `${window.location.origin}${postSharePath(post.id)}`;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ url });
+      } catch (err) {
+        // Cancelled sheet: nothing shared, nothing counted.
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        // Share sheet unavailable after all: fall through to copy.
+        if (!(await copyLink(url))) return;
+      }
+    } else if (!(await copyLink(url))) {
+      return;
+    }
     setError("");
     // Count the share server-side; optimistic +1, reconciled with
     // the server total, rolled back if the count call fails (the
@@ -683,7 +714,7 @@ export function PostCard({
                     value={commentBody}
                     onChange={(e) => setCommentBody(e.target.value)}
                     placeholder={t["post.commentPlaceholder"]}
-                    maxLength={2000}
+                    maxLength={1000}
                     className="aks-input mt-0 rounded-full px-4"
                   />
                 </label>
@@ -828,7 +859,7 @@ function ReportDialog({
             value={detail}
             onChange={(e) => setDetail(e.target.value)}
             rows={3}
-            maxLength={1000}
+            maxLength={Math.max(0, 1000 - selected.length - 2)}
             required={detailRequired}
             className="aks-input resize-y"
           />

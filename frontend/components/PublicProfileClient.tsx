@@ -38,7 +38,6 @@ import {
   type PublicProfile,
 } from "@/lib/platformApi";
 import { languageName } from "./MarketplaceUi";
-import { prefixedText } from "./StudioQueueLogic";
 import { TalentPackageList } from "./TalentPackagesEditor";
 import type { TalentPackage } from "@/lib/roleWorkflows";
 
@@ -97,7 +96,7 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
       <dt className="aks-stat-label pt-0.5">
         {label}
       </dt>
-      <dd className="min-w-0 text-[15px] font-medium leading-6 text-ink/85 dark:text-white/85">
+      <dd className="min-w-0 break-words text-[15px] font-medium leading-6 text-ink/85 dark:text-white/85">
         {children}
       </dd>
     </div>
@@ -183,6 +182,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   const [failedPortfolio, setFailedPortfolio] = useState<Set<string>>(
     () => new Set(),
   );
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -191,6 +191,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     let cancelled = false;
     setState("loading");
     setVoiceSampleFailed(false);
+    setAvatarFailed(false);
     setFailedPortfolio(new Set());
     fetchPublicProfile(userId)
       .then((loaded) => {
@@ -296,11 +297,12 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             line) and the action buttons take a full-width row
             below instead of floating beside a crushed name. */}
         <div className="flex flex-wrap items-start gap-4 sm:gap-5">
-          {profile.avatarUrl ? (
+          {profile.avatarUrl && !avatarFailed ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
               src={profile.avatarUrl}
               alt=""
+              onError={() => setAvatarFailed(true)}
               className="h-16 w-16 shrink-0 rounded-full border border-ink/10 object-cover dark:border-white/10 sm:h-20 sm:w-20"
             />
           ) : (
@@ -367,7 +369,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   type="button"
                   disabled={chatPending}
                   aria-busy={chatPending || undefined}
-                  className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none"
+                  className="aks-btn-secondary min-w-0 flex-1 basis-[calc(50%-5px)] whitespace-nowrap !px-2 text-[13px] min-[400px]:text-sm sm:basis-auto sm:flex-none sm:!px-4"
                   onClick={() => {
                     if (chatPending) return;
                     setChatPending(true);
@@ -388,7 +390,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               <GiftButton
                 authorId={profile.id}
                 authorName={profile.displayName}
-                className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none"
+                className="aks-btn-secondary min-w-0 flex-1 basis-[calc(50%-5px)] whitespace-nowrap !px-2 text-[13px] min-[400px]:text-sm sm:basis-auto sm:flex-none sm:!px-4"
               />
               {user ? (
                 <button
@@ -417,7 +419,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                     }
                   }}
                   aria-busy={followPending}
-                  className={`${profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"} flex-1 sm:flex-none`}
+                  className={`${profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"} min-w-0 flex-1 basis-[calc(50%-5px)] !px-2 sm:basis-auto sm:flex-none sm:!px-5`}
                 >
                   {followPending && (
                     <span aria-hidden="true" className="aks-spinner" />
@@ -437,24 +439,16 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               ) : (
                 <Link
                   href={`/login?next=${encodeURIComponent(`/users/${profile.id}`)}`}
-                  className="aks-btn-primary flex-1 sm:flex-none"
+                  className="aks-btn-primary min-w-0 flex-1 basis-[calc(50%-5px)] !px-2 sm:basis-auto sm:flex-none sm:!px-5"
                 >
                   {lang === "id" ? "Ikuti" : "Follow"}
                 </Link>
               )}
-              {hireable &&
-                (user ? (
-                  <Link href={creatorHref("/marketplace")} className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none">
-                    {`${t.pubProfileHire} →`}
-                  </Link>
-                ) : (
-                  <Link
-                    href={creatorHref("/marketplace")}
-                    className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none"
-                  >
-                    {`${prefixedText(t, lang, "prof2", "hireLogin", "Masuk untuk merekrut", "Log in to hire")} →`}
-                  </Link>
-                ))}
+              {hireable && (
+                <Link href={creatorHref("/marketplace")} className="aks-btn-secondary min-w-0 flex-1 basis-[calc(50%-5px)] whitespace-nowrap !px-2 text-[13px] min-[400px]:text-sm sm:basis-auto sm:flex-none sm:!px-4">
+                  {`${t.pubProfileHire} →`}
+                </Link>
+              )}
             </div>
           )}
         </div>
@@ -482,7 +476,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           ].map(([value, label]) => (
             <div key={String(label)} className="min-w-0">
               <dd className="aks-stat-num">{formatCount(Number(value), lang)}</dd>
-              <dt className="aks-stat-label break-words">{label}</dt>
+              <dt className="aks-stat-label break-words text-[10px] min-[360px]:text-[11px]">{label}</dt>
             </div>
           ))}
         </dl>
@@ -522,7 +516,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             <AcceptingBadge accepting={worker.acceptingJobs} />
           </div>
           {worker.headline && (
-            <p className="mt-2 max-w-2xl font-reader text-[18px] italic leading-[1.65] text-ink/85 dark:text-white/85">
+            <p className="mt-2 max-w-2xl break-words font-reader text-[18px] italic leading-[1.65] text-ink/85 dark:text-white/85">
               {worker.headline}
             </p>
           )}
@@ -838,7 +832,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                         href={`/novel/${novel.id}`}
                         className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
                       >
-                        <span className="block font-reader text-lead font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                        <span className="block break-words font-reader text-lead font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                           {novel.title}
                         </span>
                         <span className="aks-meta mt-0.5 block tabular-nums">
@@ -848,7 +842,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                       {novel.synopsis && (
                         <>
                           <span
-                            className={`mt-1 block max-w-2xl text-sm leading-6 text-ink/70 dark:text-white/70 ${
+                            className={`mt-1 block max-w-2xl break-words text-sm leading-6 text-ink/70 dark:text-white/70 ${
                               expandedSynopsis.has(novel.id)
                                 ? "whitespace-pre-line"
                                 : "line-clamp-2"
@@ -930,7 +924,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   )}
                 </p>
                 {review.comment && (
-                  <p className="mt-1.5 max-w-2xl text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
+                  <p className="mt-1.5 max-w-2xl break-words text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
                     {review.comment}
                   </p>
                 )}

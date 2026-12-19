@@ -80,7 +80,7 @@ function SectionHeading({
   const { t } = useI18n();
   return (
     <div className="flex items-center gap-4">
-      <h2 className="aks-section-title">{title}</h2>
+      <h2 className="aks-section-title min-w-0">{title}</h2>
       <span
         aria-hidden="true"
         className="hidden h-px flex-1 bg-ink/10 dark:bg-white/10 sm:block"
@@ -176,7 +176,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
         className="aspect-[3/4] w-14 shrink-0"
       />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 font-reader text-[17px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+        <span className="line-clamp-2 break-words font-reader text-[17px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
           {`${novel.title} `}
         </span>
         <span className="aks-meta mt-0.5 block truncate">
@@ -267,14 +267,14 @@ function EditorRow({ novel }: { novel: Novel }) {
         className="aspect-[3/4] w-[72px] shrink-0 sm:w-20"
       />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 font-reader text-[17px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+        <span className="line-clamp-2 break-words font-reader text-[17px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
           {`${novel.title} `}
         </span>
         <span className="aks-meta mt-0.5 block truncate">
           {`${novel.author.displayName} · ${genreLabel(t, novel.genre)} · ${formatCount(novel.readsCount, lang)} ${t.readersLabel}`}
         </span>
         {novel.synopsis && (
-          <span className="mt-1.5 line-clamp-2 block text-sm leading-relaxed text-ink/65 dark:text-white/65">
+          <span className="mt-1.5 line-clamp-2 block break-words text-sm leading-relaxed text-ink/65 dark:text-white/65">
             {novel.synopsis}
           </span>
         )}
@@ -583,7 +583,6 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
             <NovelGridSection
               id="untuk-kamu"
               title={lang === "id" ? "Untuk Kamu" : "For You"}
-              viewAllHref="/jelajahi?sort=popular"
               novels={novels}
               subtitle={
                 genres
@@ -636,7 +635,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
                   >
                     <div className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
                       <div className="min-w-0">
-                        <h2 className="max-w-xl font-reader text-[26px] font-bold leading-tight text-balance text-ink dark:text-white sm:text-[30px]">
+                        <h2 className="max-w-xl break-words font-reader text-[26px] font-bold leading-tight text-balance text-ink dark:text-white sm:text-[30px]">
                           {title || t.marketplaceCtaTitle}
                         </h2>
                         <p className="aks-page-sub max-w-2xl">

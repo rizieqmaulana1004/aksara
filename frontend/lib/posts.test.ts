@@ -96,8 +96,12 @@ test("share path + rate limit + image guard", () => {
   assert.ok(!isPostRateLimited({ status: 429, data: { error: "other" } }));
   assert.ok(!isPostRateLimited(new Error("x")));
   assert.equal(postImageProblem({ type: "text/plain", size: 1 }), "type");
+  // Backend accepts JPG/PNG/WebP only (saveImageUpload coverTypes):
+  // GIF/HEIC must fail here with the specific message, not at upload.
+  assert.equal(postImageProblem({ type: "image/gif", size: 1 }), "type");
+  assert.equal(postImageProblem({ type: "image/heic", size: 1 }), "type");
   assert.equal(
-    postImageProblem({ type: "image/png", size: 11 * 1024 * 1024 }),
+    postImageProblem({ type: "image/png", size: 6 * 1024 * 1024 }),
     "size",
   );
   assert.equal(postImageProblem({ type: "image/png", size: 10 }), null);

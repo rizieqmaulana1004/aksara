@@ -1,14 +1,14 @@
 "use client";
 
-// Novel card, anime-shelf layout (Rizieq 2026-12-18, after a
-// reference screenshot): big cover, 18+ badge top-left only when
+// Novel card, anime-style layout (Rizieq 2026-12-20, statistics
+// under the title): big cover, 18+ badge top-left only when
 // adult, rating badge with a blue (ice) background top-right,
-// then below the cover the title (max 2 lines) and one meta row
-// — heart + likes on the left, eye + readers (views) on the
-// right, same model both sides. Bottom cover corners stay
-// clean. One cover-click behaviour on every public surface:
-// clicking the card opens the novel detail page. No gradients,
-// no quick view.
+// then below the cover the title (max 2 lines), a small
+// author · genre line, and the last row — heart + likes on the
+// left, eye + readers (views) on the right. Chapter count is
+// not shown on the card. Bottom cover corners stay clean. One
+// cover-click behaviour on every public surface: clicking the
+// card opens the novel detail page. No gradients, no quick view.
 
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -87,7 +87,7 @@ export function NovelCard({
           >
             {(novel.fanficOf || novel.fanficLicenseEnabled) && (
               <span
-                className={`aks-badge absolute left-2 whitespace-nowrap bg-ice text-navy-deeper ${
+                className={`aks-badge absolute left-2 max-w-[calc(100%-1rem)] truncate bg-ice text-navy-deeper ${
                   rank !== undefined && adult
                     ? "top-[4.25rem]"
                     : rank !== undefined || adult
@@ -126,11 +126,14 @@ export function NovelCard({
           )}
         </span>
         {/* Below the cover: title (fixed 2-line zone so meta rows
-            align across a shelf), then likes left / readers right
-            in the same model. */}
+            align across a shelf), small author · genre line, then
+            likes left / readers right in the same model. */}
         <span className="mt-2.5 block px-0.5">
           <span className="line-clamp-2 min-h-[2.625rem] break-words text-[15px] font-semibold leading-snug text-ink dark:text-white">
             {novel.title}
+          </span>
+          <span className="mt-0.5 block truncate text-[12px] leading-snug text-ink/55 dark:text-white/55">
+            {novel.author.displayName} · {genreLabel(t, novel.genre)}
           </span>
           <span className="mt-1 flex items-center justify-between gap-2 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
             <span className="flex items-center gap-1.5">

@@ -56,7 +56,7 @@ export const PROMO_SLIDES: PromoSlide[] = [
     ctaLabel: { id: "Ikut Lomba", en: "Enter the Contest" },
     ctaHref: "/register",
     secondaryLabel: { id: "Jelajahi Novel", en: "Explore Novels" },
-    secondaryHref: "/#popular",
+    secondaryHref: "/jelajahi?sort=popular",
     glyph: "✎",
   },
   {

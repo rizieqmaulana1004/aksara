@@ -194,13 +194,17 @@ export function isPostRateLimited(err: unknown): boolean {
   );
 }
 
-/** Client-side image guard before upload (backend re-validates). */
-export const POST_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+/** Client-side image guard before upload. Mirrors the backend
+ *  saveImageUpload contract exactly (coverTypes + maxCoverBytes):
+ *  JPG/PNG/WebP only, 5MB — a GIF/HEIC or a 6MB photo used to pass
+ *  here and fail at upload with a generic error. */
+export const POST_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const POST_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export function postImageProblem(file: {
   type: string;
   size: number;
 }): "type" | "size" | null {
-  if (!file.type.startsWith("image/")) return "type";
+  if (!POST_IMAGE_TYPES.includes(file.type)) return "type";
   if (file.size > POST_IMAGE_MAX_BYTES) return "size";
   return null;
 }

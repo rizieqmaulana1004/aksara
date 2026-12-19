@@ -34,6 +34,10 @@ export function ReadingListDetailClient({ id }: { id: string }) {
   const [copied, setCopied] = useState(false);
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [actionError, setActionError] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const idn = lang === "id";
   const load = useCallback(() => {
@@ -75,6 +79,25 @@ export function ReadingListDetailClient({ id }: { id: string }) {
       setList(await updateReadingList(list.id, { isPublic: !list.isPublic }));
     } catch {
       setActionError(true);
+    }
+  }
+
+  async function saveEdit() {
+    if (!list || !editTitle.trim() || savingEdit) return;
+    setSavingEdit(true);
+    setActionError(false);
+    try {
+      const updated = await updateReadingList(list.id, {
+        title: editTitle.trim(),
+        description: editDescription.trim(),
+      });
+      setList(updated);
+      document.title = `${updated.title} — Novelovia`;
+      setEditOpen(false);
+    } catch {
+      setActionError(true);
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -141,11 +164,11 @@ export function ReadingListDetailClient({ id }: { id: string }) {
   return (
     <div className="pb-4 pt-6 sm:pt-8">
       <p className="aks-kicker">{idn ? "Koleksi Baca" : "Reading List"}</p>
-      <h1 className="aks-page-title mt-1">{list.title}</h1>
+      <h1 className="aks-page-title mt-1 break-words">{list.title}</h1>
       {list.description && (
-        <p className="aks-page-sub max-w-2xl">{list.description}</p>
+        <p className="aks-page-sub max-w-2xl break-words">{list.description}</p>
       )}
-      <p className="aks-meta mt-3 tabular-nums">
+      <p className="aks-meta mt-3 break-words tabular-nums">
         {idn ? `oleh ${list.ownerName}` : `by ${list.ownerName}`}
         {" · "}
         {`${novels.length} novel`}
@@ -171,6 +194,20 @@ export function ReadingListDetailClient({ id }: { id: string }) {
           </button>
         )}
         {list.isMine && (
+          <button
+            type="button"
+            aria-expanded={editOpen}
+            onClick={() => {
+              setEditTitle(list.title);
+              setEditDescription(list.description ?? "");
+              setEditOpen((v) => !v);
+            }}
+            className="aks-btn-secondary"
+          >
+            {idn ? "Ubah Koleksi" : "Edit List"}
+          </button>
+        )}
+        {list.isMine && (
           <button type="button" onClick={() => void togglePublic()} className="aks-btn-secondary">
             {list.isPublic
               ? idn
@@ -185,6 +222,51 @@ export function ReadingListDetailClient({ id }: { id: string }) {
           {idn ? "← Perpustakaan" : "← Library"}
         </Link>
       </div>
+      {editOpen && list.isMine && (
+        <div className="aks-card mt-5 max-w-xl p-4 sm:p-5">
+          <label className="aks-label" htmlFor="reading-list-edit-title">
+            {idn ? "Nama koleksi" : "List name"}
+          </label>
+          <input
+            id="reading-list-edit-title"
+            value={editTitle}
+            maxLength={80}
+            onChange={(e) => setEditTitle(e.target.value)}
+            className="aks-input"
+          />
+          <input
+            value={editDescription}
+            maxLength={300}
+            onChange={(e) => setEditDescription(e.target.value)}
+            placeholder={idn ? "Deskripsi singkat (opsional)" : "Short description (optional)"}
+            aria-label={idn ? "Deskripsi singkat (opsional)" : "Short description (optional)"}
+            className="aks-input mt-3"
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!editTitle.trim() || savingEdit}
+              onClick={() => void saveEdit()}
+              className="aks-btn-primary disabled:opacity-60"
+            >
+              {savingEdit
+                ? idn
+                  ? "Menyimpan…"
+                  : "Saving…"
+                : idn
+                  ? "Simpan"
+                  : "Save"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditOpen(false)}
+              className="aks-btn-ghost"
+            >
+              {idn ? "Batal" : "Cancel"}
+            </button>
+          </div>
+        </div>
+      )}
       <span aria-hidden="true" className="mt-6 block border-b border-ink/15 dark:border-white/15" />
 
       {actionError && (
@@ -222,7 +304,7 @@ export function ReadingListDetailClient({ id }: { id: string }) {
                     onClick={() => void removeNovel(novel.slug)}
                     className="aks-btn-ghost aks-btn-sm mt-3 w-full text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10"
                   >
-                    {idn ? "Keluarkan dari Koleksi" : "Remove from List"}
+                    {idn ? "Keluarkan" : "Remove"}
                   </button>
                 ) : undefined
               }

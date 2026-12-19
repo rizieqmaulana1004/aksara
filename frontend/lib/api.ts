@@ -3598,6 +3598,7 @@ export type NotificationCategory =
   | "cover"
   | "audiobook"
   | "chapters"
+  | "community"
   | "system";
 
 export interface AppNotification {

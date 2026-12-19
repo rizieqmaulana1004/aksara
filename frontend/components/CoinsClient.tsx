@@ -1,8 +1,11 @@
 "use client";
 
-// Two sibling hubs sharing one client (Maulana, 2026-12-16):
-// /coins is coins only (buy, payout, order history) and /acara is
-// events only (coin events + claim, check-in streak, referral).
+// /coins is coins only (buy, payout, order history). The events /
+// streak / referral sections below are the retired /acara variant
+// (no caller passes variant="events" since EventsClient took over
+// /acara with Berlangsung|Mendatang only); they stay unrendered
+// until check-in/referral get a new home, and loadAll no longer
+// fetches their data on the coins page.
 // Sticky tab bar under the top bar, section in the URL. Legacy
 // /coins?section=events|streak|referral redirects to /acara.
 // Payment provider is Midtrans Snap: when the order
@@ -127,7 +130,7 @@ declare global {
 function formatDate(iso: string, lang: UiLanguage): string {
   if (!iso) return "—";
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
+  if (Number.isNaN(date.getTime())) return "—";
   return new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
     day: "numeric",
     month: "short",
@@ -164,7 +167,8 @@ export function coinStatusLabel(t: Dict, status: string): string {
     case "rewarded":
       return t["cn.statusRewarded"];
     default:
-      return status;
+      // Never render the raw status code to the reader.
+      return t["cn.statusUnknown"];
   }
 }
 
@@ -299,6 +303,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   const [packagesError, setPackagesError] = useState(false);
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [buyError, setBuyError] = useState(false);
+  const lastBuyRef = useRef<CoinPackage | null>(null);
 
   const [orders, setOrders] = useState<CoinOrder[] | null>(null);
   const [ordersError, setOrdersError] = useState(false);
@@ -409,8 +414,10 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
     const results = await Promise.allSettled([
       fetchCoinPackages(),
       fetchMyCoinOrders(),
-      fetchStreak(),
-      fetchReferral(),
+      // Streak/referral feed only the retired events variant; the
+      // coins page must not fire those requests on every load.
+      isEvents ? fetchStreak() : Promise.reject(new Error("unused")),
+      isEvents ? fetchReferral() : Promise.reject(new Error("unused")),
     ]);
     const [pkgs, ords, strk, ref] = results;
     if (pkgs.status === "fulfilled") {
@@ -429,12 +436,12 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
     if (strk.status === "fulfilled") {
       setStreak(strk.value);
       setStreakError(false);
-    } else setStreakError(true);
+    } else if (isEvents) setStreakError(true);
     if (ref.status === "fulfilled") {
       setReferral(ref.value);
       setReferralError(false);
-    } else setReferralError(true);
-  }, [syncPendingOrders]);
+    } else if (isEvents) setReferralError(true);
+  }, [syncPendingOrders, isEvents]);
 
   useEffect(() => {
     if (user) void loadAll();
@@ -535,6 +542,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   }
 
   async function onBuy(pkg: CoinPackage) {
+    lastBuyRef.current = pkg;
     setBuyingId(pkg.id);
     setBuyError(false);
     try {
@@ -838,7 +846,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => selectSection(key)}
                 onKeyDown={(event) => onNavKeyDown(event, index)}
-                className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-3.5 min-[480px]:text-[15px] ${
+                className={`flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-3.5 min-[480px]:text-[15px] ${
                   isActive
                     ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
                     : "border-transparent font-semibold text-ink/65 hover:text-ice-deep dark:text-white/65 dark:hover:text-ice-bright"
@@ -846,7 +854,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
               >
                 <span
                   aria-hidden="true"
-                  className={`grid h-5 w-5 shrink-0 place-items-center ${
+                  className={`hidden h-5 w-5 shrink-0 place-items-center min-[480px]:grid ${
                     isActive ? "text-ice-deep dark:text-ice-bright" : "text-ink/45 dark:text-white/45"
                   }`}
                 >
@@ -875,7 +883,13 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
           <section aria-label={t["cn.packagesTitle"]}>
             <h2 className="aks-section-title">{t["cn.packagesTitle"]}</h2>
             {buyError && (
-              <ErrorBox message={t["cn.loadError"]} onRetry={() => setBuyError(false)} />
+              <ErrorBox
+                message={t["cn.buyError"]}
+                onRetry={() => {
+                  setBuyError(false);
+                  if (lastBuyRef.current) void onBuy(lastBuyRef.current);
+                }}
+              />
             )}
             {packagesError ? (
               <ErrorBox message={t["cn.loadError"]} onRetry={() => void loadAll()} />
@@ -902,14 +916,14 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                   return (
                   <li
                     key={pkg.id}
-                    className={`aks-card relative p-3.5 sm:p-4 ${
+                    className={`aks-card flex flex-col p-3.5 sm:p-4 ${
                       bestValue
                         ? "border-ice-calm dark:border-ice"
                         : ""
                     }`}
                   >
                     {bestValue && (
-                      <span className="aks-badge absolute right-2.5 top-2.5 bg-ice text-navy-deeper">
+                      <span className="aks-badge mb-2 w-fit bg-ice text-navy-deeper">
                         {t["cn.bestValue"]}
                       </span>
                     )}
@@ -930,18 +944,20 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                     <p className="mt-2 text-base font-semibold tabular-nums text-ink dark:text-white sm:text-lg">
                       {formatIdr(pkg.priceIdr, lang)}
                     </p>
-                    <button
-                      type="button"
-                      disabled={buyingId !== null}
-                      onClick={() => void onBuy(pkg)}
-                      className={`${
-                        bestValue
-                          ? primaryButtonClass
-                          : secondaryButtonClass
-                      } mt-3 w-full`}
-                    >
-                      {buyingId === pkg.id ? t.submitting : t["cn.buy"]}
-                    </button>
+                    <div className="mt-auto pt-3">
+                      <button
+                        type="button"
+                        disabled={buyingId !== null}
+                        onClick={() => void onBuy(pkg)}
+                        className={`${
+                          bestValue
+                            ? primaryButtonClass
+                            : secondaryButtonClass
+                        } w-full`}
+                      >
+                        {buyingId === pkg.id ? t.submitting : t["cn.buy"]}
+                      </button>
+                    </div>
                   </li>
                   );
                 })}
@@ -1590,13 +1606,13 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                 <tbody>
                 {orders.map((order) => (
                   <tr key={order.id}>
-                    <td className="!pl-0">
+                    <td className="min-w-0 !pl-0">
                     <span className="block min-w-0">
                       <span className="block font-semibold tabular-nums text-ink dark:text-white">
                         {`${formatCount(order.coins, lang)} ${t.coins} · ${formatIdr(order.priceIdr, lang)}`}
                       </span>
-                      <span className="block aks-meta">
-                        {`${t["cn.orderId"].replace("{id}", order.id)}${order.provider ? ` · ${order.provider}` : ""} · ${formatDate(order.createdAt, lang)}`}
+                      <span className="block break-all aks-meta">
+                        {`${t["cn.orderId"].replace("{id}", order.id)}${order.provider ? ` · ${order.provider === "midtrans" ? "Midtrans" : order.provider === "sandbox" ? "Sandbox" : order.provider}` : ""} · ${formatDate(order.createdAt, lang)}`}
                       </span>
                     </span>
                     </td>

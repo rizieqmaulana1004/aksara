@@ -1,3 +1,5 @@
+"use client";
+
 // Book-cover rendering: real cover art when cover_url exists, a calm
 // typographic placeholder otherwise. The placeholder is set like a
 // classic clothbound edition, centered inside a hairline frame:
@@ -13,6 +15,7 @@
 // flat seed variants) are detected (lib/coverArt) and rendered as
 // this typographic placeholder instead of the old art.
 
+import { useState } from "react";
 import { usableCoverUrl } from "@/lib/coverArt";
 
 interface NovelCoverProps {
@@ -199,7 +202,11 @@ export function NovelCover({
   // under the hero scrim rendered as an empty black box (seed
   // novels have generated SVG covers, so they take this path).
   const variant = backdrop ? VARIANTS[0] : variantFor(title);
-  const artUrl = usableCoverUrl(coverUrl);
+  // A cover URL that 404s (deleted upload, dead host) falls back to
+  // the typographic placeholder instead of a broken-image void.
+  const [failedArt, setFailedArt] = useState<string | null>(null);
+  const rawArt = usableCoverUrl(coverUrl);
+  const artUrl = rawArt && rawArt !== failedArt ? rawArt : null;
 
   return (
     <span
@@ -218,6 +225,7 @@ export function NovelCover({
           alt={alt ?? title}
           className="absolute inset-0 h-full w-full object-cover transition duration-500 ease-out group-hover/cover:scale-[1.04]"
           loading="lazy"
+          onError={() => setFailedArt(artUrl)}
         />
       ) : (
         <span

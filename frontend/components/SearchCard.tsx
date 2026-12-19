@@ -13,7 +13,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdultBadge } from "@/components/AdultBadge";
-import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
+import { formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import {
   fetchPopularSearches,
@@ -155,6 +155,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
   const [resultsMock, setResultsMock] = useState(false);
   const [searchError, setSearchError] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [active, setActive] = useState(-1);
   const [history, setHistory] = useState<string[]>([]);
   const [popular, setPopular] = useState<PopularSearch[]>([]);
@@ -201,6 +202,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
     }
     setLoading(true);
     setSearchError(false);
+    setActive(-1);
     const seq = ++seqRef.current;
     const timer = setTimeout(() => {
       searchNovels(q)
@@ -208,7 +210,6 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
           if (seqRef.current !== seq) return;
           setResults(novels);
           setResultsMock(mock);
-          setActive(novels.length > 0 ? 0 : -1);
         })
         .catch(() => {
           if (seqRef.current !== seq) return;
@@ -221,7 +222,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
         });
     }, 250);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, retryNonce]);
 
   if (!open) return null;
 
@@ -316,7 +317,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
               aria-controls="novelovia-search-results"
               aria-activedescendant={active >= 0 ? `novelovia-search-opt-${active}` : undefined}
               autoComplete="off"
-              className="min-h-[40px] min-w-0 flex-1 bg-transparent text-[15px] font-medium text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40"
+              className="min-h-[40px] min-w-0 flex-1 bg-transparent text-base font-medium text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40 sm:text-[15px]"
             />
             {query && (
               <button
@@ -345,13 +346,32 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                     {t.searchSearching}
                   </p>
                 ) : searchError ? (
-                  <p role="alert" className="px-2 py-3 text-sm font-medium text-danger dark:text-danger-bright">
-                    {t.searchError}
-                  </p>
+                  <div className="px-2 py-3">
+                    <p role="alert" className="text-sm font-medium text-danger dark:text-danger-bright">
+                      {t.searchError}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setRetryNonce((n) => n + 1)}
+                      className="aks-btn-secondary aks-btn-sm mt-3"
+                    >
+                      {lang === "id" ? "Coba lagi" : "Try again"}
+                    </button>
+                  </div>
                 ) : results.length === 0 ? (
-                  <p className="aks-empty-sub px-2 py-3">
-                    {t.searchEmpty}
-                  </p>
+                  <div className="px-2 py-3">
+                    <p className="aks-empty-sub">{t.searchEmpty}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        router.push("/jelajahi");
+                      }}
+                      className="aks-btn-secondary aks-btn-sm mt-3"
+                    >
+                      {t.browseTitle}
+                    </button>
+                  </div>
                 ) : (
                   <>
                     {resultsMock && (
@@ -379,10 +399,12 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                             {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
                           </span>
                         </span>
-                        {formatLikeRating(novel) !== null && (
+                        {formatLikeRating(novel, lang) !== null && (
                           <span className="flex shrink-0 items-center gap-1 text-[13px] font-semibold tabular-nums text-ink/65 dark:text-white/65">
-                            <HeartIcon filled className="h-[18px] w-[18px] text-ice-deep dark:text-ice-bright" />
-                            {formatLikeRating(novel)}
+                            <span className="text-warning-bright">
+                              <Icon path={ICON.star} className="h-[18px] w-[18px]" />
+                            </span>
+                            {formatLikeRating(novel, lang)}
                           </span>
                         )}
                       </button>
@@ -498,10 +520,12 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                               {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
                             </span>
                           </span>
-                          {formatLikeRating(novel) !== null && (
+                          {formatLikeRating(novel, lang) !== null && (
                             <span className="flex shrink-0 items-center gap-1 text-[13px] font-semibold tabular-nums text-ink/65 dark:text-white/65">
-                              <HeartIcon filled className="h-[18px] w-[18px] text-ice-deep dark:text-ice-bright" />
-                              {formatLikeRating(novel)}
+                              <span className="text-warning-bright">
+                                <Icon path={ICON.star} className="h-[18px] w-[18px]" />
+                              </span>
+                              {formatLikeRating(novel, lang)}
                             </span>
                           )}
                         </button>
@@ -519,7 +543,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         type="button"
                         onClick={() => {
                           onClose();
-                          router.push(`/jelajahi?genre=${genre.slug}`);
+                          router.push(`/jelajahi?genre=${encodeURIComponent(genre.slug)}`);
                         }}
                         className="aks-pill"
                       >

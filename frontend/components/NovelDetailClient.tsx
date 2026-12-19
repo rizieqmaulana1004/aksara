@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { useLibrary } from "@/lib/library";
@@ -12,6 +12,7 @@ import { CreateFanficButton } from "@/components/FanficUi";
 import { AudiobookPlayer } from "@/components/AudiobookPlayer";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
+import { AddToReadingListModal } from "@/components/ReadingLists";
 import { SynopsisText } from "@/components/SynopsisText";
 import { fetchNovelAuthed, type NovelDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -41,7 +42,7 @@ const FACET_LABEL_KEY: Record<string, keyof Dict> = {
 // edge instead of bunching left with an empty right side. Text
 // stays centered and wraps inside long chips, never truncated.
 const CLASSIFICATION_CHIP =
-  "inline-flex min-h-[40px] flex-auto items-center justify-center rounded-full px-4 py-2 text-center text-sm font-semibold leading-snug transition";
+  "inline-flex min-h-[40px] max-w-full flex-auto items-center justify-center break-words rounded-full px-4 py-2 text-center text-sm font-semibold leading-snug transition";
 
 function StarIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -108,6 +109,29 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
   // columns (first 10 down the left column, next 10 down the
   // right), pagination centered at the very bottom.
   const [chapterPage, setChapterPage] = useState(1);
+  // Secondary actions (⋯ beside Laporkan): Tambah ke Koleksi lives
+  // here — the Koleksi Baca picker previously only existed inside
+  // the orphaned NovelActionBar, so no reader could reach it.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [listModalOpen, setListModalOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDown(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
   const [isDesktop, setIsDesktop] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
@@ -214,8 +238,8 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             {novel.title}
           </h1>
           {/* oleh <pen name> left, Report right corner. */}
-          <div className="mt-2 flex items-center justify-between gap-3 lg:justify-start lg:gap-5">
-            <p className="min-w-0 truncate text-[15px] text-ink/70 dark:text-white/70">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 lg:justify-start lg:gap-5">
+            <p className="min-w-0 flex-1 truncate text-[15px] text-ink/70 dark:text-white/70 lg:flex-none">
               {`${t.by} `}
               {novel.author.id ? (
                 <Link
@@ -230,10 +254,54 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 </span>
               )}
             </p>
+            <div ref={menuRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label={t.moreActions}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink/55 transition hover:bg-ink/[0.05] hover:text-ink dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-white"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
+                  <circle cx="5" cy="12" r="1.8" />
+                  <circle cx="12" cy="12" r="1.8" />
+                  <circle cx="19" cy="12" r="1.8" />
+                </svg>
+              </button>
+              {menuOpen && (
+                <div
+                  role="menu"
+                  aria-label={t.moreActions}
+                  className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
+                >
+                  {user ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setListModalOpen(true);
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                    >
+                      {lang === "id" ? "Tambah ke Koleksi" : "Add to Reading List"}
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
+                      onClick={() => setMenuOpen(false)}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                    >
+                      {lang === "id" ? "Tambah ke Koleksi" : "Add to Reading List"}
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
             <ReportButton targetType="novel" targetId={novel.id} withIcon className="shrink-0 lg:border-l lg:border-ink/15 lg:pl-5 dark:lg:border-white/15" />
           </div>
           {novel.fanficOf && (
-            <p className="mt-1 text-center text-sm font-semibold lg:text-left text-ice-deep dark:text-ice-bright">
+            <p className="mt-1 break-words text-center text-sm font-semibold lg:text-left text-ice-deep dark:text-ice-bright">
               {`${t.fanficOf} `}
               <Link href={`/novel/${novel.fanficOf.id}`} className="underline-offset-2 hover:underline">
                 {novel.fanficOf.title}
@@ -296,7 +364,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <div className="mt-8 flex items-stretch gap-1.5 sm:gap-2.5 lg:mt-0">
                   <Link
                     href={`/novel/${novel.id}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
-                    className="aks-btn-primary flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap px-1.5 text-[12px] min-[400px]:px-4 min-[400px]:text-[15px] sm:flex-none sm:min-w-[260px] sm:px-6 sm:text-[16px]"
+                    className="aks-btn-primary flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap px-1 text-[11px] min-[360px]:px-2 min-[360px]:text-[12px] min-[400px]:px-3 min-[400px]:text-[14px] min-[480px]:text-[15px] sm:flex-none sm:min-w-[260px] sm:px-6 sm:text-[16px]"
                   >
                     {lastRead ? t.continueReadingLong : t.startReading}<span aria-hidden="true" className="hidden min-[400px]:inline">{" →"}</span>
                   </Link>
@@ -304,7 +372,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     <LibraryToggleButton
                       novel={novel}
                       readLater
-                      className="h-[52px] gap-1 whitespace-nowrap px-1.5 text-[12px] min-[400px]:gap-2 min-[400px]:px-4 min-[400px]:text-[15px] sm:px-6"
+                      className="h-[52px] gap-1 whitespace-nowrap px-1 text-[11px] min-[360px]:px-2 min-[360px]:text-[12px] min-[400px]:gap-2 min-[400px]:px-3 min-[400px]:text-[14px] min-[480px]:text-[15px] sm:px-6"
                     />
                   </div>
                   <ShareNovelButton
@@ -349,8 +417,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           narrow left stack with an empty right half. */}
       <div
         className={
-          novel.tags.length > 0 &&
-          (novel.synopsis.trim() !== "" || novel.fanficLicenseEnabled)
+          novel.synopsis.trim() !== "" || novel.fanficLicenseEnabled
             ? "grid gap-x-14 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
             : undefined
         }
@@ -405,7 +472,14 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           every chip lands on Jelajahi with that filter active —
           genre/status/language/country use their browse params,
           facet tags use ?tags=<slug> (parseBrowseFilters). */}
-      <section aria-label={t.classification} className="mt-12 min-w-0 lg:mt-10">
+      <section
+        aria-label={t.classification}
+        className={`mt-12 min-w-0 lg:mt-10 ${
+          novel.synopsis.trim() === "" && !novel.fanficLicenseEnabled
+            ? "lg:max-w-3xl"
+            : ""
+        }`}
+      >
         <h2 className="aks-section-title">{t.classification}</h2>
         <div className="mt-4 flex w-full flex-wrap gap-2">
           <Link href={`/jelajahi?genre=${encodeURIComponent(novel.genre)}`} className={`${CLASSIFICATION_CHIP} bg-ice text-white hover:bg-ice-deep`}>
@@ -527,7 +601,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                               <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap text-xs font-semibold text-ice-deep dark:text-ice-bright">
                                 <LockIcon />
                                 <span className="hidden min-[480px]:inline">{`${t.locked} · `}</span>
-                                {`${chapter.unlockCostCoins} ${t.coins}`}
+                                {`${formatCount(chapter.unlockCostCoins, lang)} ${t.coins}`}
                               </span>
                             ) : (
                               <span className="aks-badge bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
@@ -557,8 +631,8 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             >
               {(
                 [
-                  { label: "«", aria: t.wr2PageFirst, page: 1, disabled: currentChapterPage <= 1 },
-                  { label: "‹", aria: t.wr2PagePrev, page: currentChapterPage - 1, disabled: currentChapterPage <= 1 },
+                  { label: "«", aria: t.wr2PageFirst, page: 1, disabled: currentChapterPage <= 1, edge: true },
+                  { label: "‹", aria: t.wr2PagePrev, page: currentChapterPage - 1, disabled: currentChapterPage <= 1, edge: false },
                 ] as const
               ).map((btn) => (
                 <button
@@ -567,7 +641,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   aria-label={btn.aria}
                   disabled={btn.disabled}
                   onClick={() => setChapterPage(btn.page)}
-                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]"
+                  className={`${btn.edge ? "hidden min-[480px]:flex" : "flex"} min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]`}
                 >
                   {btn.label}
                 </button>
@@ -589,8 +663,8 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               ))}
               {(
                 [
-                  { label: "›", aria: t.wr2PageNext, page: currentChapterPage + 1, disabled: currentChapterPage >= chapterPages },
-                  { label: "»", aria: t.wr2PageLast, page: chapterPages, disabled: currentChapterPage >= chapterPages },
+                  { label: "›", aria: t.wr2PageNext, page: currentChapterPage + 1, disabled: currentChapterPage >= chapterPages, edge: false },
+                  { label: "»", aria: t.wr2PageLast, page: chapterPages, disabled: currentChapterPage >= chapterPages, edge: true },
                 ] as const
               ).map((btn) => (
                 <button
@@ -599,7 +673,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   aria-label={btn.aria}
                   disabled={btn.disabled}
                   onClick={() => setChapterPage(btn.page)}
-                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]"
+                  className={`${btn.edge ? "hidden min-[480px]:flex" : "flex"} min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]`}
                 >
                   {btn.label}
                 </button>
@@ -609,6 +683,13 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           </>
         )}
       </section>
+      {listModalOpen && (
+        <AddToReadingListModal
+          slug={novel.slug}
+          novelTitle={novel.title}
+          onClose={() => setListModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

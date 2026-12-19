@@ -347,6 +347,13 @@ export function FilterBar({
       clear: () => onChange({ ...filters, source: undefined }),
     });
   }
+  if (filters.slugs && filters.slugs.length > 0) {
+    activePills.push({
+      key: "slugs",
+      label: t.filterManualPicks,
+      clear: () => onChange({ ...filters, slugs: undefined }),
+    });
+  }
   for (const slug of filters.tags) {
     const tag = tagBySlug.get(slug);
     activePills.push({
@@ -381,6 +388,10 @@ export function FilterBar({
     draftSummary.push(lang === "id" ? `Minimal ${draft.minChapters} bab` : `At least ${draft.minChapters} chapters`);
   if (draft.updatedWithinDays)
     draftSummary.push(lang === "id" ? `Update ${draft.updatedWithinDays} hari terakhir` : `Updated in last ${draft.updatedWithinDays} days`);
+  if (draft.source)
+    draftSummary.push(draft.source === "editor" ? t.editorPick : t.top10Ranking);
+  if (draft.slugs && draft.slugs.length > 0)
+    draftSummary.push(t.filterManualPicks);
   for (const slug of draft.tags) {
     const tag = tagBySlug.get(slug);
     draftSummary.push(tag ? tagLabel(tag, lang) : slug);
@@ -586,7 +597,13 @@ export function FilterBar({
           <button
             type="button"
             onClick={() =>
-              setDraft({ ...EMPTY_FILTERS, sort: draft.sort })
+              setDraft({
+                ...EMPTY_FILTERS,
+                sort: draft.sort,
+                q: draft.q,
+                source: draft.source,
+                slugs: draft.slugs,
+              })
             }
             className="aks-btn-secondary"
           >
@@ -634,7 +651,7 @@ export function FilterBar({
           )}
         </button>
 
-        <p className="aks-meta shrink-0 whitespace-nowrap tabular-nums">
+        <p className="aks-meta hidden shrink-0 whitespace-nowrap tabular-nums min-[400px]:block">
           {t.filterResults.replace(
             "{count}",
             resultCapped ? `${resultCount}+` : String(resultCount),

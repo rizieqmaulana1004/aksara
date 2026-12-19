@@ -28,7 +28,7 @@ import { useStudioHost } from "@/components/useStudioHost";
 import { useLibrary } from "@/lib/library";
 import { isUsableHeroPromoSlide, type PromoSlide } from "@/lib/heroSlides";
 import { heroCoverUrl } from "@/lib/coverArt";
-import { isAdultNovel, type Novel } from "@/lib/mock";
+import { isAdultNovel, type Genre, type Novel } from "@/lib/mock";
 
 export type HeroSlide =
   | { kind: "novel"; novel: Novel }
@@ -92,7 +92,11 @@ function NovelHeroLayout({
   // The hero label is always "Baca" (Rizieq), never "Lanjut Baca".
   const lastRead = entryFor(slug)?.lastRead ?? null;
   const bacaChapter = lastRead?.chapterNumber ?? readChapter;
-  const artUrl = heroCoverUrl(coverUrl);
+  // A cover URL that 404s must not leave an empty graphite frame:
+  // fall back to the typographic backdrop, same as no cover.
+  const [failedArt, setFailedArt] = useState<string | null>(null);
+  const rawArt = heroCoverUrl(coverUrl);
+  const artUrl = rawArt && rawArt !== failedArt ? rawArt : null;
   return (
     <div className="relative h-full w-full flex-1 overflow-hidden bg-graphite">
       {artUrl ? (
@@ -102,6 +106,7 @@ function NovelHeroLayout({
           alt=""
           className="absolute inset-0 h-full w-full object-cover object-[center_30%]"
           draggable={false}
+          onError={() => setFailedArt(artUrl)}
         />
       ) : (
         <NovelCover
@@ -126,11 +131,11 @@ function NovelHeroLayout({
             {chips.map((chip, i) => (
               <span
                 key={chip}
-                className={
+                className={`max-w-full break-words ${
                   i === 0
                     ? "rounded bg-ice-calm px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-white"
                     : "rounded border border-white/40 px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-white/90"
-                }
+                }`}
               >
                 {chip}
               </span>
@@ -195,7 +200,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
       }
       meta={
         <>
-          <span className="font-semibold text-white">
+          <span className="max-w-full break-words font-semibold text-white">
             {`${t.by} ${novel.author.displayName}`}
           </span>
           {rating && (
@@ -226,7 +231,7 @@ function SlideCtas({ slide, dark = false }: { slide: PromoSlide; dark?: boolean 
   const { href: creatorHref } = useStudioHost();
   return (
     <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
-      <Link href={creatorHref(slide.ctaHref)} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
+      <Link href={creatorHref(slide.ctaHref)} className="aks-btn-primary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-6">
         {`${slide.ctaLabel[lang]} →`}
       </Link>
       {slide.secondaryLabel && slide.secondaryHref && (
@@ -234,8 +239,8 @@ function SlideCtas({ slide, dark = false }: { slide: PromoSlide; dark?: boolean 
           href={creatorHref(slide.secondaryHref)}
           className={
             dark
-              ? "inline-flex min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-white/50 px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 sm:flex-none sm:px-5"
-              : "aks-btn-secondary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5"
+              ? "inline-flex min-w-0 flex-1 items-center justify-center rounded-md border border-white/50 px-3 py-2.5 text-center text-sm font-semibold leading-snug text-white transition hover:bg-white/10 sm:flex-none sm:px-5"
+              : "aks-btn-secondary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-5"
           }
         >
           {slide.secondaryLabel[lang]}
@@ -249,21 +254,25 @@ function SlideCtas({ slide, dark = false }: { slide: PromoSlide; dark?: boolean 
  * solid panel (no gradient) so it stays readable on any artwork. */
 function BannerSlideView({ slide }: { slide: PromoSlide }) {
   const { lang } = useI18n();
+  const [imgFailed, setImgFailed] = useState(false);
   return (
     <div className="relative h-full w-full flex-1 overflow-hidden bg-graphite">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={slide.imageUrl ?? ""}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover"
-        draggable={false}
-      />
+      {!imgFailed && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={slide.imageUrl ?? ""}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+          draggable={false}
+          onError={() => setImgFailed(true)}
+        />
+      )}
       <div className="relative flex h-full items-end p-5 sm:items-center sm:p-8 lg:p-10">
         <div className="max-w-xl rounded-lg bg-graphite/85 p-5 text-white sm:p-6">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-bright">
+          <p className="break-words text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-bright">
             {slide.kicker[lang]}
           </p>
-          <h2 className="mt-2 font-reader text-[26px] font-bold leading-[1.12] text-balance sm:text-[36px]">
+          <h2 className="mt-2 line-clamp-2 break-words font-reader text-[26px] font-bold leading-[1.12] text-balance sm:text-[36px]">
             {slide.title[lang]}
           </h2>
           {slide.body[lang] && (
@@ -283,7 +292,7 @@ function BannerSlideView({ slide }: { slide: PromoSlide }) {
  * the label and synopsis. Baca + Detail buttons, like every novel
  * hero slide. */
 function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
-  const { lang } = useI18n();
+  const { t, lang } = useI18n();
   const novel = slide.novel;
   if (!novel) return null;
   return (
@@ -293,12 +302,12 @@ function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
       title={novel.title}
       coverUrl={novel.coverUrl}
       coverAuthor={novel.author}
-      coverGenre={novel.genre}
-      chips={[slide.kicker[lang], ...(novel.genre ? [novel.genre] : [])]}
+      coverGenre={novel.genre ? genreLabel(t, novel.genre as Genre) : undefined}
+      chips={[slide.kicker[lang], ...(novel.genre ? [genreLabel(t, novel.genre as Genre)] : [])]}
       synopsis={slide.body[lang] || novel.synopsis}
       meta={
         novel.author ? (
-          <span className="font-semibold text-white">{novel.author}</span>
+          <span className="max-w-full break-words font-semibold text-white">{novel.author}</span>
         ) : null
       }
     />
@@ -306,14 +315,14 @@ function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
 }
 
 function PromoSlideView({ slide }: { slide: PromoSlide }) {
+  const { lang } = useI18n();
+  const { href: creatorHref } = useStudioHost();
   if (slide.slideKind === "banner" && slide.imageUrl) {
     return <BannerSlideView slide={slide} />;
   }
   if (slide.slideKind === "novel" && slide.novel) {
     return <RecommendedNovelSlideView slide={slide} />;
   }
-  const { lang } = useI18n();
-  const { href: creatorHref } = useStudioHost();
   const id = lang === "id";
   // The right column is real content, not decoration: marketplace
   // promos list the four creator roles with their studios; event /
@@ -354,23 +363,23 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             {slide.body[lang]}
           </p>
           <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
-            <Link href={creatorHref(slide.ctaHref)} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
+            <Link href={creatorHref(slide.ctaHref)} className="aks-btn-primary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-6">
               {`${slide.ctaLabel[lang]} →`}
             </Link>
             {slide.secondaryLabel && slide.secondaryHref && (
-              <Link href={creatorHref(slide.secondaryHref)} className="aks-btn-secondary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
+              <Link href={creatorHref(slide.secondaryHref)} className="aks-btn-secondary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-5">
                 {slide.secondaryLabel[lang]}
               </Link>
             )}
           </div>
         </div>
         {slide.imageUrl ? (
-          <div className="overflow-hidden rounded-lg border border-ink/10 dark:border-white/10">
+          <div className="hidden overflow-hidden rounded-lg border border-ink/10 dark:border-white/10 sm:block">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={slide.imageUrl}
               alt=""
-              className="hidden aspect-[16/9] w-full object-cover sm:block lg:aspect-auto lg:h-full lg:min-h-[220px]"
+              className="aspect-[16/9] w-full object-cover lg:aspect-auto lg:h-full lg:min-h-[220px]"
               draggable={false}
             />
           </div>

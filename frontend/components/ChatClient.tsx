@@ -847,7 +847,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                 placeholder={t["chat.searchPlaceholder"]}
                 aria-label={t["chat.searchLabel"]}
                 autoComplete="off"
-                className={`aks-input !mt-0 ${query ? "pr-11" : ""}`}
+                className={`aks-input !mt-0 ${query ? "pr-12" : ""}`}
               />
               {query && (
                 <button
@@ -857,7 +857,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                     setQuery("");
                     setDebouncedQuery("");
                   }}
-                  className="absolute right-0 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
                 >
                   ×
                 </button>
@@ -1138,7 +1138,10 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                 aria-label={t["chat.backToInbox"]}
                 className="aks-btn-ghost shrink-0 px-2.5 text-sm lg:hidden"
               >
-                ← {t["chat.back"]}
+                <span aria-hidden="true">←</span>
+                <span className="hidden min-[400px]:inline">
+                  {t["chat.back"]}
+                </span>
               </button>
               {active.kind === "direct" && active.peer ? (
                 <Link
