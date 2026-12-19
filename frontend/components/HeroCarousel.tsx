@@ -26,7 +26,7 @@ import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 import { isUsableHeroPromoSlide, type PromoSlide } from "@/lib/heroSlides";
-import { usableCoverUrl } from "@/lib/coverArt";
+import { heroCoverUrl } from "@/lib/coverArt";
 import { isAdultNovel, type Novel } from "@/lib/mock";
 
 export type HeroSlide =
@@ -87,7 +87,7 @@ function NovelHeroLayout({
   // The hero label is always "Baca" (Rizieq), never "Lanjut Baca".
   const lastRead = entryFor(slug)?.lastRead ?? null;
   const bacaChapter = lastRead?.chapterNumber ?? readChapter;
-  const artUrl = usableCoverUrl(coverUrl);
+  const artUrl = heroCoverUrl(coverUrl);
   return (
     <div className="relative h-full w-full flex-1 overflow-hidden bg-graphite">
       {artUrl ? (

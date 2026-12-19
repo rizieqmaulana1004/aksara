@@ -60,3 +60,20 @@ export function usableCoverUrl(
   if (!url || isLegacyGradientCover(url)) return null;
   return url;
 }
+
+/**
+ * True for seedall's marked typographic cover: real cover art on
+ * cards/detail, but its baked-in author/title/genre text must not
+ * sit behind the hero slide's own title/meta (they collided in
+ * Rizieq's 2026-12-19 screenshot). Hero uses the clean typographic
+ * ground instead; raster/external art stays full-bleed.
+ */
+export function isTypographicCover(url: string | null | undefined): boolean {
+  return !!url && url.includes("seedall-cover");
+}
+
+/** Cover art suitable as a full-bleed hero background, or null. */
+export function heroCoverUrl(url: string | null | undefined): string | null {
+  if (isTypographicCover(url)) return null;
+  return usableCoverUrl(url);
+}

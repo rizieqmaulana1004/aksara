@@ -765,24 +765,27 @@ export function AppShell({ children }: { children: ReactNode }) {
             : ""
         }`}
       >
-        {/* Top bar: full logo = home, inline nav (desktop),
+        {/* Top bar stays compact until sm: enlarging logo/gaps at
+            400px overflowed 412-427px phones and clipped the
+            avatar (Rizieq screenshot, 2026-12-19). Full logo =
+            home, inline nav (desktop),
             search, coins, bell, profile. */}
         <header className="sticky top-0 z-40 border-b border-ink/10 bg-white pt-[env(safe-area-inset-top)] dark:border-white/10 dark:bg-graphite">
-          <div className="flex h-14 min-w-0 items-center gap-0.5 px-2 min-[400px]:gap-1.5 min-[400px]:px-3 sm:px-4">
+          <div className="flex h-14 min-w-0 items-center gap-0.5 px-2 sm:gap-1.5 sm:px-4">
             {/* Logo = home (staff: the console), full logo on
                 every size — no hamburger on phones anymore
                 (Maulana, 2026-12-17), the bottom bar is the nav. */}
             <Link
               href={isStaff ? "/admin" : "/"}
               aria-label="Novelovia"
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 min-[400px]:gap-1.5 lg:gap-2"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2"
             >
-              <LogoMark className="h-6 w-6 min-[400px]:h-7 min-[400px]:w-7 lg:h-8 lg:w-8" />
-              <LogoWordmark className="text-[15px] min-[400px]:text-[18px] lg:text-[22px]" />
+              <LogoMark className="h-6 w-6 sm:h-7 sm:w-7 lg:h-8 lg:w-8" />
+              <LogoWordmark className="text-[15px] sm:text-[18px] lg:text-[22px]" />
             </Link>
             {!isStaff && <InlineNav />}
 
-            <div className="flex-1" />
+            <div className="min-w-0 flex-1" />
 
             {/* Search: magnifier icon only; opens the search card
                 (history / most searched / recommendations).
@@ -837,7 +840,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setOpenMenu(null)}
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                 title={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-ink/10 bg-white px-1 text-[13px] font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright min-[400px]:px-2 sm:gap-1.5 sm:px-3 sm:text-sm"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-ink/10 bg-white px-1 text-[13px] font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright sm:gap-1.5 sm:px-3 sm:text-sm"
               >
                 <CoinMark />
                 {balance === null || balance === undefined ? (

@@ -1,7 +1,7 @@
 // Unit tests for lib/coverArt.ts — run: node --test lib/coverArt.test.ts
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isLegacyGradientCover, usableCoverUrl } from "./coverArt.ts";
+import { heroCoverUrl, isLegacyGradientCover, isTypographicCover, usableCoverUrl } from "./coverArt.ts";
 
 const legacySvg =
   `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800">` +
@@ -112,4 +112,18 @@ test("seedall marked typographic cover renders as real cover art", () => {
   const url = "data:image/svg+xml," + encodeURIComponent(svg);
   assert.equal(isLegacyGradientCover(url), false);
   assert.equal(usableCoverUrl(url), url);
+});
+
+test("typographic seed cover is card art but never hero backdrop art", () => {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg"><!--seedall-cover-->` +
+    `<text>BARA LINTAR</text><text>Penjaga Menara Abu</text></svg>`;
+  const url = "data:image/svg+xml," + encodeURIComponent(svg);
+  assert.equal(isTypographicCover(url), true);
+  assert.equal(usableCoverUrl(url), url);
+  assert.equal(heroCoverUrl(url), null);
+  const art = "/uploads/covers/abc.jpg";
+  assert.equal(isTypographicCover(art), false);
+  assert.equal(heroCoverUrl(art), art);
+  assert.equal(heroCoverUrl(null), null);
 });

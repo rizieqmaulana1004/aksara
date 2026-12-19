@@ -366,6 +366,11 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   const shell = read("components/AppShell.tsx");
   assert.ok(shell.includes("formatCompactCount(balance, lang)"), "compact coin pill on phones");
   assert.ok(shell.includes('className="sm:hidden"'), "compact balance is phone-only");
+  // No 400px size jump: it overflowed 412-427px phones and
+  // clipped the avatar; compact sizes hold until sm.
+  assert.ok(!shell.includes("min-[400px]"), "top bar has no 400px enlargement");
+  const heroSrc = read("components/HeroCarousel.tsx");
+  assert.ok(heroSrc.includes("heroCoverUrl(coverUrl)"), "hero excludes typographic cover text");
   const chat = read("components/ChatBadgeLink.tsx");
   assert.ok(chat.includes("min-[380px]:inline-flex"), "chat icon waits for room");
 });
