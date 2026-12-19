@@ -203,6 +203,7 @@ test("hero novel slide: banner blur cover + cover utuh, Baca + Detail", () => {
   // Desktop mockup: stats+buttons inside header right of the
   // bigger cover; phone below header; body two columns desktop
   // (sinopsis+tag kiri, daftar bab kanan), one column phone.
+  assert.ok(detail.includes("w-[118px]") && detail.includes("min-[400px]:w-[132px]"), "phone cover big like approved mockup");
   assert.ok(detail.includes("lg:w-[240px]"), "desktop cover bigger, still whole");
   assert.ok(detail.includes("hidden lg:block") && detail.includes("renderStats(true)"), "desktop stats+buttons inside header");
   assert.ok(detail.includes("lg:hidden") && detail.includes("renderStats(false)"), "phone stats+buttons below header");

@@ -351,11 +351,11 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               stays readable over any cover art. */}
           <div className="absolute inset-0 bg-graphite/65" />
         </div>
-        <div className="relative px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-9">
-          <div className="flex items-end gap-3.5 sm:gap-6 lg:items-start lg:gap-10">
+        <div className="relative px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-9">
+          <div className="flex items-end gap-4 sm:gap-6 lg:items-start lg:gap-10">
             {/* Cover utuh: fit="contain" shows the whole cover
                 inside the portrait frame, never fill/crop. */}
-            <div className="relative w-[96px] shrink-0 min-[400px]:w-[112px] sm:w-[160px] lg:w-[240px]">
+            <div className="relative w-[118px] shrink-0 min-[360px]:w-[126px] min-[400px]:w-[132px] sm:w-[160px] lg:w-[240px]">
               <NovelCover
                 title={novel.title}
                 author={novel.author.displayName}
@@ -375,7 +375,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
                 {genreLabel(t, novel.genre)}
               </p>
-              <h1 className="mt-1.5 break-words font-reader text-[22px] font-bold leading-[1.15] tracking-[-0.01em] text-balance min-[400px]:text-[26px] sm:text-[40px] lg:text-[48px]">
+              <h1 className="mt-1.5 break-words font-reader text-[24px] font-bold leading-[1.15] tracking-[-0.01em] text-balance min-[400px]:text-[28px] sm:text-[40px] lg:text-[48px]">
                 {novel.title}
               </h1>
               <p className="mt-2 min-w-0 break-words text-[14px] text-white/80 sm:text-[15px]">
@@ -424,7 +424,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           {/* Secondary actions on the panel's bottom bar: ⋯ menu
               (Tambah ke Koleksi) + Laporkan paling kanan. Outside
               the blurred layer so dropdown/form overlay cleanly. */}
-          <div className="mt-4 flex items-center justify-end gap-1 border-t border-white/15 pt-1">
+          <div className="mt-3 flex items-center justify-end gap-1 border-t border-white/15">
             <div ref={menuRef} className="relative shrink-0">
               <button
                 type="button"
