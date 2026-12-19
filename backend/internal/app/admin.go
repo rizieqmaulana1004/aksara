@@ -272,6 +272,9 @@ func (s *server) listPublicHeroSlides(w http.ResponseWriter, r *http.Request) {
 		    AND (hero_slides.novel_slug IS NULL OR (n.id IS NOT NULL
 		         AND n.is_public AND n.deleted_at IS NULL
 		         AND n.takedown_at IS NULL))
+		    AND (hero_slides.kind <> 'banner' OR (hero_slides.image_url IS NOT NULL
+		         AND btrim(hero_slides.image_url) <> ''
+		         AND (hero_slides.image_url NOT LIKE 'data:image/svg%' OR hero_slides.image_url LIKE '%seedall-cover%')))
 		    AND ($1 OR hero_slides.novel_slug IS NULL OR n.id IS NULL OR NOT (`+adultNovelPredicate+`))
 		  ORDER BY hero_slides.sort_order, hero_slides.created_at, hero_slides.id
 		  LIMIT 50`, viewerShowsAdult(r))

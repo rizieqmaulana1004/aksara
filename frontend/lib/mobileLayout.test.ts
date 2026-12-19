@@ -343,3 +343,29 @@ test("navbar: Beranda/Komunitas/Event/Pasar Kerja/Studio; Perpustakaan in profil
     "footer Komunitas link missing",
   );
 });
+
+test("hero never renders an empty black frame; top bar fits phones", () => {
+  const hero = read("components/HeroCarousel.tsx");
+  assert.ok(
+    hero.includes("isUsableHeroPromoSlide"),
+    "carousel skips incomplete slides",
+  );
+  const home = read("components/HomeClient.tsx");
+  assert.ok(home.includes("usableHeroPromoSlides"), "home filters hero promos");
+  assert.ok(
+    home.includes("heroSlides.push(...PROMO_SLIDES)"),
+    "home falls back to built-in promos when nothing usable remains",
+  );
+  const cover = read("components/NovelCover.tsx");
+  assert.ok(
+    cover.includes("backdrop ? VARIANTS[0]"),
+    "hero backdrop uses the ice ground, not graphite under the scrim",
+  );
+  // Top bar: compact coin balance on phones so the profile icon
+  // is never pushed off screen by a large balance.
+  const shell = read("components/AppShell.tsx");
+  assert.ok(shell.includes("formatCompactCount(balance, lang)"), "compact coin pill on phones");
+  assert.ok(shell.includes('className="sm:hidden"'), "compact balance is phone-only");
+  const chat = read("components/ChatBadgeLink.tsx");
+  assert.ok(chat.includes("min-[380px]:inline-flex"), "chat icon waits for room");
+});

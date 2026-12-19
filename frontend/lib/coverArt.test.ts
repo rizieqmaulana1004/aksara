@@ -103,3 +103,13 @@ test("legacy /covers/*.svg path is a placeholder, uploads are art", () => {
     assert.equal(usableCoverUrl(url), url);
   }
 });
+
+test("seedall marked typographic cover renders as real cover art", () => {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><!--seedall-cover-->` +
+    `<rect width="600" height="800" fill="#26262B"/>` +
+    `<text x="96" y="430" font-size="54" fill="#F4F4F5">Arsip Orang</text></svg>`;
+  const url = "data:image/svg+xml," + encodeURIComponent(svg);
+  assert.equal(isLegacyGradientCover(url), false);
+  assert.equal(usableCoverUrl(url), url);
+});

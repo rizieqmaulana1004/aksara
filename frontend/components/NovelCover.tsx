@@ -195,7 +195,10 @@ export function NovelCover({
   readsLabel,
   backdrop = false,
 }: NovelCoverProps) {
-  const variant = variantFor(title);
+  // Hero backdrop always uses the ice ground: the graphite variant
+  // under the hero scrim rendered as an empty black box (seed
+  // novels have generated SVG covers, so they take this path).
+  const variant = backdrop ? VARIANTS[0] : variantFor(title);
   const artUrl = usableCoverUrl(coverUrl);
 
   return (

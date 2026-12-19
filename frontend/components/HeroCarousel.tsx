@@ -25,7 +25,7 @@ import { formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
-import type { PromoSlide } from "@/lib/heroSlides";
+import { isUsableHeroPromoSlide, type PromoSlide } from "@/lib/heroSlides";
 import { usableCoverUrl } from "@/lib/coverArt";
 import { isAdultNovel, type Novel } from "@/lib/mock";
 
@@ -111,7 +111,10 @@ function NovelHeroLayout({
       )}
       {/* Flat readability scrim: graphite at 65% over even a white
           cover leaves white text at ~5.9:1 contrast. */}
-      <div aria-hidden="true" className="absolute inset-0 bg-graphite/65" />
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 ${artUrl ? "bg-graphite/65" : "bg-graphite/45"}`}
+      />
       <div className="relative flex h-full flex-col justify-end p-5 text-white sm:p-8 lg:p-10">
         <div className="max-w-2xl">
           <p className="flex flex-wrap items-center gap-2">
@@ -414,7 +417,14 @@ export function HeroSlidePreview({ slide }: { slide: PromoSlide }) {
   );
 }
 
-export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
+export function HeroCarousel({ slides: inputSlides }: { slides: HeroSlide[] }) {
+  // Last line of defence: a slide that cannot render filled
+  // (incomplete admin/seed row) is skipped, never a black frame.
+  const slides = inputSlides.filter((slide) =>
+    slide.kind === "novel"
+      ? Boolean(slide.novel.slug?.trim() && slide.novel.title?.trim())
+      : isUsableHeroPromoSlide(slide),
+  );
   const { t, lang } = useI18n();
   const [index, setIndex] = useState(0);
   // Separate pause sources so leaving with the mouse cannot cancel a

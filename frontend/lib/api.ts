@@ -28,7 +28,11 @@ import {
 } from "./coinBalance";
 import { seedCoverUrl } from "./seedCovers";
 import { chapterTooShortDetail } from "./chapterPublish";
-import { PROMO_SLIDES, type PromoSlide } from "./heroSlides";
+import {
+  isUsableHeroPromoSlide,
+  PROMO_SLIDES,
+  type PromoSlide,
+} from "./heroSlides";
 import { MOCK_TAG_FACETS, type NovelTag, type TagFacet } from "./tags";
 import {
   REFRESH_LOCK_WAIT_MS,
@@ -2232,14 +2236,12 @@ function bilingual(id: string, en: string): { id: string; en: string } {
 function toPromoSlide(api: ApiHeroSlide): PromoSlide | null {
   const kind = toHeroSlideKind(api.kind);
   const slide = toAdminHeroSlide(api);
-  if (kind === "novel" && !slide.novel) return null;
-  if (kind === "banner" && !slide.imageUrl) return null;
   const kicker = bilingual(slide.kickerId, slide.kickerEn);
   const secondaryLabel = bilingual(slide.secondaryLabelId, slide.secondaryLabelEn);
   const hasSecondary = Boolean(
     (slide.secondaryLabelId || slide.secondaryLabelEn) && slide.secondaryHref,
   );
-  return {
+  const promo: PromoSlide = {
     kind: "promo",
     id: slide.id,
     kicker: kicker.id ? kicker : KICKER_FALLBACK[kind],
@@ -2258,6 +2260,10 @@ function toPromoSlide(api: ApiHeroSlide): PromoSlide | null {
     imageUrl: slide.imageUrl,
     novel: slide.novel,
   };
+  // Incomplete rows (novel vanished/private, banner without a real
+  // image, blank title/destination) never reach the carousel —
+  // they rendered as an empty black hero frame.
+  return isUsableHeroPromoSlide(promo) ? promo : null;
 }
 
 /**

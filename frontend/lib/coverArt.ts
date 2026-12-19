@@ -10,7 +10,9 @@
 // catalog. Those rows live in the user's database, so re-seeding is
 // the only way to rewrite them — the UI must not depend on that.
 //
-// Rule: ANY SVG data URI is a generated placeholder, never real
+// Rule: any SVG data URI is a generated placeholder, never real
+// cover art — except seedall's marked typographic covers, which
+// are deliberate cover art and render as images.
 // cover art. Real covers are uploaded raster files (/uploads/…),
 // external http(s) art, or embedded raster data URIs (the seed
 // novels' JPEG art in lib/covers.ts). SVG placeholders render as the
@@ -33,6 +35,11 @@ const LEGACY_COVER_PATH = /(?:^|\/)covers\/[^/?#]+\.svg(?:[?#].*)?$/i;
 export function isLegacyGradientCover(url: string | null | undefined): boolean {
   if (!url) return false;
   const trimmed = url.trim();
+  // seedall typographic covers carry a seedall-cover marker and ARE
+  // the requested cover art: rejecting them left seed/backfilled
+  // books coverless in the hero (black backdrop) and in Manajemen
+  // Novel, even though cover_url was filled in the DB.
+  if (trimmed.includes("seedall-cover")) return false;
   if (SVG_DATA_URI.test(trimmed)) return true;
   // Only the legacy /covers/ namespace, never /uploads/covers/ art.
   return (

@@ -39,6 +39,7 @@ import { useAuth } from "@/lib/auth";
 import { shouldShowMobileBottomNav } from "@/lib/mobileNav";
 import { routeGuardAction } from "@/lib/staffGuard";
 import { isWritingEditorPath } from "@/lib/studioShell";
+import { formatCompactCount } from "@/lib/compactCount";
 import { formatCount, useI18n } from "@/lib/i18n";
 
 /* ---------- flat stroke icons (18-20px, 1.75 stroke, currentColor) ---------- */
@@ -720,7 +721,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [openMenu]);
 
-  const iconBtn = "aks-icon-btn";
+  const iconBtn = "aks-icon-btn h-10 w-10 sm:h-11 sm:w-11";
 
   // Guard placeholder: the redirect effect above is already
   // navigating; never render the doomed page (or its action
@@ -774,10 +775,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href={isStaff ? "/admin" : "/"}
               aria-label="Novelovia"
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 lg:gap-2"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 min-[400px]:gap-1.5 lg:gap-2"
             >
               <LogoMark className="h-6 w-6 min-[400px]:h-7 min-[400px]:w-7 lg:h-8 lg:w-8" />
-              <LogoWordmark className="text-[16px] min-[400px]:text-[18px] lg:text-[22px]" />
+              <LogoWordmark className="text-[15px] min-[400px]:text-[18px] lg:text-[22px]" />
             </Link>
             {!isStaff && <InlineNav />}
 
@@ -836,7 +837,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setOpenMenu(null)}
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                 title={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-2 text-sm font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright min-[400px]:px-3"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-ink/10 bg-white px-1 text-[13px] font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright min-[400px]:px-2 sm:gap-1.5 sm:px-3 sm:text-sm"
               >
                 <CoinMark />
                 {balance === null || balance === undefined ? (
@@ -844,9 +845,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                   // skeleton, never a "– koin" dash.
                   <span aria-hidden="true" className="aks-skeleton h-4 w-8" />
                 ) : (
-                  <span key={balance} className="aks-coin-pop">
-                    {`${formatCount(balance, lang)} `}
-                    <span className="hidden font-medium text-ink/55 dark:text-white/55 sm:inline">{t.coins}</span>
+                  <span key={balance} className="aks-coin-pop whitespace-nowrap">
+                    {/* Phones: compact balance (1,1 rb) so a large
+                        balance never pushes the profile icon off
+                        screen; full number + label from sm up and
+                        always in aria-label/title. */}
+                    <span className="sm:hidden">{formatCompactCount(balance, lang)}</span>
+                    <span className="hidden sm:inline">
+                      {`${formatCount(balance, lang)} `}
+                      <span className="font-medium text-ink/55 dark:text-white/55">{t.coins}</span>
+                    </span>
                   </span>
                 )}
               </Link>

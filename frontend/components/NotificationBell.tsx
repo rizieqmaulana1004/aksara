@@ -192,7 +192,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
         aria-label={t.notifications}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="aks-icon-btn relative"
+        className="aks-icon-btn relative h-10 w-10 sm:h-11 sm:w-11"
       >
         {icon}
         {unread > 0 && (

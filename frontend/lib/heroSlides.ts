@@ -9,6 +9,8 @@
 // To add a promo: append an entry below. Text is bilingual (id/en);
 // keep the flat ice-blue/graphite design — no gradients, no stock imagery.
 
+import { isGeneratedPlaceholderCover } from "./coverArt.ts";
+
 export interface PromoSlide {
   kind: "promo";
   /** Stable id, also used as React key. */
@@ -75,3 +77,31 @@ export const PROMO_SLIDES: PromoSlide[] = [
     glyph: "◎",
   },
 ];
+
+/**
+ * A slide may only enter the carousel when it can render filled:
+ * novel slides need the joined novel (slug + title), banner slides
+ * need a real uploaded image (a generated SVG placeholder cover
+ * would paint a near-black void), and every other promo needs a
+ * title and a destination. Incomplete admin/seed rows are skipped
+ * instead of rendering an empty black frame (2026-12-19, after
+ * seedall the hero showed a black box on phones).
+ */
+export function isUsableHeroPromoSlide(slide: PromoSlide): boolean {
+  const hasTitle = Boolean(slide.title.id.trim() || slide.title.en.trim());
+  if (slide.slideKind === "novel") {
+    return Boolean(slide.novel?.slug.trim() && slide.novel?.title.trim());
+  }
+  if (slide.slideKind === "banner") {
+    return Boolean(
+      slide.imageUrl?.trim() &&
+        !isGeneratedPlaceholderCover(slide.imageUrl) &&
+        hasTitle,
+    );
+  }
+  return hasTitle && Boolean(slide.ctaHref.trim());
+}
+
+export function usableHeroPromoSlides(slides: PromoSlide[]): PromoSlide[] {
+  return slides.filter(isUsableHeroPromoSlide);
+}

@@ -298,14 +298,19 @@ func (s *seedState) seedNovelsAndChapters() error {
 	return nil
 }
 
-// backfillCovers gives every public novel without a cover a typographic
-// one (catalog books included). Marked so -clean can revert exactly
-// these; novels that already have a cover are never touched.
+// backfillCovers gives every novel without a usable cover a
+// typographic one (catalog books included): no cover at all, or a
+// legacy generated placeholder (unmarked SVG data URI / /covers/*.svg)
+// that the frontend refuses to render as cover art. Marked so
+// -clean can revert exactly these; real uploaded/external covers
+// and already-marked seed covers are never touched.
 func (s *seedState) backfillCovers() error {
 	rows, err := s.tx.Query(s.ctx, `
 		SELECT n.id, n.title, n.genre, COALESCE(NULLIF(u.pen_name,''), u.display_name)
 		  FROM novels n JOIN users u ON u.id = n.author_id
-		 WHERE n.deleted_at IS NULL AND (n.cover_url IS NULL OR n.cover_url = '')`)
+		 WHERE n.deleted_at IS NULL AND (n.cover_url IS NULL OR n.cover_url = ''
+		   OR (n.cover_url LIKE 'data:image/svg%' AND n.cover_url NOT LIKE '%seedall-cover%')
+		   OR n.cover_url LIKE '%/covers/%.svg%')`)
 	if err != nil {
 		return err
 	}
@@ -325,7 +330,7 @@ func (s *seedState) backfillCovers() error {
 	}
 	for i, r := range todo {
 		if _, err := s.tx.Exec(s.ctx,
-			`UPDATE novels SET cover_url = $2 WHERE id = $1 AND (cover_url IS NULL OR cover_url = '')`,
+			`UPDATE novels SET cover_url = $2 WHERE id = $1 AND (cover_url IS NULL OR cover_url = '' OR (cover_url LIKE 'data:image/svg%' AND cover_url NOT LIKE '%seedall-cover%') OR cover_url LIKE '%/covers/%.svg%')`,
 			r.id, typographicCover(r.title, r.author, r.genre, i)); err != nil {
 			return err
 		}

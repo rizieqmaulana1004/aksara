@@ -26,7 +26,11 @@ import {
   type Recommendations,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { PromoSlide } from "@/lib/heroSlides";
+import {
+  PROMO_SLIDES,
+  usableHeroPromoSlides,
+  type PromoSlide,
+} from "@/lib/heroSlides";
 import {
   fetchSectionNovels,
   parseFacetSource,
@@ -388,22 +392,28 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
   // slides (event, marketplace, custom), admin-managed via the API.
   // Admin-recommended novels already occupy a hero slot; don't repeat
   // the same title as a feed-driven novel slide.
+  // Only slides that can render filled enter the hero: incomplete
+  // admin/seed rows are skipped, and when nothing usable remains
+  // the built-in promos take over instead of a black frame.
+  const usablePromos = usableHeroPromoSlides(promoSlides);
   const recommendedSlugs = new Set(
-    promoSlides.map((p) => p.novel?.slug).filter(Boolean),
+    usablePromos.map((p) => p.novel?.slug).filter(Boolean),
   );
   const heroNovels: Novel[] = [];
-  for (const novel of [feed.featured, ...feed.popular]) {
-    if (novel && recommendedSlugs.has(novel.slug)) continue;
-    if (novel && !heroNovels.some((n) => n.id === novel.id)) heroNovels.push(novel);
+  for (const novel of [feed.featured, ...feed.popular, ...catalog]) {
+    if (!novel?.slug?.trim() || !novel.title?.trim()) continue;
+    if (recommendedSlugs.has(novel.slug)) continue;
+    if (!heroNovels.some((n) => n.id === novel.id)) heroNovels.push(novel);
     if (heroNovels.length >= 3) break;
   }
   const heroSlides: HeroSlide[] = [];
   heroNovels.forEach((novel, i) => {
     heroSlides.push({ kind: "novel", novel });
-    const promo = promoSlides[i];
+    const promo = usablePromos[i];
     if (promo) heroSlides.push(promo);
   });
-  for (const promo of promoSlides.slice(heroNovels.length)) heroSlides.push(promo);
+  for (const promo of usablePromos.slice(heroNovels.length)) heroSlides.push(promo);
+  if (heroSlides.length === 0) heroSlides.push(...PROMO_SLIDES);
 
   // Admin-configured sections claim titles in display order so no
   // row repeats another row (or the hero). Ranking and manual picks
@@ -548,13 +558,13 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
         );
       })()}
 
-      {!featured && (
+      {!featured && catalog.length === 0 && (
         <div className="aks-empty mt-12">
           <p className="aks-empty-title">{t.emptyFeed}</p>
         </div>
       )}
 
-      {featured && <HeroCarousel slides={heroSlides} />}
+      {heroSlides.length > 0 && <HeroCarousel slides={heroSlides} />}
 
       {(() => {
         if (!user || recommendations?.userId !== user.id) return null;

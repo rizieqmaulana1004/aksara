@@ -508,9 +508,24 @@ func (s *seedState) notify(userID, actorID, kind, category, href, payload string
 // --- hero ----------------------------------------------------------------------
 
 func (s *seedState) seedHero() error {
+	// Only a slide that can actually render counts as curated:
+	// active, inside its schedule window, novel slides pointing at
+	// a public novel, banner slides carrying a real image, and a
+	// non-blank title. A table full of broken rows must not block
+	// the seed hero (it rendered as an empty black frame).
 	var active int
-	if err := s.tx.QueryRow(s.ctx,
-		`SELECT COUNT(*) FROM hero_slides WHERE is_active`).Scan(&active); err != nil {
+	if err := s.tx.QueryRow(s.ctx, `
+		SELECT COUNT(*) FROM hero_slides hs
+		LEFT JOIN novels n ON n.slug = hs.novel_slug
+		WHERE hs.is_active
+		  AND (hs.starts_at IS NULL OR hs.starts_at <= now())
+		  AND (hs.ends_at IS NULL OR hs.ends_at > now())
+		  AND btrim(hs.title_id) <> ''
+		  AND (hs.kind <> 'novel' OR (n.id IS NOT NULL AND n.is_public
+		       AND n.deleted_at IS NULL AND n.takedown_at IS NULL))
+		  AND (hs.kind <> 'banner' OR (hs.image_url IS NOT NULL
+		       AND btrim(hs.image_url) <> ''
+		       AND (hs.image_url NOT LIKE 'data:image/svg%' OR hs.image_url LIKE '%seedall-cover%')))`).Scan(&active); err != nil {
 		return err
 	}
 	if active > 0 {
@@ -531,6 +546,22 @@ func (s *seedState) seedHero() error {
 			return err
 		}
 		if exists {
+			// A previous seed row that was deactivated or left
+			// pointing at a stale slug: repair only our own
+			// [Seed] row, never an admin slide.
+			var slugArg any
+			if sl.slug != "" {
+				slugArg = sl.slug
+			}
+			if _, err := s.tx.Exec(s.ctx, `
+				UPDATE hero_slides
+				   SET kind=$2, novel_slug=$3, cta_href=$4,
+				       sort_order=$5, is_active=true,
+				       starts_at=NULL, ends_at=NULL
+				 WHERE title_id=$1 AND title_id LIKE '[Seed] %'`,
+				title, sl.kind, slugArg, sl.href, i); err != nil {
+				return err
+			}
 			continue
 		}
 		var slugArg any
