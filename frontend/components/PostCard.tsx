@@ -361,13 +361,6 @@ export function PostCard({
   const authorHref = post.author.id
     ? `/users/${encodeURIComponent(post.author.id)}`
     : null;
-  const classificationLabel =
-    post.author.classification === "creator"
-      ? t["post.creatorBadge"]
-      : post.author.classification === "reader"
-        ? t["post.readerBadge"]
-        : null;
-
   return (
     <article
       ref={rootRef}
@@ -409,17 +402,6 @@ export function PostCard({
               ) : (
                 <span className="min-w-0 truncate text-[15px] font-bold leading-6 text-ink dark:text-white">
                   {post.author.displayName}
-                </span>
-              )}
-              {classificationLabel && (
-                <span
-                  className={`aks-badge normal-case tracking-normal ${
-                    post.author.classification === "creator"
-                      ? "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"
-                      : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                  }`}
-                >
-                  {classificationLabel}
                 </span>
               )}
             </p>
