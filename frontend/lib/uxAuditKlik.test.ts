@@ -95,11 +95,12 @@ test("novel card: blue rating badge, 18+ badge, likes/readers meta row", () => {
   assert.ok(card.includes("bg-ice-calm"), "rating badge blue background");
   // 18+ badge top-left, adult only; nothing there otherwise.
   assert.ok(card.includes("{adult && ("), "18+ badge only when adult");
-  assert.ok(card.includes("left-2 rounded-md bg-danger"), "18+ badge top-left");
-  // Likes/readers moved off the cover into the meta row under
-  // the title: likes left, readers right, same model.
-  assert.ok(!card.includes("bottom-2 left-2"), "no likes on cover corner");
-  assert.ok(!card.includes("bottom-2 right-2"), "no readers on cover corner");
+  assert.ok(card.includes("left-2 top-2 rounded-full bg-danger"), "18+ badge top-left");
+  // Likes/readers in the meta row under the title inside the
+  // frame: likes left, readers right. Cover bottom corners carry
+  // rank (left, ranked only) and status (right) pills instead.
+  assert.ok(card.includes("bottom-2 left-2"), "rank pill bottom-left");
+  assert.ok(card.includes("bottom-2 right-2"), "status pill bottom-right");
   assert.ok(card.includes("justify-between"), "meta row likes left, readers right");
   assert.ok(card.includes("line-clamp-2 min-h-"), "title fixed 2-line zone");
 });

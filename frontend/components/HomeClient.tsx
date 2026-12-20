@@ -743,7 +743,13 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
             title={title}
             viewAllHref={sectionViewAll(section)}
             novels={novels}
-            ranked={section.sourceType === "rating"}
+            ranked={
+              section.sourceType === "popular" ||
+              section.sourceType === "rating" ||
+              section.sourceType === "genre" ||
+              section.sourceType === "tag" ||
+              section.sourceType === "facet"
+            }
             footerFor={(novel) =>
               section.sourceType === "completed" ||
               section.sourceValue === "completed"

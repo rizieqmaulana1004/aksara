@@ -155,8 +155,19 @@ export function BrowseClient({
         </div>
       ) : (
         <div className="aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
-          {browse.map((novel) => (
-            <NovelCard key={novel.id} novel={novel} />
+          {browse.map((novel, i) => (
+            <NovelCard
+              key={novel.id}
+              novel={novel}
+              rank={
+                !filters.q &&
+                (filters.source === "ranking" ||
+                  filters.sort === "popular" ||
+                  filters.sort === "rating")
+                  ? i + 1
+                  : undefined
+              }
+            />
           ))}
         </div>
       )}
