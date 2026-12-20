@@ -41,7 +41,20 @@ test("reader has no top header; floating bar + progress line", () => {
   assert.ok(reader.includes('className="w-full min-w-0"\n            aria-label={formatChapterTitle('));
   // Preview page (reader-like) titles likewise.
   assert.ok(preview.includes("aks-kicker block w-full min-w-0 break-words text-center"));
-  assert.ok(preview.includes("block w-full min-w-0 break-words text-center font-reader"));
+  assert.ok(preview.includes("block w-full min-w-0 break-words px-1 text-center font-reader"));
+});
+
+test("preview: satu pintu Kembali ke Studio di header pill blur, tanpa dobel di bawah", () => {
+  // Rizieq 2026-12-20: tombol Kembali ke Editor dobel (atas+bawah)
+  // dihapus, pakai yang atas saja labelnya Kembali ke Studio.
+  assert.equal(preview.split("t.wrBackToStudio").length - 1, 1);
+  assert.ok(!preview.includes("wrBackToEditor"));
+  assert.ok(preview.includes("const studioHref = `/studio/novels/${slug}`"));
+  assert.ok(preview.includes("rounded-full border border-ink/10 bg-white/80"));
+  assert.ok(preview.includes("backdrop-blur-xl"));
+  assert.ok(preview.includes("aks-badge aks-badge-success !rounded-full"));
+  assert.ok(preview.includes('className="aks-page-in mx-auto w-full max-w-[760px]'));
+  assert.ok(!preview.includes("mt-14 flex flex-wrap"), "baris aksi bawah dobel hilang");
 });
 test("editor header stacking outranks graph toolbar and floating pin button", () => {
   assert.ok(

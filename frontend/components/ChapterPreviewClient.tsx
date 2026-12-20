@@ -2,13 +2,12 @@
 
 // Dedicated chapter preview page (Maulana, 2026-12-15): preview is
 // its own full page like the reader, not a modal over the editor.
-// Sticky header carries Kembali ke Editor + Terbitkan (the existing
+// Floating pill header carries Kembali ke Studio + Terbitkan (the existing
 // publish flow: free/locked dialog, 700-word minimum enforced by
 // PublishDialog and again server-side).
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { PublishDialog } from "@/components/PublishDialog";
 import {
   FormattedBlock,
@@ -32,13 +31,15 @@ export function ChapterPreviewClient({
   chapterParam: string;
 }) {
   const { t, lang } = useI18n();
-  const router = useRouter();
   const [payload, setPayload] = useState<ChapterPreviewPayload | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [showPublish, setShowPublish] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
-  const editorHref = `/studio/write/${slug}/${chapterParam}`;
+  // Rizieq 2026-12-20: satu pintu keluar saja di atas, labelnya
+  // Kembali ke Studio (ke pengelola novel), tombol dobel di bawah
+  // dihapus.
+  const studioHref = `/studio/novels/${slug}`;
   const chapterNumber = Number.parseInt(chapterParam, 10);
   // Private documents (doc-<uuid>: Struktur Konflik/Outline/Catatan/
   // Tokoh) are not chapters — never preview or publish them, even
@@ -135,14 +136,14 @@ export function ChapterPreviewClient({
 
   return (
     <div className="min-h-dvh bg-white text-ink dark:bg-graphite dark:text-white">
-      <header className="sticky top-0 z-20 border-b border-ink/10 bg-white dark:border-white/10 dark:bg-graphite">
-        <div className="mx-auto flex min-h-[56px] w-full max-w-[820px] items-center gap-2 px-4 py-2 [padding-top:calc(0.5rem+env(safe-area-inset-top))] sm:px-6">
+      <header className="aks-page-in sticky top-0 z-20 px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] sm:px-6">
+        <div className="mx-auto flex min-h-[48px] w-full max-w-[820px] items-center gap-1 rounded-full border border-ink/10 bg-white/80 px-2 py-1 shadow-[0_12px_32px_rgba(15,44,66,0.12)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite/80">
           <Link
-            href={editorHref}
-            className="aks-btn-ghost aks-btn-sm shrink-0"
+            href={studioHref}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.05] hover:text-ink active:scale-[0.98] dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-white"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
-            {t.wrBackToEditor}
+            {t.wrBackToStudio}
           </Link>
           <span className="aks-kicker hidden min-w-0 flex-1 truncate text-center sm:block">
             {t.wrPreview}
@@ -154,7 +155,7 @@ export function ChapterPreviewClient({
               payload.scheduledAt &&
               new Date(payload.scheduledAt).getTime() > Date.now()
             ) ? (
-              <span className="aks-badge shrink-0 bg-ice-soft px-2 py-1 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+              <span className="aks-badge aks-badge-success !rounded-full !px-2.5 !py-1">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="m5 13 4 4L19 7" /></svg>
                 {t.wrPublishedBtn}
               </span>
@@ -163,7 +164,7 @@ export function ChapterPreviewClient({
                 type="button"
                 disabled={publishing || !Number.isFinite(chapterNumber)}
                 onClick={() => setShowPublish(true)}
-                className="aks-btn-primary shrink-0"
+                className="aks-btn-primary !min-h-[40px] shrink-0 !rounded-full !px-4 text-[13px]"
               >
                 {publishing ? t.wrSaving : t.wrPublish}
               </button>
@@ -172,39 +173,23 @@ export function ChapterPreviewClient({
         {publishError && (
           <p
             role="alert"
-            className="mx-auto w-full max-w-[820px] px-4 pb-3 text-sm font-medium text-danger dark:text-danger-bright sm:px-6"
+            className="mx-auto mt-2 w-full max-w-[820px] rounded-full bg-danger-soft px-4 py-2 text-center text-sm font-medium text-danger dark:bg-danger/10 dark:text-danger-bright"
           >
             {publishError}
           </p>
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-[760px] px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-10 sm:px-8">
+      <main className="aks-page-in mx-auto w-full max-w-[760px] px-5 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-10 sm:px-8">
         {isDocument ? (
           <div className="aks-empty">
             <p className="aks-empty-title">{t.wrPreviewDocumentOnly}</p>
-            <button
-              type="button"
-              onClick={() => router.push(editorHref)}
-              className="aks-btn-primary mt-5"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
-              {t.wrBackToEditor}
-            </button>
           </div>
         ) : loadError ? (
           <div className="aks-empty">
             <p className="aks-empty-title">
               {t.wrPreviewLoadError}
             </p>
-            <button
-              type="button"
-              onClick={() => router.push(editorHref)}
-              className="aks-btn-primary mt-5"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
-              {t.wrBackToEditor}
-            </button>
           </div>
         ) : !payload ? (
           <p className="py-16 text-center text-sm text-ink/50 dark:text-white/50">
@@ -217,10 +202,17 @@ export function ChapterPreviewClient({
                 {payload.novelTitle}
               </p>
             )}
-            <h1 className="mt-3 block w-full min-w-0 break-words text-center font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[36px]">
+            <h1 className="mt-3 block w-full min-w-0 break-words px-1 text-center font-reader text-[clamp(1.5rem,6.5vw,2rem)] font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance dark:text-white">
               {payload.heading}
             </h1>
-            <div className="mt-10 space-y-6 font-reader text-[19px] leading-[1.85] text-ink/95 dark:text-white/95">
+            <div
+              className="mt-8 space-y-5 break-words font-reader text-pretty text-ink/92 dark:text-white/92 sm:mt-10 sm:space-y-6"
+              style={{
+                fontSize: "clamp(1.05rem, 4.7vw, 1.22rem)",
+                fontWeight: 450,
+                lineHeight: 1.8,
+              }}
+            >
               {lines.map((line, i) => (
                 <FormattedBlock
                   key={i}
@@ -231,35 +223,13 @@ export function ChapterPreviewClient({
               ))}
             </div>
             {payload.authorNote.trim() && (
-              <aside className="mt-12 border-t border-ink/10 pt-6 dark:border-white/10">
+              <aside className="mt-12 rounded-[20px] border border-ink/10 bg-ink/[0.03] p-5 dark:border-white/10 dark:bg-white/[0.04]">
                 <p className="aks-kicker">{t.wrAuthorNote}</p>
                 <p className="mt-2 whitespace-pre-wrap font-reader text-[17px] italic leading-[1.7] text-ink/80 dark:text-white/80">
                   {payload.authorNote}
                 </p>
               </aside>
             )}
-            <div className="mt-14 flex flex-wrap items-center justify-center gap-2 border-t border-ink/10 pt-8 dark:border-white/10">
-              <Link
-                href={editorHref}
-                className="aks-btn-secondary"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
-                {t.wrBackToEditor}
-              </Link>
-              {!isDocument && payload.isChapter &&
-                (!payload.isPublished ||
-                  (payload.scheduledAt &&
-                    new Date(payload.scheduledAt).getTime() > Date.now())) && (
-                <button
-                  type="button"
-                  disabled={publishing || !Number.isFinite(chapterNumber)}
-                  onClick={() => setShowPublish(true)}
-                  className="aks-btn-primary"
-                >
-                  {publishing ? t.wrSaving : t.wrPublish}
-                </button>
-              )}
-            </div>
           </>
         )}
       </main>
