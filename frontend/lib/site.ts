@@ -8,5 +8,10 @@ export const SITE_URL = (
 ).replace(/\/$/, "");
 
 export function siteUrl(path: string): string {
-  return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  // In the browser the current origin wins: share/JSON-LD links
+  // must stay on the host the user is on, never the localhost
+  // fallback when NEXT_PUBLIC_SITE_URL is unset on the tunnel.
+  const base =
+    typeof window !== "undefined" ? window.location.origin : SITE_URL;
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }

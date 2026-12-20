@@ -114,29 +114,44 @@ function notFoundRewrite(request: NextRequest) {
 // domain-wide, so the hop never asks for a second login. Locally
 // localhost redirects to studio.localhost on the same port; IP
 // hosts have no studio subdomain and keep serving as-is.
+
+// Redirects must land on the host the user actually used, without
+// the dev-server port: behind the Cloudflare tunnel nextUrl still
+// carries :3000, so cloning it produced
+// https://studio.dunianaskah.my.id:3000/... (Rizieq 2026-12-20
+// "kadang suka mental ke :3000"). Pin scheme+host from the Host /
+// X-Forwarded-Proto headers and drop the port unless the host is
+// genuinely local dev.
+function redirectUrl(request: NextRequest, hostname: string, pathname: string) {
+  const url = request.nextUrl.clone();
+  const proto = (request.headers.get("x-forwarded-proto") ?? "")
+    .split(",").pop()?.trim();
+  if (proto === "https" || proto === "http") url.protocol = `${proto}:`;
+  url.hostname = hostname;
+  const local = hostname === "localhost" || hostname.endsWith(".localhost");
+  if (!local) url.port = "";
+  url.pathname = pathname;
+  return url;
+}
+
 function studioHostResponse(request: NextRequest): NextResponse | null {
   const hostHeader = request.headers.get("host") ?? "";
   const hostname = hostHeader.split(":")[0] || request.nextUrl.hostname;
   if (!isStudioHostname(hostname)) return null;
   const action = studioHostAction(request.nextUrl.pathname);
   if (action.kind === "next") return null;
-  const url = request.nextUrl.clone();
   if (action.kind === "rewrite") {
+    const url = request.nextUrl.clone();
     url.pathname = action.to;
     return NextResponse.rewrite(url);
   }
-  // Pin the hostname from the Host header on redirects: Next may
-  // canonicalize studio.localhost to localhost in nextUrl, which
-  // would bounce the short URL through the root creator redirect.
-  url.hostname = hostname;
   if (action.kind === "redirect-short") {
-    url.pathname = action.to;
-    return NextResponse.redirect(url);
+    return NextResponse.redirect(redirectUrl(request, hostname, action.to));
   }
   // redirect-root: same path/query on the root domain.
-  url.hostname = rootHostname(hostname);
-  url.pathname = action.to;
-  return NextResponse.redirect(url);
+  return NextResponse.redirect(
+    redirectUrl(request, rootHostname(hostname), action.to),
+  );
 }
 
 function rootCreatorRedirect(request: NextRequest): NextResponse | null {
@@ -147,10 +162,7 @@ function rootCreatorRedirect(request: NextRequest): NextResponse | null {
   if (!targetPath) return null;
   const studio = studioHostname(hostname);
   if (!studio) return null;
-  const url = request.nextUrl.clone();
-  url.hostname = studio;
-  url.pathname = targetPath;
-  return NextResponse.redirect(url, 308);
+  return NextResponse.redirect(redirectUrl(request, studio, targetPath), 308);
 }
 
 export async function middleware(request: NextRequest) {

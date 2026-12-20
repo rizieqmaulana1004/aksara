@@ -324,7 +324,7 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	sendVerificationEmail(updated.Email, verifyToken)
+	sendVerificationEmail(updated.Email, verifyToken, s.frontendOriginForRequest(r))
 	s.clearSessionCookies(w, r)
 	writeJSON(w, http.StatusOK, map[string]any{"user": decorateUser(updated)})
 }

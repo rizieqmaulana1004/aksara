@@ -75,9 +75,26 @@ export type { AccountType };
 
 export type { NovelTag, TagFacet };
 
-export const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"
-).replace(/\/$/, "");
+function resolveApiUrl(): string {
+  const env = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname.toLowerCase();
+    const local = host === "localhost" || host.endsWith(".localhost");
+    if (!local) {
+      // Public host: never call localhost (a stale/unset env on
+      // the tunnel sent browsers to their own :8080). The API
+      // lives on api.<root domain>.
+      if (!env || /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(env)) {
+        const root = host.replace(/^(studio|www)\./, "");
+        return `${window.location.protocol}//api.${root}`;
+      }
+      return env;
+    }
+  }
+  return env || "http://localhost:8080";
+}
+
+export const API_URL = resolveApiUrl();
 
 export type Role = "reader" | "author" | "admin" | "super_admin";
 

@@ -90,12 +90,23 @@ type paymentProvider interface {
 }
 
 func (s *server) paymentProvider() paymentProvider {
+	return s.paymentProviderForBase(s.configuredFrontendBase())
+}
+
+// paymentProviderForRequest binds checkout/return URLs to the
+// origin the buyer came from, so a public-host buyer never lands
+// on localhost:3000 after paying.
+func (s *server) paymentProviderForRequest(r *http.Request) paymentProvider {
+	return s.paymentProviderForBase(s.frontendOriginForRequest(r))
+}
+
+func (s *server) paymentProviderForBase(frontendBase string) paymentProvider {
 	switch s.cfg.PaymentProvider {
 	case "midtrans":
 		return &midtransProvider{
 			serverKey:       s.cfg.MidtransServerKey,
 			production:      s.cfg.MidtransIsProduction,
-			frontendBaseURL: s.cfg.FrontendBaseURL,
+			frontendBaseURL: frontendBase,
 			client:          &http.Client{Timeout: 15 * time.Second},
 		}
 	case "xendit":
@@ -106,7 +117,7 @@ func (s *server) paymentProvider() paymentProvider {
 		// (tests, future callers) must not reopen the free-coin
 		// path either.
 		if s.cfg.IsDev() {
-			return &sandboxProvider{frontendBaseURL: s.cfg.FrontendBaseURL}
+			return &sandboxProvider{frontendBaseURL: frontendBase}
 		}
 		return &disabledProvider{}
 	default:
@@ -586,7 +597,7 @@ func (s *server) createCoinOrder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	provider := s.paymentProvider()
+	provider := s.paymentProviderForRequest(r)
 	// Fail before creating anything when the provider cannot charge:
 	// a pending order that can never be paid is worse than an error.
 	if provider.Name() == "midtrans" && s.cfg.MidtransServerKey == "" {

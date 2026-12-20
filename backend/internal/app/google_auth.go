@@ -46,7 +46,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -82,17 +81,10 @@ func (s *server) googleTokenBaseURL() string {
 	return defaultGoogleTokenBaseURL
 }
 
-// frontendBaseURL is where browser redirects land after OAuth:
-// FRONTEND_BASE_URL, then APP_BASE_URL (the mail-link base
-// Maulana already sets), then the local dev frontend.
+// frontendBaseURL is the configured fallback; per-request and
+// per-state origins win (see frontend_origin.go).
 func (s *server) frontendBaseURL() string {
-	if v := strings.TrimSuffix(strings.TrimSpace(s.cfg.FrontendBaseURL), "/"); v != "" {
-		return v
-	}
-	if v := strings.TrimSuffix(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/"); v != "" {
-		return v
-	}
-	return "http://localhost:3000"
+	return s.configuredFrontendBase()
 }
 
 // sanitizeNextPath keeps only internal absolute paths. Anything
@@ -123,6 +115,7 @@ type googleState struct {
 	AccountType  string `json:"a"`
 	Next         string `json:"n"`
 	ReferralCode string `json:"r,omitempty"`
+	Origin       string `json:"o,omitempty"`
 	ExpiresAt    int64  `json:"exp"`
 	Nonce        string `json:"nonce"`
 }
@@ -211,6 +204,7 @@ func (s *server) googleStart(w http.ResponseWriter, r *http.Request) {
 		AccountType:  accountType,
 		Next:         sanitizeNextPath(q.Get("next")),
 		ReferralCode: referral,
+		Origin:       s.frontendOriginForRequest(r),
 		ExpiresAt:    time.Now().Add(googleStateTTL).Unix(),
 		Nonce:        nonce,
 	})
@@ -338,8 +332,13 @@ func (s *server) exchangeGoogleCode(ctx context.Context,
 
 func (s *server) googleRedirectError(w http.ResponseWriter,
 	r *http.Request, code string) {
+	s.googleRedirectErrorBase(w, r, s.frontendOriginForRequest(r), code)
+}
+
+func (s *server) googleRedirectErrorBase(w http.ResponseWriter,
+	r *http.Request, base, code string) {
 	http.Redirect(w, r,
-		s.frontendBaseURL()+"/login?google_error="+url.QueryEscape(code),
+		base+"/login?google_error="+url.QueryEscape(code),
 		http.StatusFound)
 }
 
@@ -360,10 +359,14 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 		s.googleRedirectError(w, r, "invalid_state")
 		return
 	}
+	base := s.frontendOriginForRequest(r)
+	if s.validFrontendOrigin(state.Origin) {
+		base = state.Origin
+	}
 	ctx := r.Context()
 	identity, err := s.exchangeGoogleCode(ctx, q.Get("code"))
 	if err != nil {
-		s.googleRedirectError(w, r, "exchange_failed")
+		s.googleRedirectErrorBase(w, r, base, "exchange_failed")
 		return
 	}
 
@@ -389,12 +392,12 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		// Known Google identity: one-time login code.
 		if deletedAt.Valid {
-			s.googleRedirectError(w, r, "email_exists")
+			s.googleRedirectErrorBase(w, r, base, "email_exists")
 			return
 		}
 		if suspendedAt.Valid &&
 			!(suspendedUntil.Valid && time.Now().After(suspendedUntil.Time)) {
-			s.googleRedirectError(w, r, "account_suspended")
+			s.googleRedirectErrorBase(w, r, base, "account_suspended")
 			return
 		}
 		raw, hash, err := newRefreshToken()
@@ -414,7 +417,7 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		http.Redirect(w, r, s.frontendBaseURL()+
+		http.Redirect(w, r, base+
 			"/auth/google?code="+url.QueryEscape(raw)+
 			"&next="+url.QueryEscape(state.Next), http.StatusFound)
 		return
@@ -434,7 +437,7 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if emailExists {
-		s.googleRedirectError(w, r, "email_exists")
+		s.googleRedirectErrorBase(w, r, base, "email_exists")
 		return
 	}
 
@@ -467,7 +470,7 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	http.Redirect(w, r, s.frontendBaseURL()+
+	http.Redirect(w, r, base+
 		"/register?google_token="+url.QueryEscape(raw), http.StatusFound)
 }
 

@@ -201,8 +201,11 @@ func sendMailAsync(to, subject, body string) {
 // sendVerificationEmail mails the raw verification token as a
 // frontend link. The frontend page reads ?token= and posts it to
 // POST /api/v1/auth/verify-email.
-func sendVerificationEmail(email, rawToken string) {
-	link := appBaseURL() + "/verify-email?token=" + url.QueryEscape(rawToken)
+func sendVerificationEmail(email, rawToken, base string) {
+	if base == "" {
+		base = appBaseURL()
+	}
+	link := base + "/verify-email?token=" + url.QueryEscape(rawToken)
 	sendMailAsync(email, "Verifikasi email akun Novelovia",
 		"Halo,\n\n"+
 			"Buka tautan berikut untuk memverifikasi email akun Novelovia:\n\n"+
@@ -215,8 +218,11 @@ func sendVerificationEmail(email, rawToken string) {
 // sendPasswordResetEmail mails the raw reset token as a frontend
 // link. The frontend page reads ?token= and posts it with the new
 // password to POST /api/v1/auth/reset-password.
-func sendPasswordResetEmail(email, rawToken string) {
-	link := appBaseURL() + "/reset-password?token=" + url.QueryEscape(rawToken)
+func sendPasswordResetEmail(email, rawToken, base string) {
+	if base == "" {
+		base = appBaseURL()
+	}
+	link := base + "/reset-password?token=" + url.QueryEscape(rawToken)
 	sendMailAsync(email, "Atur ulang kata sandi akun Novelovia",
 		"Halo,\n\n"+
 			"Ada permintaan mengatur ulang kata sandi akun Novelovia.\n"+

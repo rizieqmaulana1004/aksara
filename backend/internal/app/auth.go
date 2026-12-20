@@ -507,7 +507,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	// Best-effort: an unconfigured/failing mailer never fails
 	// registration (the account can resend later).
-	sendVerificationEmail(u.Email, verifyToken)
+	sendVerificationEmail(u.Email, verifyToken, s.frontendOriginForRequest(r))
 	go s.recordAuthDeviceEvent(r, u.ID, "register")
 	s.writeAuthResponse(w, r, http.StatusCreated, resp)
 }
@@ -636,7 +636,7 @@ func (s *server) resendVerification(w http.ResponseWriter, r *http.Request) {
 	if exposeDevTokens() {
 		resp["verification_token"] = token
 	}
-	sendVerificationEmail(u.Email, token)
+	sendVerificationEmail(u.Email, token, s.frontendOriginForRequest(r))
 	writeJSON(w, http.StatusOK, resp)
 }
 

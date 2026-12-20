@@ -83,7 +83,7 @@ func (s *server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	email := strings.ToLower(strings.TrimSpace(body.Email))
 	if len(email) <= 254 && emailRe.MatchString(email) {
-		s.issueAndMailPasswordReset(r.Context(), email)
+		s.issueAndMailPasswordReset(r.Context(), email, s.frontendOriginForRequest(r))
 	} else {
 		// Keep the work profile close to the registered path so
 		// timing does not trivially reveal which emails exist.
@@ -95,7 +95,7 @@ func (s *server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 // issueAndMailPasswordReset looks the account up and, when it
 // exists, issues + emails a reset token. Every failure is logged
 // and swallowed: the handler's generic 200 must not depend on it.
-func (s *server) issueAndMailPasswordReset(ctx context.Context, email string) {
+func (s *server) issueAndMailPasswordReset(ctx context.Context, email, base string) {
 	var userID string
 	err := s.pool.QueryRow(ctx,
 		`SELECT id::text FROM users WHERE email = $1 AND deleted_at IS NULL`, email).Scan(&userID)
@@ -122,7 +122,7 @@ func (s *server) issueAndMailPasswordReset(ctx context.Context, email string) {
 		log.Printf("novelovia: forgot-password commit failed: %v", err)
 		return
 	}
-	sendPasswordResetEmail(email, raw)
+	sendPasswordResetEmail(email, raw, base)
 }
 
 type resetPasswordBody struct {
