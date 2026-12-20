@@ -42,6 +42,11 @@ type coinRates struct {
 	// gift fansart/cosplay (000078); platform memakai
 	// PlatformFeePercent, pembuat fansart menerima sisanya.
 	FansartAuthorSharePercent int `json:"fansart_author_share_percent"`
+	// Toggle campaign bawaan (000079): admin menghentikan/
+	// mengadakan lagi tanpa ngoding; hadiah di atas tetap.
+	CheckinEnabled  bool `json:"checkin_enabled"`
+	ReferralEnabled bool `json:"referral_enabled"`
+	StreakEnabled   bool `json:"streak_enabled"`
 }
 
 func defaultCoinRates() coinRates {
@@ -57,6 +62,9 @@ func defaultCoinRates() coinRates {
 		UnlockDefaultCost:         coins.DefaultUnlockCost,
 		EventRewardMaxCoins:       maxEventRewardCoins,
 		FansartAuthorSharePercent: defaultFansartAuthorSharePercent,
+		CheckinEnabled:            true,
+		ReferralEnabled:           true,
+		StreakEnabled:             true,
 	}
 }
 
@@ -72,14 +80,16 @@ func (s *server) loadCoinRates(ctx context.Context) coinRates {
 		        referral_inviter_coins, referral_invitee_coins,
 		        streak_day7_bonus_coins, streak_day30_bonus_coins,
 		        unlock_default_cost_coins, event_reward_max_coins,
-		        fansart_author_share_percent
+		        fansart_author_share_percent,
+		        checkin_enabled, referral_enabled, streak_enabled
 		   FROM platform_settings WHERE id = 1`).
 		Scan(&r.PlatformFeePercent, &r.CheckinRewardCoins,
 			&r.ReadingRewardCoins, &r.ReadingDailyCapCoins,
 			&r.ReferralInviterCoins, &r.ReferralInviteeCoins,
 			&r.StreakDay7BonusCoins, &r.StreakDay30Bonus,
 			&r.UnlockDefaultCost, &r.EventRewardMaxCoins,
-			&r.FansartAuthorSharePercent)
+			&r.FansartAuthorSharePercent, &r.CheckinEnabled,
+			&r.ReferralEnabled, &r.StreakEnabled)
 	if err != nil {
 		return defaultCoinRates()
 	}
@@ -88,6 +98,9 @@ func (s *server) loadCoinRates(ctx context.Context) coinRates {
 
 // streakBonusFor is streakBonus with console rates.
 func streakBonusFor(day int, r coinRates) int64 {
+	if !r.StreakEnabled {
+		return 0
+	}
 	if day == 7 {
 		return int64(r.StreakDay7BonusCoins)
 	}

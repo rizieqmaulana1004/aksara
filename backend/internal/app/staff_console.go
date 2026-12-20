@@ -248,18 +248,21 @@ func (s *server) getPlatformSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 type patchPlatformSettingsBody struct {
-	PlatformFeePercent        *int `json:"platform_fee_percent"`
-	UnlockCostCoins           *int `json:"unlock_cost_coins"`
-	UnlockDefaultCost         *int `json:"unlock_default_cost_coins"`
-	CheckinRewardCoins        *int `json:"checkin_reward_coins"`
-	ReadingRewardCoins        *int `json:"reading_reward_coins"`
-	ReadingDailyCapCoins      *int `json:"reading_daily_cap_coins"`
-	ReferralInviterCoins      *int `json:"referral_inviter_coins"`
-	ReferralInviteeCoins      *int `json:"referral_invitee_coins"`
-	StreakDay7BonusCoins      *int `json:"streak_day7_bonus_coins"`
-	StreakDay30Bonus          *int `json:"streak_day30_bonus_coins"`
-	EventRewardMaxCoins       *int `json:"event_reward_max_coins"`
-	FansartAuthorSharePercent *int `json:"fansart_author_share_percent"`
+	PlatformFeePercent        *int  `json:"platform_fee_percent"`
+	UnlockCostCoins           *int  `json:"unlock_cost_coins"`
+	UnlockDefaultCost         *int  `json:"unlock_default_cost_coins"`
+	CheckinRewardCoins        *int  `json:"checkin_reward_coins"`
+	ReadingRewardCoins        *int  `json:"reading_reward_coins"`
+	ReadingDailyCapCoins      *int  `json:"reading_daily_cap_coins"`
+	ReferralInviterCoins      *int  `json:"referral_inviter_coins"`
+	ReferralInviteeCoins      *int  `json:"referral_invitee_coins"`
+	StreakDay7BonusCoins      *int  `json:"streak_day7_bonus_coins"`
+	StreakDay30Bonus          *int  `json:"streak_day30_bonus_coins"`
+	EventRewardMaxCoins       *int  `json:"event_reward_max_coins"`
+	FansartAuthorSharePercent *int  `json:"fansart_author_share_percent"`
+	CheckinEnabled            *bool `json:"checkin_enabled"`
+	ReferralEnabled           *bool `json:"referral_enabled"`
+	StreakEnabled             *bool `json:"streak_enabled"`
 }
 
 // patchPlatformSettings: PATCH /admin/rates (super_admin only —
@@ -301,6 +304,16 @@ func (s *server) patchPlatformSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		changed[name] = *v
 	}
+	boolFields := map[string]*bool{
+		"checkin_enabled":  body.CheckinEnabled,
+		"referral_enabled": body.ReferralEnabled,
+		"streak_enabled":   body.StreakEnabled,
+	}
+	for name, v := range boolFields {
+		if v != nil {
+			changed[name] = *v
+		}
+	}
 	if len(changed) == 0 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
@@ -321,6 +334,16 @@ func (s *server) patchPlatformSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for name, v := range fields {
+		if v == nil {
+			continue
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE platform_settings SET `+name+` = $1 WHERE id = 1`, *v); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	for name, v := range boolFields {
 		if v == nil {
 			continue
 		}
@@ -1471,7 +1494,10 @@ func (s *server) adminUserFlags(ctx context.Context, userID string) ([]map[strin
 
 // deleteAdminCoinEvent: DELETE /admin/coin-events/{id}
 // (super_admin only, like event create/patch — an event mints
-// coins) deactivates the event; claims/ledger history stay.
+// coins). Campaign reusable: event yang belum pernah diklaim/
+// membayar pemenang dihapus permanen; yang sudah punya riwayat
+// klaim/pemenang hanya dinonaktifkan supaya bukti ledger utuh.
+// Response {deleted: bool, deactivated: bool}.
 func (s *server) deleteAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !isSuperAdmin(u) {
@@ -1495,8 +1521,8 @@ func (s *server) deleteAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	var title string
 	err = tx.QueryRow(ctx,
-		`UPDATE coin_events SET is_active = false, updated_at = now()
-		  WHERE id = $1 RETURNING title_id`, id).Scan(&title)
+		`SELECT title_id FROM coin_events WHERE id = $1 FOR UPDATE`,
+		id).Scan(&title)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "event_not_found")
 		return
@@ -1505,8 +1531,34 @@ func (s *server) deleteAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if err := auditAdminTx(ctx, tx, u.ID, "coin_event.deactivate",
-		"coin_event", id, map[string]any{"title_id": title}); err != nil {
+	var history int64
+	if err := tx.QueryRow(ctx,
+		`SELECT (SELECT COUNT(*) FROM coin_event_claims WHERE event_id = $1)
+		      + (SELECT COUNT(*) FROM coin_event_winners WHERE event_id = $1)`,
+		id).Scan(&history); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	deleted := history == 0
+	if deleted {
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM coin_events WHERE id = $1`, id); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	} else if _, err := tx.Exec(ctx,
+		`UPDATE coin_events SET is_active = false, updated_at = now()
+		  WHERE id = $1`, id); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	action := "coin_event.deactivate"
+	if deleted {
+		action = "coin_event.delete"
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, action,
+		"coin_event", id, map[string]any{"title_id": title,
+			"deleted": deleted}); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1514,7 +1566,9 @@ func (s *server) deleteAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deleted": deleted, "deactivated": !deleted,
+	})
 }
 
 func itoa(n int) string {

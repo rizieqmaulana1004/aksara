@@ -486,17 +486,18 @@ func TestConsoleUserDetailAndEventDeletePermissions(t *testing.T) {
 		adminAccess, nil); res.status != 403 {
 		t.Errorf("admin delete event = %d, want 403", res.status)
 	}
-	if res := do(t, "DELETE", "/api/v1/admin/coin-events/"+eventID,
-		superAccess, nil); res.status != 204 {
+	res = do(t, "DELETE", "/api/v1/admin/coin-events/"+eventID,
+		superAccess, nil)
+	if res.status != 200 || res.body["deleted"] != true {
 		t.Fatalf("super delete event: %d %s", res.status, res.raw)
 	}
-	var active bool
+	var remaining int
 	if err := testPool.QueryRow(context.Background(),
-		`SELECT is_active FROM coin_events WHERE id = $1`, eventID).
-		Scan(&active); err != nil {
+		`SELECT COUNT(*) FROM coin_events WHERE id = $1`, eventID).
+		Scan(&remaining); err != nil {
 		t.Fatal(err)
 	}
-	if active {
-		t.Error("deleted event must be inactive")
+	if remaining != 0 {
+		t.Error("event without claims must be hard-deleted")
 	}
 }

@@ -462,7 +462,16 @@ type coinEvent struct {
 	Genre    string `json:"genre"`
 	// BannerURL is the admin-uploaded event banner (000070):
 	// '' or an own-upload /uploads/banners/… path.
-	BannerURL         string    `json:"banner_url"`
+	BannerURL string `json:"banner_url"`
+	// Campaign reusable (000079): audiens, template tampilan,
+	// pengulangan klaim, batas peserta, konfigurasi kontes.
+	Audience          string    `json:"audience"`
+	Template          string    `json:"template"`
+	Recurrence        string    `json:"recurrence"`
+	MaxParticipants   *int      `json:"max_participants"`
+	ContestMetric     string    `json:"contest_metric"`
+	ContestNovelID    *string   `json:"contest_novel_id"`
+	WinnerCount       int       `json:"winner_count"`
 	Target            int       `json:"target"`
 	RewardCoins       int       `json:"reward_coins"`
 	StartsAt          time.Time `json:"starts_at"`
@@ -479,7 +488,9 @@ type coinEvent struct {
 
 const coinEventCols = `e.id::text, e.title_id, e.title_en,
 	e.description_id, e.description_en, e.event_type, e.category,
-	e.genre, e.banner_url, e.target, e.reward_coins, e.starts_at,
+	e.genre, e.banner_url, e.audience, e.template, e.recurrence,
+	e.max_participants, e.contest_metric, e.contest_novel_id::text,
+	e.winner_count, e.target, e.reward_coins, e.starts_at,
 	e.ends_at, e.is_active, e.max_claims,
 	(SELECT COUNT(*) FROM coin_event_claims c WHERE c.event_id = e.id),
 	(SELECT COUNT(*) FROM coin_event_participants p
@@ -489,7 +500,9 @@ func scanCoinEvent(row pgx.Row) (coinEvent, error) {
 	var ev coinEvent
 	err := row.Scan(&ev.ID, &ev.TitleID, &ev.TitleEN, &ev.DescriptionID,
 		&ev.DescriptionEN, &ev.EventType, &ev.Category, &ev.Genre,
-		&ev.BannerURL, &ev.Target, &ev.RewardCoins, &ev.StartsAt,
+		&ev.BannerURL, &ev.Audience, &ev.Template, &ev.Recurrence,
+		&ev.MaxParticipants, &ev.ContestMetric, &ev.ContestNovelID,
+		&ev.WinnerCount, &ev.Target, &ev.RewardCoins, &ev.StartsAt,
 		&ev.EndsAt, &ev.IsActive, &ev.MaxClaims, &ev.ClaimsCount,
 		&ev.ParticipantsCount)
 	return ev, err
@@ -596,18 +609,24 @@ const verifiedReadPredicate = `
 	                 WHERE cu.user_id = $1 AND cu.chapter_id = c.id))`
 
 // eventProgress recomputes the caller's real progress inside the
-// event window from activity tables — never from a client counter:
-//   - read_chapters: distinct chapters finished with heartbeat
-//     proof (verifiedReadPredicate)
-//   - checkin_days: distinct check-in calendar days (user timezone)
-//   - invite_friends: referrals that reached qualified/rewarded/capped
+// campaign window (current period for recurring campaigns) from
+// activity tables — never from a client counter:
+//   - read_chapters: distinct chapters finished with heartbeat proof
+//   - checkin_days: distinct check-in calendar days (user_checkins,
+//     recorded even when the check-in reward is toggled off)
+//   - streak_days: longest consecutive check-in run in the window
+//   - invite_friends: referrals qualified/rewarded/capped
+//   - give_likes: likes given to other users' posts/novels
+//   - write_comments: open comments on other users' posts/novels
+//   - post_fanwork: own open fansart/cosplay posts (novel-bound
+//     when the admin set contest_novel_id)
+//   - fansart_contest: best own entry metric (target = minimum)
 func eventProgress(ctx context.Context, q querier, userID, timezone string, ev coinEvent) (int, error) {
+	start, end, _ := eventClaimWindow(ev, timezone, time.Now())
 	var progress int
 	var err error
 	switch ev.EventType {
 	case "read_chapters":
-		// Heartbeat-verified finished chapters only (see
-		// verifiedReadPredicate); client percent never counts.
 		err = q.QueryRow(ctx,
 			`SELECT COUNT(DISTINCT rs.chapter_id)
 			   FROM reading_sessions rs
@@ -616,19 +635,101 @@ func eventProgress(ctx context.Context, q querier, userID, timezone string, ev c
 			  WHERE rs.user_id = $1
 			    AND rs.rewarded_at >= $2 AND rs.rewarded_at <= $3
 			    AND `+verifiedReadPredicate,
-			userID, ev.StartsAt, ev.EndsAt).Scan(&progress)
-	case "checkin_days":
-		err = q.QueryRow(ctx,
-			`SELECT COUNT(DISTINCT (created_at AT TIME ZONE $4::text)::date)
-			   FROM coin_ledger
-			  WHERE user_id = $1 AND kind = 'checkin'
-			    AND created_at >= $2 AND created_at <= $3`,
-			userID, ev.StartsAt, ev.EndsAt, timezone).Scan(&progress)
+			userID, start, end).Scan(&progress)
+	case "checkin_days", "streak_days":
+		loc := loadTimezone(timezone)
+		rows, qerr := q.Query(ctx,
+			`SELECT checkin_date::text FROM user_checkins
+			  WHERE user_id = $1 AND checkin_date >= $2::date
+			    AND checkin_date <= $3::date
+			  ORDER BY checkin_date`,
+			userID, start.In(loc).Format("2006-01-02"),
+			end.In(loc).Format("2006-01-02"))
+		if qerr != nil {
+			return 0, qerr
+		}
+		defer rows.Close()
+		days := []string{}
+		for rows.Next() {
+			var d string
+			if err := rows.Scan(&d); err != nil {
+				return 0, err
+			}
+			days = append(days, d)
+		}
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+		if ev.EventType == "checkin_days" {
+			progress = len(days)
+		} else {
+			run := 0
+			for i, d := range days {
+				if i > 0 && dayDiff(days[i-1], d) == 1 {
+					run++
+				} else {
+					run = 1
+				}
+				if run > progress {
+					progress = run
+				}
+			}
+		}
 	case "invite_friends":
 		err = q.QueryRow(ctx,
 			`SELECT COUNT(*) FROM referrals
 			  WHERE referrer_id = $1 AND qualified_at >= $2 AND qualified_at <= $3`,
-			userID, ev.StartsAt, ev.EndsAt).Scan(&progress)
+			userID, start, end).Scan(&progress)
+	case "give_likes":
+		err = q.QueryRow(ctx,
+			`SELECT
+			   (SELECT COUNT(*) FROM post_likes pl
+			      JOIN posts p ON p.id = pl.post_id
+			     WHERE pl.user_id = $1 AND p.author_id <> $1
+			       AND pl.created_at >= $2 AND pl.created_at <= $3)
+			 + (SELECT COUNT(*) FROM novel_likes nl
+			      JOIN novels n ON n.id = nl.novel_id
+			     WHERE nl.user_id = $1 AND n.author_id <> $1
+			       AND nl.created_at >= $2 AND nl.created_at <= $3)`,
+			userID, start, end).Scan(&progress)
+	case "write_comments":
+		err = q.QueryRow(ctx,
+			`SELECT
+			   (SELECT COUNT(*) FROM post_comments pc
+			      JOIN posts p ON p.id = pc.post_id
+			     WHERE pc.author_id = $1 AND pc.status = 'open'
+			       AND p.author_id <> $1
+			       AND pc.created_at >= $2 AND pc.created_at <= $3)
+			 + (SELECT COUNT(*) FROM comments c
+			      JOIN chapters ch ON ch.id = c.chapter_id
+			      JOIN novels n ON n.id = ch.novel_id
+			     WHERE c.user_id = $1 AND n.author_id <> $1
+			       AND c.created_at >= $2 AND c.created_at <= $3)`,
+			userID, start, end).Scan(&progress)
+	case "post_fanwork":
+		err = q.QueryRow(ctx,
+			`SELECT COUNT(*) FROM posts p
+			  WHERE p.author_id = $1 AND p.status = 'open'
+			    AND p.kind IN ('fansart', 'cosplay')
+			    AND p.created_at >= $2 AND p.created_at <= $3
+			    AND ($4::uuid IS NULL OR p.novel_id = $4::uuid)`,
+			userID, start, end, ev.ContestNovelID).Scan(&progress)
+	case "fansart_contest":
+		var best int64
+		err = q.QueryRow(ctx,
+			`SELECT COALESCE(MAX(metric_value), 0) FROM (
+			   SELECT `+contestMetricExpr(ev.ContestMetric)+` AS metric_value
+			     FROM coin_events e
+			     JOIN posts p ON p.author_id = $1
+			          AND p.kind IN ('fansart', 'cosplay')
+			          AND p.status = 'open'
+			          AND p.created_at >= e.starts_at
+			          AND p.created_at <= e.ends_at
+			          AND (e.contest_novel_id IS NULL
+			               OR p.novel_id = e.contest_novel_id)
+			    WHERE e.id = $2) own`,
+			userID, ev.ID).Scan(&best)
+		progress = int(best)
 	default:
 		err = errors.New("economy: unknown event_type " + ev.EventType)
 	}
@@ -789,6 +890,13 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 	if genre := normalizeEventSlug(query.Get("genre")); genre != "" {
 		conds = append(conds, `e.genre = `+arg(genre))
 	}
+	if audience := query.Get("audience"); audience != "" {
+		if audience != "reader" && audience != "creator" {
+			writeError(w, http.StatusBadRequest, "invalid_audience")
+			return
+		}
+		conds = append(conds, `e.audience = `+arg(audience))
+	}
 	callerPh := arg(u.ID)
 	claimed := `EXISTS (SELECT 1 FROM coin_event_claims c
 	                     WHERE c.event_id = e.id AND c.user_id = ` +
@@ -806,8 +914,10 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 	case "done":
 		conds = append(conds, `(e.ends_at < now() OR `+claimed+`)`)
 	case "claimable":
+		// Current-period claim check happens in Go below
+		// (recurring campaigns re-open each period).
 		conds = append(conds,
-			`e.starts_at <= now() AND e.ends_at >= now() AND NOT `+claimed)
+			`e.starts_at <= now() AND e.ends_at >= now()`)
 	}
 	where := strings.Join(conds, " AND ")
 	selectSQL := `SELECT ` + coinEventCols + `, ` + claimed + `, ` + joined + `
@@ -822,7 +932,10 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 			var ev coinEvent
 			if err := rows.Scan(&ev.ID, &ev.TitleID, &ev.TitleEN,
 				&ev.DescriptionID, &ev.DescriptionEN, &ev.EventType,
-				&ev.Category, &ev.Genre, &ev.BannerURL, &ev.Target,
+				&ev.Category, &ev.Genre, &ev.BannerURL, &ev.Audience,
+				&ev.Template, &ev.Recurrence, &ev.MaxParticipants,
+				&ev.ContestMetric, &ev.ContestNovelID, &ev.WinnerCount,
+				&ev.Target,
 				&ev.RewardCoins, &ev.StartsAt, &ev.EndsAt, &ev.IsActive,
 				&ev.MaxClaims, &ev.ClaimsCount, &ev.ParticipantsCount,
 				&ev.Claimed, &ev.Joined); err != nil {
@@ -854,7 +967,18 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 				s.serverError(w, err)
 				return
 			}
-			if progress >= candidates[i].Target {
+			_, _, period := eventClaimWindow(candidates[i], tz, time.Now())
+			var claimedNow bool
+			if err := s.pool.QueryRow(ctx,
+				`SELECT EXISTS (SELECT 1 FROM coin_event_claims
+				                 WHERE event_id = $1 AND user_id = $2
+				                   AND claim_period = $3)`,
+				candidates[i].ID, u.ID, period).Scan(&claimedNow); err != nil {
+				s.serverError(w, err)
+				return
+			}
+			if progress >= candidates[i].Target && !claimedNow &&
+				candidates[i].EventType != "fansart_contest" {
 				candidates[i].Progress = progress
 				ready = append(ready, candidates[i])
 			}
@@ -897,6 +1021,22 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			events[i].Progress = progress
 		}
+	}
+
+	// Claimed means claimed for the CURRENT period: a recurring
+	// campaign claimed last week is claimable again this week.
+	for i := range events {
+		_, _, period := eventClaimWindow(events[i], tz, time.Now())
+		var claimedNow bool
+		if err := s.pool.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM coin_event_claims
+			                 WHERE event_id = $1 AND user_id = $2
+			                   AND claim_period = $3)`,
+			events[i].ID, u.ID, period).Scan(&claimedNow); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		events[i].Claimed = claimedNow
 	}
 
 	// Facets ignore every filter (see header): stable options.
@@ -961,8 +1101,14 @@ func (s *server) joinCoinEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	ev, err := scanCoinEvent(s.pool.QueryRow(ctx,
-		`SELECT `+coinEventCols+` FROM coin_events e WHERE e.id = $1`, id))
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	ev, err := scanCoinEvent(tx.QueryRow(ctx,
+		`SELECT `+coinEventCols+` FROM coin_events e WHERE e.id = $1 FOR UPDATE OF e`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "event_not_found")
 		return
@@ -980,18 +1126,39 @@ func (s *server) joinCoinEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// not_started is fine: joining early is the point of the
-	// "Mendatang" tab.
-	if _, err := s.pool.Exec(ctx,
+	// "Mendatang" tab. Batas peserta ditegakkan di bawah lock
+	// baris event; peserta lama tetap idempoten walau penuh.
+	var alreadyJoined bool
+	if err := tx.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM coin_event_participants
+		                 WHERE event_id = $1 AND user_id = $2)`,
+		ev.ID, u.ID).Scan(&alreadyJoined); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var participants int64
+	if err := tx.QueryRow(ctx,
+		`SELECT COUNT(*) FROM coin_event_participants WHERE event_id = $1`,
+		ev.ID).Scan(&participants); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !alreadyJoined && ev.MaxParticipants != nil &&
+		participants >= int64(*ev.MaxParticipants) {
+		writeError(w, http.StatusConflict, "event_full")
+		return
+	}
+	if _, err := tx.Exec(ctx,
 		`INSERT INTO coin_event_participants (event_id, user_id)
 		 VALUES ($1, $2) ON CONFLICT (event_id, user_id) DO NOTHING`,
 		ev.ID, u.ID); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	var participants int64
-	if err := s.pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM coin_event_participants WHERE event_id = $1`,
-		ev.ID).Scan(&participants); err != nil {
+	if !alreadyJoined {
+		participants++
+	}
+	if err := tx.Commit(ctx); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1041,6 +1208,12 @@ func (s *server) claimCoinEvent(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	if ev.EventType == "fansart_contest" {
+		// Hadiah kontes dibagikan admin ke pemenang, bukan
+		// diklaim sendiri.
+		writeError(w, http.StatusConflict, "contest_paid_by_admin")
+		return
+	}
 	switch eventWindowState(ev.IsActive, ev.StartsAt, ev.EndsAt, time.Now()) {
 	case "inactive":
 		writeError(w, http.StatusConflict, "event_inactive")
@@ -1052,11 +1225,18 @@ func (s *server) claimCoinEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "event_ended")
 		return
 	}
+	tz, err := userTimezone(ctx, tx, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	_, _, claimPeriod := eventClaimWindow(ev, tz, time.Now())
 	var alreadyClaimed bool
 	if err := tx.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM coin_event_claims
-		                 WHERE event_id = $1 AND user_id = $2)`,
-		ev.ID, u.ID).Scan(&alreadyClaimed); err != nil {
+		                 WHERE event_id = $1 AND user_id = $2
+		                   AND claim_period = $3)`,
+		ev.ID, u.ID, claimPeriod).Scan(&alreadyClaimed); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1076,11 +1256,6 @@ func (s *server) claimCoinEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "event_fully_claimed")
 		return
 	}
-	tz, err := userTimezone(ctx, tx, u.ID)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
 	progress, err := eventProgress(ctx, tx, u.ID, tz, ev)
 	if err != nil {
 		s.serverError(w, err)
@@ -1092,14 +1267,18 @@ func (s *server) claimCoinEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO coin_event_claims (event_id, user_id, reward_coins)
-		 VALUES ($1, $2, $3)`, ev.ID, u.ID, ev.RewardCoins); err != nil {
+		`INSERT INTO coin_event_claims
+		   (event_id, user_id, reward_coins, claim_period)
+		 VALUES ($1, $2, $3, $4)`,
+		ev.ID, u.ID, ev.RewardCoins, claimPeriod); err != nil {
 		s.serverError(w, err)
 		return
 	}
 	balance, _, err := grantCoinsTx(ctx, tx, u.ID, int64(ev.RewardCoins),
-		"event_reward", "event:"+ev.ID+":"+u.ID, "coin_event", ev.ID,
-		map[string]any{"event_type": ev.EventType, "target": ev.Target})
+		"event_reward", "event:"+ev.ID+":"+u.ID+":"+claimPeriod,
+		"coin_event", ev.ID,
+		map[string]any{"event_type": ev.EventType, "target": ev.Target,
+			"claim_period": claimPeriod})
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -1125,20 +1304,27 @@ func (s *server) claimCoinEvent(w http.ResponseWriter, r *http.Request) {
 // --- Admin coin events ----------------------------------------------------
 
 type coinEventBody struct {
-	TitleID       *string    `json:"title_id"`
-	TitleEN       *string    `json:"title_en"`
-	DescriptionID *string    `json:"description_id"`
-	DescriptionEN *string    `json:"description_en"`
-	EventType     *string    `json:"event_type"`
-	Category      *string    `json:"category"`   // slug; POST default 'koin'
-	Genre         *string    `json:"genre"`      // slug or '' (not genre-bound)
-	BannerURL     *string    `json:"banner_url"` // '' or own-upload banner path
-	Target        *int       `json:"target"`
-	RewardCoins   *int       `json:"reward_coins"`
-	StartsAt      *time.Time `json:"starts_at"`
-	EndsAt        *time.Time `json:"ends_at"`
-	IsActive      *bool      `json:"is_active"`
-	MaxClaims     *int       `json:"max_claims"` // null/absent: PATCH keeps, POST unlimited
+	TitleID         *string    `json:"title_id"`
+	TitleEN         *string    `json:"title_en"`
+	DescriptionID   *string    `json:"description_id"`
+	DescriptionEN   *string    `json:"description_en"`
+	EventType       *string    `json:"event_type"`
+	Category        *string    `json:"category"`   // slug; POST default 'koin'
+	Genre           *string    `json:"genre"`      // slug or '' (not genre-bound)
+	BannerURL       *string    `json:"banner_url"` // '' or own-upload banner path
+	Target          *int       `json:"target"`
+	RewardCoins     *int       `json:"reward_coins"`
+	StartsAt        *time.Time `json:"starts_at"`
+	EndsAt          *time.Time `json:"ends_at"`
+	IsActive        *bool      `json:"is_active"`
+	MaxClaims       *int       `json:"max_claims"`       // 0 clears, absent keeps
+	Audience        *string    `json:"audience"`         // reader | creator
+	Template        *string    `json:"template"`         // card | banner | row
+	Recurrence      *string    `json:"recurrence"`       // none|daily|weekly|monthly
+	MaxParticipants *int       `json:"max_participants"` // 0 clears
+	ContestMetric   *string    `json:"contest_metric"`   // likes|comments|shares|gifts
+	ContestNovelID  *string    `json:"contest_novel_id"` // "" = any novel
+	WinnerCount     *int       `json:"winner_count"`
 }
 
 func validCoinEvent(ev coinEvent) bool { return validCoinEventCap(ev, maxEventRewardCoins) }
@@ -1150,8 +1336,46 @@ func validCoinEventCap(ev coinEvent, rewardCap int) bool {
 		return false
 	}
 	switch ev.EventType {
-	case "read_chapters", "checkin_days", "invite_friends":
+	case "read_chapters", "checkin_days", "invite_friends",
+		"streak_days", "give_likes", "write_comments",
+		"post_fanwork", "fansart_contest":
 	default:
+		return false
+	}
+	switch ev.Audience {
+	case "", "reader", "creator":
+	default:
+		return false
+	}
+	switch ev.Template {
+	case "", "card", "banner", "row":
+	default:
+		return false
+	}
+	switch ev.Recurrence {
+	case "", "none", "daily", "weekly", "monthly":
+	default:
+		return false
+	}
+	if ev.EventType == "fansart_contest" {
+		switch ev.ContestMetric {
+		case "likes", "comments", "shares", "gifts":
+		default:
+			return false
+		}
+		if ev.Recurrence != "" && ev.Recurrence != "none" {
+			return false
+		}
+	} else if ev.ContestMetric != "" {
+		return false
+	}
+	if ev.WinnerCount < 0 || ev.WinnerCount > 100 {
+		return false
+	}
+	if ev.ContestNovelID != nil && !uuidRe.MatchString(*ev.ContestNovelID) {
+		return false
+	}
+	if ev.MaxParticipants != nil && *ev.MaxParticipants < 1 {
 		return false
 	}
 	if !validEventSlug(ev.Category, false) ||
@@ -1205,6 +1429,21 @@ func (s *server) listAdminCoinEvents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"events": events})
 }
 
+// contestNovelOK: novel terikat kontes/fansart harus ada dan
+// publik; kosong = novel apa pun.
+func contestNovelOK(ctx context.Context, q querier, ev coinEvent) bool {
+	if ev.ContestNovelID == nil {
+		return true
+	}
+	var ok bool
+	err := q.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM novels
+		                 WHERE id = $1 AND is_public
+		                   AND takedown_at IS NULL)`,
+		*ev.ContestNovelID).Scan(&ok)
+	return err == nil && ok
+}
+
 // createAdminCoinEvent: POST /admin/coin-events, audited.
 // Owner-only (Batch A): an event mints coins, so creating one is
 // a balance-touching action like coin adjust — employees may list
@@ -1222,7 +1461,9 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 8192, false) {
 		return
 	}
-	ev := coinEvent{IsActive: true, Category: "koin"}
+	ev := coinEvent{IsActive: true, Category: "koin",
+		Audience: "reader", Template: "card", Recurrence: "none",
+		WinnerCount: 1}
 	applyCoinEventBody(&ev, body)
 	if body.TitleEN == nil {
 		ev.TitleEN = ev.TitleID
@@ -1241,15 +1482,24 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if !contestNovelOK(ctx, tx, ev) {
+		writeError(w, http.StatusBadRequest, "contest_novel_not_found")
+		return
+	}
 	err = tx.QueryRow(ctx,
 		`INSERT INTO coin_events
 		   (title_id, title_en, description_id, description_en, event_type,
-		    category, genre, banner_url, target, reward_coins, starts_at,
+		    category, genre, banner_url, audience, template, recurrence,
+		    max_participants, contest_metric, contest_novel_id,
+		    winner_count, target, reward_coins, starts_at,
 		    ends_at, is_active, max_claims, created_by)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
+		         $17,$18,$19,$20,$21,$22)
 		 RETURNING id::text`,
 		ev.TitleID, ev.TitleEN, ev.DescriptionID, ev.DescriptionEN, ev.EventType,
-		ev.Category, ev.Genre, ev.BannerURL, ev.Target, ev.RewardCoins,
+		ev.Category, ev.Genre, ev.BannerURL, ev.Audience, ev.Template,
+		ev.Recurrence, ev.MaxParticipants, ev.ContestMetric,
+		ev.ContestNovelID, ev.WinnerCount, ev.Target, ev.RewardCoins,
 		ev.StartsAt, ev.EndsAt, ev.IsActive, ev.MaxClaims, u.ID).Scan(&ev.ID)
 	if err != nil {
 		s.serverError(w, err)
@@ -1313,16 +1563,24 @@ func (s *server) patchAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	if !contestNovelOK(ctx, tx, ev) {
+		writeError(w, http.StatusBadRequest, "contest_novel_not_found")
+		return
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE coin_events SET title_id=$2, title_en=$3, description_id=$4,
 		   description_en=$5, event_type=$6, category=$7, genre=$8,
-		   banner_url=$9, target=$10, reward_coins=$11, starts_at=$12,
-		   ends_at=$13, is_active=$14, max_claims=$15, updated_at=now()
+		   banner_url=$9, audience=$10, template=$11, recurrence=$12,
+		   max_participants=$13, contest_metric=$14,
+		   contest_novel_id=$15, winner_count=$16, target=$17,
+		   reward_coins=$18, starts_at=$19, ends_at=$20,
+		   is_active=$21, max_claims=$22, updated_at=now()
 		  WHERE id=$1`,
 		ev.ID, ev.TitleID, ev.TitleEN, ev.DescriptionID, ev.DescriptionEN,
-		ev.EventType, ev.Category, ev.Genre, ev.BannerURL, ev.Target,
-		ev.RewardCoins, ev.StartsAt, ev.EndsAt, ev.IsActive,
-		ev.MaxClaims); err != nil {
+		ev.EventType, ev.Category, ev.Genre, ev.BannerURL, ev.Audience,
+		ev.Template, ev.Recurrence, ev.MaxParticipants, ev.ContestMetric,
+		ev.ContestNovelID, ev.WinnerCount, ev.Target, ev.RewardCoins,
+		ev.StartsAt, ev.EndsAt, ev.IsActive, ev.MaxClaims); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1381,7 +1639,56 @@ func applyCoinEventBody(ev *coinEvent, body coinEventBody) {
 		ev.IsActive = *body.IsActive
 	}
 	if body.MaxClaims != nil {
-		ev.MaxClaims = body.MaxClaims
+		if *body.MaxClaims == 0 {
+			ev.MaxClaims = nil
+		} else {
+			ev.MaxClaims = body.MaxClaims
+		}
+	}
+	if body.Audience != nil {
+		ev.Audience = strings.TrimSpace(*body.Audience)
+	}
+	if body.Template != nil {
+		ev.Template = strings.TrimSpace(*body.Template)
+	}
+	if body.Recurrence != nil {
+		ev.Recurrence = strings.TrimSpace(*body.Recurrence)
+	}
+	if body.MaxParticipants != nil {
+		if *body.MaxParticipants == 0 {
+			ev.MaxParticipants = nil
+		} else {
+			ev.MaxParticipants = body.MaxParticipants
+		}
+	}
+	if body.ContestMetric != nil {
+		ev.ContestMetric = strings.TrimSpace(*body.ContestMetric)
+	}
+	if body.ContestNovelID != nil {
+		if id := strings.TrimSpace(*body.ContestNovelID); id == "" {
+			ev.ContestNovelID = nil
+		} else {
+			ev.ContestNovelID = &id
+		}
+	}
+	if body.WinnerCount != nil && *body.WinnerCount > 0 {
+		ev.WinnerCount = *body.WinnerCount
+	}
+	if ev.WinnerCount == 0 {
+		ev.WinnerCount = 1
+	}
+	if ev.Audience == "" {
+		ev.Audience = "reader"
+	}
+	if ev.Template == "" {
+		ev.Template = "card"
+	}
+	if ev.Recurrence == "" {
+		ev.Recurrence = "none"
+	}
+	// Jenis non-kontes tidak membawa metrik kontes.
+	if ev.EventType != "fansart_contest" {
+		ev.ContestMetric = ""
 	}
 }
 
@@ -1474,6 +1781,12 @@ func (s *server) qualifyReferral(ctx context.Context, referralID string) error {
 		return err
 	}
 	if status != "pending" {
+		return tx.Commit(ctx)
+	}
+	if !s.loadCoinRates(ctx).ReferralEnabled {
+		// Campaign undang teman dihentikan admin: referral tetap
+		// pending (tidak dibayar, tidak hangus) dan bisa cair
+		// lagi saat admin mengadakan kembali.
 		return tx.Commit(ctx)
 	}
 
@@ -1646,6 +1959,7 @@ func (s *server) myReferral(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled":   s.loadCoinRates(r.Context()).ReferralEnabled,
 		"code":      code,
 		"link_path": "/register?ref=" + code,
 		"stats": map[string]any{
@@ -1677,6 +1991,10 @@ func (s *server) redeemReferral(w http.ResponseWriter, r *http.Request) {
 	}
 	var body redeemReferralBody
 	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	if !s.loadCoinRates(r.Context()).ReferralEnabled {
+		writeError(w, http.StatusConflict, "referral_disabled")
 		return
 	}
 	code, ok := normalizeReferralCode(body.Code)
@@ -1742,6 +2060,11 @@ type streakView struct {
 		Coins int64 `json:"coins"`
 	} `json:"next_bonus"`
 	Timezone string `json:"timezone"`
+	// Toggle campaign bawaan (000079) supaya UI jujur saat
+	// admin menghentikan check-in/bonus streak.
+	CheckinEnabled bool `json:"checkin_enabled"`
+	StreakEnabled  bool `json:"streak_enabled"`
+	CheckinCoins   int  `json:"checkin_coins"`
 }
 
 // buildStreakView assembles the GET/check-in response: effective
@@ -1766,6 +2089,12 @@ func (s *server) buildStreakView(ctx context.Context, userID, tz string) (streak
 	if lastDate != nil {
 		last = lastDate.Format("2006-01-02")
 		view.LastCheckinDate = &last
+	}
+	rates := s.loadCoinRates(ctx)
+	view.CheckinEnabled = rates.CheckinEnabled
+	view.StreakEnabled = rates.StreakEnabled
+	if rates.CheckinEnabled {
+		view.CheckinCoins = rates.CheckinRewardCoins
 	}
 	view.CurrentStreak = effectiveStreak(storedCurrent, last, today)
 	view.LongestStreak = longest

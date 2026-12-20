@@ -794,6 +794,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Post("/coins/events/{id}/claim", s.claimCoinEvent)
 			r.With(s.rateLimit("event-join", 30, time.Minute, userKey)).
 				Post("/coins/events/{id}/join", s.joinCoinEvent)
+			r.Get("/coins/events/{id}/contest", s.getCoinEventContest)
 			r.Get("/me/referral", s.myReferral)
 			r.With(s.rateLimit("referral-redeem", 10, time.Hour, userKey)).
 				Post("/me/referral/redeem", s.redeemReferral)
@@ -819,6 +820,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/coin-events", s.createAdminCoinEvent)
 			r.Patch("/admin/coin-events/{id}", s.patchAdminCoinEvent)
 			r.Delete("/admin/coin-events/{id}", s.deleteAdminCoinEvent)
+			r.Get("/admin/coin-events/{id}/contest", s.getCoinEventContest)
+			r.Post("/admin/coin-events/{id}/pay-winners", s.payContestWinners)
 			r.Get("/admin/coin-packages", s.listAdminCoinPackages)
 			r.Get("/admin/platform-settings", s.getPlatformSettings)
 			r.Get("/admin/rates", s.getPlatformSettings)

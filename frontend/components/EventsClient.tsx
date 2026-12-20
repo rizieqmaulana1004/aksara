@@ -26,9 +26,15 @@ import { humanizeKey } from "@/lib/apiShape";
 import {
   claimCoinEvent,
   fetchCoinEvents,
+  fetchEventContest,
+  fetchReferral,
+  fetchStreak,
   joinCoinEvent,
   type CoinEvent,
   type CoinEventFacets,
+  type ContestEntry,
+  type ReferralInfo,
+  type StreakInfo,
 } from "@/lib/coinsApi";
 import { formatCount, useI18n, type Dict } from "@/lib/i18n";
 
@@ -107,7 +113,14 @@ function eventDescription(event: CoinEvent, lang: "id" | "en"): string {
 
 export function EventsClient() {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading, setBalance, refreshBalance } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    setBalance,
+    refreshBalance,
+    checkIn,
+    checkedInToday,
+  } = useAuth();
   const [tab, setTab] = useState<EventTab>("ongoing");
   const [tabStates, setTabStates] = useState<
     Record<EventTab, EventTabState>
@@ -128,6 +141,13 @@ export function EventsClient() {
   const [claiming, setClaiming] = useState(false);
   const [claimNotice, setClaimNotice] = useState("");
   const [claimError, setClaimError] = useState("");
+  const [referral, setReferral] = useState<ReferralInfo | null>(null);
+  const [streak, setStreak] = useState<StreakInfo | null>(null);
+  const [shareNotice, setShareNotice] = useState("");
+  const [contestEntries, setContestEntries] = useState<ContestEntry[] | null>(
+    null,
+  );
+  const [checkingIn, setCheckingIn] = useState(false);
   const seqRef = useRef(0);
   const tabStatesRef = useRef(tabStates);
   tabStatesRef.current = tabStates;
@@ -154,6 +174,7 @@ export function EventsClient() {
           q: state.q.trim() || undefined,
           category: state.category || undefined,
           genre: state.genre || undefined,
+          audience: "reader",
           sort: status === "upcoming" ? "starting" : "ending",
           limit: 50,
           offset: 0,
@@ -201,6 +222,8 @@ export function EventsClient() {
     if (authLoading || !user || initialLoadRef.current) return;
     initialLoadRef.current = true;
     void load(tab, tabStates[tab]);
+    void fetchReferral().then(setReferral).catch(() => undefined);
+    void fetchStreak().then(setStreak).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user]);
 
@@ -346,6 +369,422 @@ export function EventsClient() {
         className={`w-full object-cover ${tall ? "max-h-[320px]" : "aspect-[16/7] max-h-[260px]"}`}
       />
     );
+  };
+
+  // --- Campaign cards (Rizieq 2026-12-20, gaya disetujui) ---
+  const rewardBadge = (event: CoinEvent) => (
+    <span className="shrink-0 rounded-full bg-[#fff3d6] px-2.5 py-1 text-xs font-extrabold text-[#8a6100] dark:bg-[#f5b301]/15 dark:text-[#f5b301]">
+      {t["ev.rewardBadge"].replace(
+        "{coins}",
+        formatCount(event.rewardCoins, lang),
+      )}
+    </span>
+  );
+
+  const daysLabel = (event: CoinEvent): string => {
+    const now = Date.now();
+    const start = new Date(event.startsAt).getTime();
+    const end = new Date(event.endsAt).getTime();
+    if (Number.isFinite(start) && start > now) {
+      const days = Math.ceil((start - now) / 86400000);
+      return t["ev.startsIn"].replace("{days}", formatCount(days, lang));
+    }
+    if (!Number.isFinite(end)) return "";
+    const days = Math.ceil((end - now) / 86400000);
+    if (days <= 0) return t["ev.endsToday"];
+    return t["ev.daysLeft"].replace("{days}", formatCount(days, lang));
+  };
+
+  const recurrenceLabel = (event: CoinEvent): string =>
+    event.recurrence === "daily"
+      ? t["ev.recurringDaily"]
+      : event.recurrence === "weekly"
+        ? t["ev.recurringWeekly"]
+        : event.recurrence === "monthly"
+          ? t["ev.recurringMonthly"]
+          : "";
+
+  const metricLabel = (metric: string): string =>
+    metric === "likes"
+      ? t["ev.metricLikes"]
+      : metric === "comments"
+        ? t["ev.metricComments"]
+        : metric === "shares"
+          ? t["ev.metricShares"]
+          : t["ev.metricGifts"];
+
+  const progressBar = (event: CoinEvent) => {
+    const pct =
+      event.target > 0
+        ? Math.min(100, Math.round((event.progress / event.target) * 100))
+        : 0;
+    return (
+      <div>
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <span className="font-medium text-ink/60 dark:text-white/60">
+            {t["ev.progressLabel"]}
+          </span>
+          <span className="font-bold tabular-nums text-ink dark:text-white">
+            {t["cn.eventProgress"]
+              .replace("{progress}", formatCount(event.progress, lang))
+              .replace("{target}", formatCount(event.target, lang))}
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="mt-1.5 h-2 overflow-hidden rounded-full bg-ink/[0.08] dark:bg-white/10"
+        >
+          <div
+            className="h-full rounded-full bg-ice transition-[width]"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  const openDetail = (event: CoinEvent) => {
+    setDetail(event);
+    setClaimNotice("");
+    setClaimError("");
+    setContestEntries(null);
+    if (event.type === "fansart_contest") {
+      void fetchEventContest(event.id)
+        .then(setContestEntries)
+        .catch(() => setContestEntries([]));
+    }
+  };
+
+  const detailButton = (event: CoinEvent, label?: string) => (
+    <button
+      type="button"
+      onClick={() => openDetail(event)}
+      className="aks-btn-secondary shrink-0"
+    >
+      {label ?? t["ev.detail"]}
+    </button>
+  );
+
+  const claimButton = (event: CoinEvent) =>
+    event.type !== "fansart_contest" &&
+    tab === "ongoing" &&
+    !event.claimed &&
+    event.progress >= event.target ? (
+      <button
+        type="button"
+        disabled={claiming}
+        onClick={() => void onClaim(event)}
+        className="aks-btn-primary shrink-0"
+      >
+        {claiming ? t["ev.claiming"] : t["ev.claim"]}
+      </button>
+    ) : null;
+
+  async function onShareInvite() {
+    if (!referral) return;
+    const url = `${window.location.origin}${referral.linkPath}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: t["ev.inviteTitle"], url });
+        return;
+      }
+      throw new Error("no-share");
+    } catch {
+      try {
+        await navigator.clipboard.writeText(url);
+        setShareNotice(t["ev.shareCopied"]);
+      } catch {
+        setShareNotice(url);
+      }
+    }
+  }
+
+  async function onClaimToday(event: CoinEvent) {
+    if (checkingIn) return;
+    if (event.progress >= event.target && !event.claimed) {
+      await onClaim(event);
+      return;
+    }
+    setCheckingIn(true);
+    try {
+      await checkIn();
+      setStreak(await fetchStreak().catch(() => streak));
+      void load(tab, tabStatesRef.current[tab], true);
+    } catch {
+      setJoinError(t["ev.joinError"]);
+    } finally {
+      setCheckingIn(false);
+    }
+  }
+
+  /** Undang Teman: kode putus-putus + Bagikan + teman bergabung. */
+  const inviteCard = (event: CoinEvent) => (
+    <li key={event.id} className="aks-card min-w-0 overflow-hidden">
+      <div className="aks-card-pad">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="min-w-0 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
+            {eventTitle(event, lang)}
+          </h2>
+          {rewardBadge(event)}
+        </div>
+        {eventDescription(event, lang) && (
+          <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            {eventDescription(event, lang)}
+          </p>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 truncate rounded-xl border border-dashed border-ice/60 bg-ice-soft/50 px-3.5 py-2.5 text-center font-mono text-[15px] font-bold tracking-widest text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+            {referral?.code || "—"}
+          </span>
+          <button
+            type="button"
+            disabled={!referral?.code}
+            onClick={() => void onShareInvite()}
+            className="aks-btn-primary shrink-0"
+          >
+            {t["ev.share"]}
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <span className="text-sm font-medium text-ink/65 dark:text-white/65">
+            {t["ev.inviteJoined"].replace(
+              "{count}",
+              formatCount(referral?.stats.invited ?? event.progress, lang),
+            )}
+            {recurrenceLabel(event) ? ` · ${recurrenceLabel(event)}` : ""}
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {detailButton(event)}
+            {claimButton(event) ?? joinButton(event)}
+          </span>
+        </div>
+        {shareNotice && (
+          <p role="status" className="mt-2 break-all text-sm font-medium text-ice-deep dark:text-ice-bright">
+            {shareNotice}
+          </p>
+        )}
+      </div>
+    </li>
+  );
+
+  /** Login Harian: grid 7 hari, selesai ice centang, hari ini
+   *  bingkai ice, hari 7 emas, tombol Klaim Hari Ini. */
+  const dailyLoginCard = (event: CoinEvent) => {
+    const done = Math.min(7, Math.max(0, event.progress));
+    const todayDone = checkedInToday || streak?.todayCheckedIn || event.claimed;
+    return (
+      <li key={event.id} className="aks-card min-w-0 overflow-hidden">
+        <div className="aks-card-pad">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="min-w-0 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
+              {eventTitle(event, lang)}
+            </h2>
+            {rewardBadge(event)}
+          </div>
+          <div className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
+            {[1, 2, 3, 4, 5, 6, 7].map((day) => {
+              const completed = day <= done;
+              const isToday = !todayDone && day === done + 1;
+              const gold = day === 7;
+              return (
+                <span
+                  key={day}
+                  aria-label={t["ev.dayN"].replace("{day}", String(day))}
+                  className={`flex aspect-square min-w-0 flex-col items-center justify-center rounded-xl text-xs font-bold tabular-nums ${
+                    completed
+                      ? gold
+                        ? "bg-[#f5b301] text-[#3a2a00]"
+                        : "bg-ice text-white"
+                      : gold
+                        ? "bg-[#fff3d6] text-[#8a6100] dark:bg-[#f5b301]/15 dark:text-[#f5b301]"
+                        : "bg-ink/[0.05] text-ink/55 dark:bg-white/[0.06] dark:text-white/55"
+                  } ${isToday ? "ring-2 ring-ice ring-offset-2 ring-offset-white dark:ring-offset-graphite" : ""}`}
+                >
+                  {completed ? (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  ) : (
+                    day
+                  )}
+                </span>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <span className="text-sm font-medium text-ink/65 dark:text-white/65">
+              {t["cn.eventProgress"]
+                .replace("{progress}", formatCount(event.progress, lang))
+                .replace("{target}", formatCount(event.target, lang))}
+              {recurrenceLabel(event) ? ` · ${recurrenceLabel(event)}` : ""}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {detailButton(event)}
+              <button
+                type="button"
+                disabled={checkingIn || claiming || (todayDone && event.progress < event.target)}
+                onClick={() => void onClaimToday(event)}
+                className="aks-btn-primary shrink-0"
+              >
+                {todayDone && event.progress < event.target
+                  ? t["ev.checkedToday"]
+                  : t["ev.claimToday"]}
+              </button>
+            </span>
+          </div>
+        </div>
+      </li>
+    );
+  };
+
+  /** B banner blur: kontes fansart + event unggulan. */
+  const bannerCard = (event: CoinEvent) => {
+    const src = event.bannerUrl ? resolveCoverUrl(event.bannerUrl) : null;
+    const contest = event.type === "fansart_contest";
+    return (
+      <li
+        key={event.id}
+        className="relative min-w-0 overflow-hidden rounded-2xl bg-[#1b425f] text-white shadow-[0_10px_28px_rgba(15,44,66,0.18)]"
+      >
+        {src && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-md"
+          />
+        )}
+        <div className="relative p-5">
+          <p className="text-[11px] font-extrabold tracking-[0.14em] text-[#bfe3f5]">
+            {contest
+              ? t["ev.contestFansart"]
+              : tab === "ongoing"
+                ? t["ev.tabOngoing"].toUpperCase()
+                : t["ev.tabUpcoming"].toUpperCase()}
+          </p>
+          <h2 className="mt-1 break-words font-reader text-[22px] font-bold leading-snug">
+            {eventTitle(event, lang)}
+          </h2>
+          {eventDescription(event, lang) && (
+            <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-[#cfe9f7]">
+              {eventDescription(event, lang)}
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <button
+              type="button"
+              onClick={() => openDetail(event)}
+              className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-[#12314a] transition hover:bg-[#e3f2fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+            >
+              {contest ? t["ev.viewRanking"] : t["ev.detail"]}
+            </button>
+            {joinButton(event)}
+            <span className="text-xs font-semibold text-[#cfe9f7]">
+              {t["cn.eventReward"].replace(
+                "{coins}",
+                formatCount(event.rewardCoins, lang),
+              )}
+              {daysLabel(event) ? ` · ${daysLabel(event)}` : ""}
+              {` · ${t["ev.participants"].replace("{count}", formatCount(event.participantsCount, lang))}`}
+            </span>
+          </div>
+        </div>
+      </li>
+    );
+  };
+
+  /** C baris ringkas + progres (Tantangan Baca). */
+  const rowCard = (event: CoinEvent) => (
+    <li key={event.id} className="aks-card min-w-0 overflow-hidden">
+      <div className="aks-card-pad">
+        <div className="flex items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+            <Icon d={ICONS.gift} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-reader text-[17px] font-bold leading-snug text-ink dark:text-white">
+              {eventTitle(event, lang)}
+            </h2>
+            <p className="truncate text-xs font-medium text-ink/60 dark:text-white/60">
+              {t["ev.participants"].replace(
+                "{count}",
+                formatCount(event.participantsCount, lang),
+              )}
+              {recurrenceLabel(event) ? ` · ${recurrenceLabel(event)}` : ""}
+            </p>
+          </div>
+          <span className="shrink-0 text-right">
+            {rewardBadge(event)}
+            {daysLabel(event) && (
+              <span className="mt-1 block text-xs font-bold text-ice-deep dark:text-ice-bright">
+                {daysLabel(event)}
+              </span>
+            )}
+          </span>
+        </div>
+        <div className="mt-3">{progressBar(event)}</div>
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+          {detailButton(event)}
+          {claimButton(event) ?? joinButton(event)}
+        </div>
+      </div>
+    </li>
+  );
+
+  /** A card progres + badge hadiah (default). */
+  const progressCard = (event: CoinEvent) => (
+    <li key={event.id} className="aks-card min-w-0 overflow-hidden">
+      {banner(event)}
+      <div className="aks-card-pad">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="min-w-0 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
+            {eventTitle(event, lang)}
+          </h2>
+          {rewardBadge(event)}
+        </div>
+        {eventDescription(event, lang) && (
+          <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            {eventDescription(event, lang)}
+          </p>
+        )}
+        <div className="mt-3">{progressBar(event)}</div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <span className="text-sm font-medium text-ink/65 dark:text-white/65">
+            {t["ev.participants"].replace(
+              "{count}",
+              formatCount(event.participantsCount, lang),
+            )}
+            {daysLabel(event) ? ` · ${daysLabel(event)}` : ""}
+            {recurrenceLabel(event) ? ` · ${recurrenceLabel(event)}` : ""}
+            {event.maxParticipants !== null &&
+            event.participantsCount >= event.maxParticipants &&
+            !event.joined
+              ? ` · ${t["ev.full"]}`
+              : ""}
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {detailButton(event)}
+            {claimButton(event) ?? joinButton(event)}
+          </span>
+        </div>
+      </div>
+    </li>
+  );
+
+  const eventCard = (event: CoinEvent) => {
+    if (event.type === "invite_friends") return inviteCard(event);
+    if (event.type === "checkin_days" || event.type === "streak_days")
+      return dailyLoginCard(event);
+    if (event.type === "fansart_contest" || event.template === "banner")
+      return bannerCard(event);
+    if (event.template === "row" || event.type === "read_chapters")
+      return rowCard(event);
+    return progressCard(event);
   };
 
   if (!authLoading && !user) {
@@ -535,33 +974,7 @@ export function EventsClient() {
             )
           ) : (
             <ul aria-busy={refreshing} className={`space-y-4 transition-opacity ${refreshing ? "opacity-60" : ""}`}>
-              {events.map((event) => (
-                <li key={event.id} className="aks-card min-w-0 overflow-hidden">
-                  {banner(event)}
-                  <div className="aks-card-pad">
-                    <h2 className="break-words font-reader text-[22px] font-bold leading-snug text-ink dark:text-white">
-                      {eventTitle(event, lang)}
-                    </h2>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-                      {metaRow(event)}
-                      <div className="flex shrink-0 items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDetail(event);
-                            setClaimNotice("");
-                            setClaimError("");
-                          }}
-                          className="aks-btn-secondary shrink-0"
-                        >
-                          {t["ev.detail"]}
-                        </button>
-                        {joinButton(event)}
-                      </div>
-                    </div>
-                  </div>
-                </li>
-              ))}
+              {events.map((event) => eventCard(event))}
             </ul>
           )}
         </div>
@@ -619,6 +1032,95 @@ export function EventsClient() {
             </div>
           </dl>
 
+          {detail.type === "fansart_contest" && (
+            <section aria-label={t["ev.rankingTitle"]} className="mt-5">
+              <h3 className="aks-h3">{t["ev.rankingTitle"]}</h3>
+              <div className="mt-1 h-[2px] w-14 rounded-full bg-ice" />
+              {contestEntries === null ? (
+                <p className="aks-meta mt-3">{t["ev.loading"]}</p>
+              ) : contestEntries.length === 0 ? (
+                <p className="aks-meta mt-3">{t["ev.rankingEmpty"]}</p>
+              ) : (
+                <>
+                  <div className="mt-4 grid grid-cols-3 items-end gap-2.5">
+                    {[contestEntries[1], contestEntries[0], contestEntries[2]]
+                      .filter(Boolean)
+                      .map((entry) => (
+                        <div key={entry.postId} className="min-w-0 text-center">
+                          <div
+                            className={`relative overflow-hidden rounded-2xl border border-ink/10 bg-ice-soft dark:border-white/10 dark:bg-ice/10 ${
+                              entry.rank === 1 ? "" : "mt-6"
+                            }`}
+                          >
+                            {entry.imageUrl && !entry.imageLocked ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={resolveCoverUrl(entry.imageUrl) ?? entry.imageUrl}
+                                alt={entry.novelTitle}
+                                loading="lazy"
+                                className="aspect-[2/3] w-full object-cover"
+                              />
+                            ) : (
+                              <span className="flex aspect-[2/3] w-full items-center justify-center px-2 text-center text-xs font-bold text-ice-deep dark:text-ice-bright">
+                                {entry.imageLocked ? "18+" : entry.novelTitle}
+                              </span>
+                            )}
+                            <span
+                              className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-xs font-extrabold ${
+                                entry.rank === 1
+                                  ? "bg-[#f5b301] text-[#3a2a00]"
+                                  : entry.rank === 2
+                                    ? "bg-[#d7dde3] text-[#33424f]"
+                                    : "bg-[#c47b4a] text-white"
+                              }`}
+                            >
+                              #{entry.rank}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 truncate text-sm font-bold text-ink dark:text-white">
+                            {entry.authorName}
+                          </p>
+                          <p className="text-xs font-medium tabular-nums text-ink/60 dark:text-white/60">
+                            {formatCount(entry.metricValue, lang)}{" "}
+                            {metricLabel(detail.contestMetric)}
+                          </p>
+                        </div>
+                      ))}
+                  </div>
+                  {contestEntries.length > 3 && (
+                    <ul className="mt-3 space-y-2">
+                      {contestEntries.slice(3, 10).map((entry) => (
+                        <li
+                          key={entry.postId}
+                          className="flex items-center gap-3 rounded-2xl border border-ink/10 bg-white px-3.5 py-2.5 shadow-[0_6px_18px_rgba(15,44,66,0.08)] dark:border-white/10 dark:bg-graphite dark:shadow-none"
+                        >
+                          <span className="w-7 shrink-0 text-center font-reader text-[20px] font-bold tabular-nums text-ink/30 dark:text-white/30">
+                            {entry.rank}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                              {entry.authorName}
+                            </span>
+                            <span className="block truncate text-xs text-ink/60 dark:text-white/60">
+                              {entry.novelTitle}
+                              {entry.winnerPaid ? ` · ${t["ev.winnerPaid"]}` : ""}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-right text-sm font-bold tabular-nums text-ink dark:text-white">
+                            {formatCount(entry.metricValue, lang)}
+                            <span className="block text-xs font-medium text-ink/60 dark:text-white/60">
+                              {metricLabel(detail.contestMetric)}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+
           <div aria-live="polite">
             {claimNotice && (
               <p className="mt-3 text-sm font-medium text-ice-deep dark:text-ice-bright">
@@ -649,7 +1151,9 @@ export function EventsClient() {
                 <Icon d={ICONS.check} />
                 {t["ev.claimed"]}
               </button>
-            ) : tab === "ongoing" && detail.progress >= detail.target ? (
+            ) : detail.type !== "fansart_contest" &&
+              tab === "ongoing" &&
+              detail.progress >= detail.target ? (
               <button
                 type="button"
                 disabled={claiming}

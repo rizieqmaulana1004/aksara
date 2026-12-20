@@ -74,6 +74,7 @@ import {
 } from "@/components/MarketplaceUi";
 import {
   RATE_FIELDS,
+  RATE_TOGGLE_FIELDS,
   adminCoinLedger,
   adminCreateCoinPackage,
   adminGetFinance,
@@ -84,7 +85,9 @@ import {
   adminUpdatePaymentConfig,
   adminUpdateRates,
   adminCreateCoinEvent,
+  adminDeleteCoinEvent,
   adminListCoinEvents,
+  adminPayContestWinners,
   adminListPayouts,
   adminListCoinOrders,
   adminRefundCoinOrder,
@@ -100,7 +103,9 @@ import {
   type CoinEventInput,
   type CoinLedgerEntry,
   type RateField,
+  type RateToggleField,
 } from "@/lib/adminConsoleApi";
+import { fetchEventContest, type ContestEntry } from "@/lib/coinsApi";
 
 // Shared admin helpers live in AdminUi (also used by
 // AdminDynamicSections); local aliases keep call sites short.
@@ -406,6 +411,14 @@ const emptyEventForm: CoinEventInput = {
   category: "",
   genre: "",
   banner_url: "",
+  audience: "reader",
+  template: "card",
+  recurrence: "none",
+  max_participants: 0,
+  max_claims: 0,
+  contest_metric: "likes",
+  contest_novel_id: "",
+  winner_count: 1,
   target: 1,
   reward_coins: 1,
   starts_at: "",
@@ -431,6 +444,10 @@ function CoinEventsSection() {
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [bannerUploading, setBannerUploading] = useState(false);
+  const [ranking, setRanking] = useState<{
+    event: AdminCoinEvent;
+    entries: ContestEntry[];
+  } | null>(null);
   const eventPages = useVisibleCount(20);
 
   async function onBannerFile(file: File | null) {
@@ -469,6 +486,10 @@ function CoinEventsSection() {
     try {
       const input: CoinEventInput = {
         ...form,
+        recurrence:
+          form.type === "fansart_contest" ? "none" : form.recurrence,
+        contest_metric:
+          form.type === "fansart_contest" ? form.contest_metric : "",
         starts_at: form.starts_at
           ? new Date(form.starts_at).toISOString()
           : "",
@@ -531,12 +552,101 @@ function CoinEventsSection() {
       category: event.category,
       genre: event.genre,
       banner_url: event.bannerUrl,
+      audience: event.audience,
+      template: event.template,
+      recurrence: event.recurrence,
+      max_participants: event.maxParticipants ?? 0,
+      max_claims: event.maxClaims ?? 0,
+      contest_metric: event.contestMetric || "likes",
+      contest_novel_id: event.contestNovelId,
+      winner_count: event.winnerCount,
       target: event.target,
       reward_coins: event.rewardCoins,
       starts_at: event.startsAt ? event.startsAt.slice(0, 16) : "",
       ends_at: event.endsAt ? event.endsAt.slice(0, 16) : "",
       active: event.active,
     });
+  }
+
+  async function onDelete(event: AdminCoinEvent) {
+    const title = lang === "id" ? event.titleId : event.titleEn;
+    if (
+      !(await confirm(
+        t["admx.eventConfirmDelete"].replace("{title}", title),
+        { destructive: true },
+      ))
+    ) {
+      return;
+    }
+    setBusyId(event.id);
+    setNotice(null);
+    setActionError(null);
+    try {
+      const result = await adminDeleteCoinEvent(event.id);
+      setNotice(
+        result.deleted
+          ? `${title}: ${t["admx.eventDeleted"]}`
+          : `${title}: ${t["admx.eventDeactivatedOnly"]}`,
+      );
+      await load();
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function onDuplicate(event: AdminCoinEvent) {
+    // Adakan lagi: form terisi konfigurasi lama, admin tinggal
+    // atur periode baru lalu simpan sebagai campaign baru.
+    startEdit(event);
+    setEditingId(null);
+    setForm((prev) => ({ ...prev, starts_at: "", ends_at: "", active: true }));
+  }
+
+  async function onPayWinners(event: AdminCoinEvent) {
+    const title = lang === "id" ? event.titleId : event.titleEn;
+    if (
+      !(await confirm(
+        t["admx.eventConfirmPayWinners"].replace("{title}", title),
+      ))
+    ) {
+      return;
+    }
+    setBusyId(event.id);
+    setNotice(null);
+    setActionError(null);
+    try {
+      const result = await adminPayContestWinners(event.id);
+      setNotice(
+        result.alreadyPaid && result.winners.length > 0
+          ? t["admx.eventWinnersAlreadyPaid"]
+          : t["admx.eventWinnersPaid"].replace(
+              "{count}",
+              formatCount(result.winners.length, lang),
+            ),
+      );
+      await load();
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function onShowRanking(event: AdminCoinEvent) {
+    setBusyId(event.id);
+    setActionError(null);
+    try {
+      setRanking({
+        event,
+        entries: await fetchEventContest(event.id, true),
+      });
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyId(null);
+    }
   }
 
   const textField = (
@@ -636,8 +746,169 @@ function CoinEventsSection() {
                 >
                   <option value="read_chapters">{t["admx.coinEventTypeRead"]}</option>
                   <option value="checkin_days">{t["admx.coinEventTypeCheckin"]}</option>
+                  <option value="streak_days">{t["admx.coinEventTypeStreak"]}</option>
                   <option value="invite_friends">{t["admx.coinEventTypeInvite"]}</option>
+                  <option value="give_likes">{t["admx.coinEventTypeLike"]}</option>
+                  <option value="write_comments">{t["admx.coinEventTypeComment"]}</option>
+                  <option value="post_fanwork">{t["admx.coinEventTypeFanwork"]}</option>
+                  <option value="fansart_contest">{t["admx.coinEventTypeContest"]}</option>
                 </select>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="event-audience">
+                  {t["admx.eventAudience"]}
+                </label>
+                <select
+                  id="event-audience"
+                  className={inputClass}
+                  value={form.audience}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, audience: e.target.value }))
+                  }
+                >
+                  <option value="reader">{t["admx.eventAudienceReader"]}</option>
+                  <option value="creator">{t["admx.eventAudienceCreator"]}</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="event-template">
+                  {t["admx.eventTemplate"]}
+                </label>
+                <select
+                  id="event-template"
+                  className={inputClass}
+                  value={form.template}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, template: e.target.value }))
+                  }
+                >
+                  <option value="card">{t["admx.eventTemplateCard"]}</option>
+                  <option value="banner">{t["admx.eventTemplateBanner"]}</option>
+                  <option value="row">{t["admx.eventTemplateRow"]}</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="event-recurrence">
+                  {t["admx.eventRecurrence"]}
+                </label>
+                <select
+                  id="event-recurrence"
+                  className={inputClass}
+                  value={form.recurrence}
+                  disabled={form.type === "fansart_contest"}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, recurrence: e.target.value }))
+                  }
+                >
+                  <option value="none">{t["admx.eventRecurrenceNone"]}</option>
+                  <option value="daily">{t["admx.eventRecurrenceDaily"]}</option>
+                  <option value="weekly">{t["admx.eventRecurrenceWeekly"]}</option>
+                  <option value="monthly">{t["admx.eventRecurrenceMonthly"]}</option>
+                </select>
+              </div>
+              {form.type === "fansart_contest" && (
+                <>
+                  <div>
+                    <label className={labelClass} htmlFor="event-contest-metric">
+                      {t["admx.eventContestMetric"]}
+                    </label>
+                    <select
+                      id="event-contest-metric"
+                      className={inputClass}
+                      value={form.contest_metric}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          contest_metric: e.target.value,
+                        }))
+                      }
+                    >
+                      <option value="likes">{t["ev.metricLikes"]}</option>
+                      <option value="comments">{t["ev.metricComments"]}</option>
+                      <option value="shares">{t["ev.metricShares"]}</option>
+                      <option value="gifts">{t["ev.metricGifts"]}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="event-winner-count">
+                      {t["admx.eventWinnerCount"]}
+                    </label>
+                    <input
+                      id="event-winner-count"
+                      type="number"
+                      min={1}
+                      max={100}
+                      className={inputClass}
+                      value={form.winner_count}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          winner_count: Number(e.target.value) || 1,
+                        }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+              {(form.type === "fansart_contest" ||
+                form.type === "post_fanwork") && (
+                <div>
+                  <label className={labelClass} htmlFor="event-contest-novel">
+                    {t["admx.eventContestNovel"]}
+                  </label>
+                  <input
+                    id="event-contest-novel"
+                    className={inputClass}
+                    value={form.contest_novel_id}
+                    autoComplete="off"
+                    aria-describedby="event-contest-novel-hint"
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        contest_novel_id: e.target.value,
+                      }))
+                    }
+                  />
+                  <p id="event-contest-novel-hint" className="aks-meta mt-1.5">
+                    {t["admx.eventContestNovelHint"]}
+                  </p>
+                </div>
+              )}
+              <div>
+                <label className={labelClass} htmlFor="event-max-participants">
+                  {t["admx.eventMaxParticipants"]}
+                </label>
+                <input
+                  id="event-max-participants"
+                  type="number"
+                  min={0}
+                  className={inputClass}
+                  value={form.max_participants}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      max_participants: Number(e.target.value) || 0,
+                    }))
+                  }
+                />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="event-max-claims">
+                  {t["admx.eventMaxClaims"]}
+                </label>
+                <input
+                  id="event-max-claims"
+                  type="number"
+                  min={0}
+                  className={inputClass}
+                  value={form.max_claims}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      max_claims: Number(e.target.value) || 0,
+                    }))
+                  }
+                />
               </div>
               <div>
                 <label className={labelClass} htmlFor="event-category">
@@ -836,6 +1107,11 @@ function CoinEventsSection() {
                         ` · ${t["ev.filterCategory"]}: ${humanizeKey(event.category, lang)}`}
                       {event.genre &&
                         ` · ${t["ev.filterGenre"]}: ${humanizeKey(event.genre, lang)}`}
+                      {` · ${event.audience === "creator" ? t["admx.eventAudienceCreator"] : t["admx.eventAudienceReader"]}`}
+                      {event.recurrence !== "none" &&
+                        ` · ${event.recurrence}`}
+                      {event.type === "fansart_contest" &&
+                        ` · ${event.contestMetric}`}
                       {event.target > 0 &&
                         ` · ${t["admx.eventTarget"]} ${formatCount(event.target, lang)}`}
                       {event.endsAt &&
@@ -865,6 +1141,40 @@ function CoinEventsSection() {
                         busy={busyId === event.id}
                         onClick={() => void onToggleActive(event)}
                       />
+                      <AdminIconButton
+                        icon="plus"
+                        label={`${t["admx.eventDuplicate"]}: ${lang === "id" ? event.titleId : event.titleEn}`}
+                        onClick={() => onDuplicate(event)}
+                      />
+                      <AdminIconButton
+                        icon="delete"
+                        label={`${t["admx.eventDelete"]}: ${lang === "id" ? event.titleId : event.titleEn}`}
+                        busy={busyId === event.id}
+                        onClick={() => void onDelete(event)}
+                      />
+                      {event.type === "fansart_contest" && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyId === event.id}
+                            onClick={() => void onShowRanking(event)}
+                            className="aks-btn-ghost aks-btn-sm"
+                          >
+                            {t["admx.eventRanking"]}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              busyId === event.id ||
+                              new Date(event.endsAt).getTime() > Date.now()
+                            }
+                            onClick={() => void onPayWinners(event)}
+                            className="aks-btn-secondary aks-btn-sm"
+                          >
+                            {t["admx.eventPayWinners"]}
+                          </button>
+                        </>
+                      )}
                     </span>
                   )}
                   </td>
@@ -875,6 +1185,50 @@ function CoinEventsSection() {
               <AdminShowMore total={events.length} visible={eventPages.visible} onShowMore={eventPages.showMore} />
             </AdminTableWrap>
           )}
+          <AdminSheet
+            open={ranking !== null}
+            title={`${t["ev.rankingTitle"]} — ${ranking ? (lang === "id" ? ranking.event.titleId : ranking.event.titleEn) : ""}`}
+            onClose={() => setRanking(null)}
+          >
+            {ranking && ranking.entries.length === 0 ? (
+              <EmptyNote text={t["ev.rankingEmpty"]} />
+            ) : (
+              <ul className="space-y-2">
+                {(ranking?.entries ?? []).slice(0, 10).map((entry) => (
+                  <li
+                    key={entry.postId}
+                    className="flex items-center gap-3 rounded-2xl border border-ink/10 px-3.5 py-2.5 dark:border-white/10"
+                  >
+                    <span
+                      className={`w-7 shrink-0 text-center font-reader text-[20px] font-bold tabular-nums ${
+                        entry.rank === 1
+                          ? "text-[#d99a00]"
+                          : entry.rank === 2
+                            ? "text-[#8b98a5]"
+                            : entry.rank === 3
+                              ? "text-[#b06a35]"
+                              : "text-ink/30 dark:text-white/30"
+                      }`}
+                    >
+                      {entry.rank}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                        {entry.authorName}
+                      </span>
+                      <span className="block truncate text-xs text-ink/60 dark:text-white/60">
+                        {entry.novelTitle}
+                        {entry.winnerPaid ? ` · ${t["ev.winnerPaid"]}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-sm font-bold tabular-nums text-ink dark:text-white">
+                      {formatCount(entry.metricValue, lang)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </AdminSheet>
         </>
       )}
     </div>
@@ -1509,6 +1863,12 @@ const RATE_LABEL_KEYS: Record<RateField, keyof Dict> = {
   fansart_author_share_percent: "admx.rateFansartAuthorShare",
 };
 
+const RATE_TOGGLE_LABEL_KEYS: Record<RateToggleField, keyof Dict> = {
+  checkin_enabled: "admx.rateCheckinEnabled",
+  referral_enabled: "admx.rateReferralEnabled",
+  streak_enabled: "admx.rateStreakEnabled",
+};
+
 function RatesSection() {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -1601,6 +1961,30 @@ function RatesSection() {
                   }
                 />
               </div>
+            ))}
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {RATE_TOGGLE_FIELDS.filter(
+              (field) => rates[field] !== undefined,
+            ).map((field) => (
+              <label
+                key={field}
+                className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-ink/10 px-3.5 text-sm font-semibold text-ink/85 dark:border-white/10 dark:text-white/85"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(rates[field])}
+                  disabled={!isOwner}
+                  onChange={(e) =>
+                    setRates((prev) => ({
+                      ...(prev ?? {}),
+                      [field]: e.target.checked,
+                    }))
+                  }
+                  className="h-4 w-4 shrink-0 accent-ice-deep"
+                />
+                {t[RATE_TOGGLE_LABEL_KEYS[field]]}
+              </label>
             ))}
           </div>
           {isOwner && (

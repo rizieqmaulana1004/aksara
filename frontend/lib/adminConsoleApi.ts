@@ -25,7 +25,12 @@ import {
   pickString,
   type ApiRecord,
 } from "./apiShape";
-import { toCoinEvent, type CoinEvent } from "./coinsApi";
+import {
+  toCoinEvent,
+  toContestEntry,
+  type CoinEvent,
+  type ContestEntry,
+} from "./coinsApi";
 import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
 
 export interface AdminDashboard {
@@ -99,6 +104,14 @@ export interface CoinEventInput {
   category: string;
   genre: string;
   banner_url: string;
+  audience: string;
+  template: string;
+  recurrence: string;
+  max_participants: number;
+  max_claims: number;
+  contest_metric: string;
+  contest_novel_id: string;
+  winner_count: number;
   target: number;
   reward_coins: number;
   starts_at: string;
@@ -145,6 +158,18 @@ export function toCoinEventPayload(
   if (input.ends_at !== undefined && input.ends_at.trim() !== "")
     payload.ends_at = input.ends_at;
   if (input.active !== undefined) payload.is_active = input.active;
+  if (input.audience !== undefined) payload.audience = input.audience;
+  if (input.template !== undefined) payload.template = input.template;
+  if (input.recurrence !== undefined) payload.recurrence = input.recurrence;
+  if (input.max_participants !== undefined)
+    payload.max_participants = input.max_participants;
+  if (input.max_claims !== undefined) payload.max_claims = input.max_claims;
+  if (input.contest_metric !== undefined)
+    payload.contest_metric = input.contest_metric;
+  if (input.contest_novel_id !== undefined)
+    payload.contest_novel_id = input.contest_novel_id.trim();
+  if (input.winner_count !== undefined)
+    payload.winner_count = input.winner_count;
   return payload;
 }
 
@@ -165,6 +190,38 @@ export async function adminUpdateCoinEvent(
     method: "PATCH",
     body: JSON.stringify(toCoinEventPayload(input)),
   });
+}
+
+/** Hapus event: permanen bila belum ada klaim/pemenang. */
+export async function adminDeleteCoinEvent(
+  id: string,
+): Promise<{ deleted: boolean; deactivated: boolean }> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/admin/coin-events/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
+  );
+  return {
+    deleted: pickBool(data, "deleted"),
+    deactivated: pickBool(data, "deactivated"),
+  };
+}
+
+/** Bayar pemenang kontes sekali klik (idempoten server). */
+export async function adminPayContestWinners(
+  id: string,
+): Promise<{ winners: ContestEntry[]; alreadyPaid: boolean }> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/admin/coin-events/${encodeURIComponent(id)}/pay-winners`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  );
+  return {
+    winners: pickRows(data, "winners").map(toContestEntry),
+    alreadyPaid: pickBool(data, "already_paid"),
+  };
 }
 
 export interface AdminNovel {
@@ -385,7 +442,14 @@ export const RATE_FIELDS = [
 ] as const;
 
 export type RateField = (typeof RATE_FIELDS)[number];
-export type AdminRates = Partial<Record<RateField, number>>;
+export const RATE_TOGGLE_FIELDS = [
+  "checkin_enabled",
+  "referral_enabled",
+  "streak_enabled",
+] as const;
+export type RateToggleField = (typeof RATE_TOGGLE_FIELDS)[number];
+export type AdminRates = Partial<Record<RateField, number>> &
+  Partial<Record<RateToggleField, boolean>>;
 
 export async function adminGetRates(): Promise<AdminRates> {
   const data = asRecord(await authFetch<unknown>("/api/v1/admin/rates"));
@@ -396,6 +460,10 @@ export async function adminGetRates(): Promise<AdminRates> {
     if (typeof value === "number" && Number.isFinite(value)) {
       rates[field] = value;
     }
+  }
+  for (const field of RATE_TOGGLE_FIELDS) {
+    const value = source[field];
+    if (typeof value === "boolean") rates[field] = value;
   }
   return rates;
 }

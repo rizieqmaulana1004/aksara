@@ -59,6 +59,9 @@ func (s *server) performCheckIn(ctx context.Context, u user, requestedTZ string)
 	res.Timezone = tz
 	rates := s.loadCoinRates(ctx)
 	res.CheckinCoins = int64(rates.CheckinRewardCoins)
+	if !rates.CheckinEnabled {
+		res.CheckinCoins = 0
+	}
 	loc := loadTimezone(tz)
 	now := time.Now()
 	today := dateIn(now, loc)
@@ -158,9 +161,9 @@ func (s *server) performCheckIn(ctx context.Context, u user, requestedTZ string)
 		if balance, err = coinBalance(ctx, tx, u.ID); err != nil {
 			return res, err
 		}
-	} else if rates.CheckinRewardCoins <= 0 {
-		// Console rate 0 disables the check-in grant (streak still
-		// advances below).
+	} else if !rates.CheckinEnabled || rates.CheckinRewardCoins <= 0 {
+		// Toggle admin / console rate 0 disables the check-in
+		// grant (streak still advances below).
 		if balance, err = coinBalance(ctx, tx, u.ID); err != nil {
 			return res, err
 		}
@@ -213,6 +216,16 @@ func (s *server) performCheckIn(ctx context.Context, u user, requestedTZ string)
 			        last_checkin_date = $4::date, timezone = $5, updated_at = now()
 			  WHERE user_id = $1`,
 			u.ID, newCurrent, longest, today, tz); err != nil {
+			return res, err
+		}
+	}
+	if !alreadyToday {
+		// Bukti tanggal check-in untuk progres campaign
+		// absen/streak, walau hadiah sedang dimatikan admin.
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO user_checkins (user_id, checkin_date, timezone)
+			 VALUES ($1, $2::date, $3) ON CONFLICT DO NOTHING`,
+			u.ID, today, tz); err != nil {
 			return res, err
 		}
 	}
@@ -398,12 +411,17 @@ func (s *server) meCoins(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rates := s.loadCoinRates(ctx)
+	checkinAmount := rates.CheckinRewardCoins
+	if !rates.CheckinEnabled {
+		checkinAmount = 0
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"balance": balance, "paid_balance": paid, "free_balance": free,
 		"earned_balance":     earned,
 		"ledger":             ledger,
 		"checked_in_today":   checkedInToday,
-		"checkin_amount":     rates.CheckinRewardCoins,
+		"checkin_enabled":    rates.CheckinEnabled,
+		"checkin_amount":     checkinAmount,
 		"read_reward_amount": rates.ReadingRewardCoins,
 		"read_earned_today":  readEarnedToday,
 		"daily_read_cap":     rates.ReadingDailyCapCoins,

@@ -183,6 +183,15 @@ export interface CoinEvent {
   genre: string;
   /** Admin-uploaded banner path ("" = no banner). */
   bannerUrl: string;
+  audience: string;
+  template: string;
+  recurrence: string;
+  maxParticipants: number | null;
+  contestMetric: string;
+  contestNovelId: string;
+  winnerCount: number;
+  maxClaims: number | null;
+  claimsCount: number;
   participantsCount: number;
   joined: boolean;
   target: number;
@@ -205,6 +214,18 @@ export function toCoinEvent(row: ApiRecord): CoinEvent {
     category: pickString(row, "category"),
     genre: pickString(row, "genre"),
     bannerUrl: pickString(row, "banner_url"),
+    audience: pickString(row, "audience") || "reader",
+    template: pickString(row, "template") || "card",
+    recurrence: pickString(row, "recurrence") || "none",
+    maxParticipants:
+      row.max_participants == null
+        ? null
+        : pickNumber(row, "max_participants"),
+    contestMetric: pickString(row, "contest_metric"),
+    contestNovelId: pickString(row, "contest_novel_id"),
+    winnerCount: pickNumber(row, "winner_count") || 1,
+    maxClaims: row.max_claims == null ? null : pickNumber(row, "max_claims"),
+    claimsCount: pickNumber(row, "claims_count"),
     participantsCount: Math.max(0, pickNumber(row, "participants_count")),
     joined: pickBool(row, "joined"),
     target: pickNumber(row, "target"),
@@ -213,7 +234,12 @@ export function toCoinEvent(row: ApiRecord): CoinEvent {
     endsAt: pickString(row, "ends_at"),
     progress: pickNumber(row, "progress"),
     claimed: pickBool(row, "claimed"),
-    claimable: pickBool(row, "claimable"),
+    claimable:
+      pickBool(row, "claimable") ||
+      (!pickBool(row, "claimed") &&
+        pickString(row, "event_type", "type", "kind") !== "fansart_contest" &&
+        pickNumber(row, "target") > 0 &&
+        pickNumber(row, "progress") >= pickNumber(row, "target")),
   };
 }
 
@@ -262,7 +288,53 @@ export async function joinCoinEvent(
   };
 }
 
+export interface ContestEntry {
+  rank: number;
+  postId: string;
+  kind: string;
+  authorName: string;
+  username: string;
+  avatarUrl: string;
+  imageUrl: string;
+  imageLocked: boolean;
+  novelId: string;
+  novelTitle: string;
+  metricValue: number;
+  winnerPaid: boolean;
+  rewardCoins: number;
+}
+
+export function toContestEntry(row: ApiRecord): ContestEntry {
+  return {
+    rank: pickNumber(row, "rank"),
+    postId: pickString(row, "post_id"),
+    kind: pickString(row, "kind"),
+    authorName: pickString(row, "author_name"),
+    username: pickString(row, "username"),
+    avatarUrl: pickString(row, "avatar_url"),
+    imageUrl: pickString(row, "image_url"),
+    imageLocked: pickBool(row, "image_locked"),
+    novelId: pickString(row, "novel_id"),
+    novelTitle: pickString(row, "novel_title"),
+    metricValue: pickNumber(row, "metric_value"),
+    winnerPaid: pickBool(row, "winner_paid"),
+    rewardCoins: pickNumber(row, "reward_coins"),
+  };
+}
+
+export async function fetchEventContest(
+  eventId: string,
+  admin = false,
+): Promise<ContestEntry[]> {
+  const base = admin ? "/api/v1/admin/coin-events" : "/api/v1/coins/events";
+  const data = await authFetch<unknown>(
+    `${base}/${encodeURIComponent(eventId)}/contest`,
+  );
+  return pickRows(data, "entries", "winners").map(toContestEntry);
+}
+
 export interface ReferralInfo {
+  enabled: boolean;
   code: string;
   linkPath: string;
   stats: {
@@ -283,6 +355,7 @@ export async function fetchReferral(): Promise<ReferralInfo> {
   const data = asRecord(await authFetch<unknown>("/api/v1/me/referral"));
   const stats = asRecord(data.stats);
   return {
+    enabled: data.enabled === undefined ? true : pickBool(data, "enabled"),
     code: pickString(data, "code"),
     linkPath: pickString(data, "link_path", "link"),
     stats: {
@@ -301,6 +374,9 @@ export async function fetchReferral(): Promise<ReferralInfo> {
 }
 
 export interface StreakInfo {
+  checkinEnabled: boolean;
+  streakEnabled: boolean;
+  checkinCoins: number;
   currentStreak: number;
   longestStreak: number;
   todayCheckedIn: boolean;
@@ -314,6 +390,15 @@ export async function fetchStreak(): Promise<StreakInfo> {
   const bonus = asRecord(data.next_bonus);
   const atDay = pickNumber(bonus, "at_day");
   return {
+    checkinEnabled:
+      data.checkin_enabled === undefined
+        ? true
+        : pickBool(data, "checkin_enabled"),
+    streakEnabled:
+      data.streak_enabled === undefined
+        ? true
+        : pickBool(data, "streak_enabled"),
+    checkinCoins: pickNumber(data, "checkin_coins"),
     currentStreak: pickNumber(data, "current_streak"),
     longestStreak: pickNumber(data, "longest_streak"),
     todayCheckedIn: pickBool(data, "today_checked_in"),

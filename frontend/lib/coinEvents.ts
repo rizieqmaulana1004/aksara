@@ -41,6 +41,7 @@ export interface CoinEventQuery {
   q?: string;
   category?: string;
   genre?: string;
+  audience?: "reader" | "creator";
   status?: CoinEventStatusFilter;
   sort?: CoinEventSort;
   limit?: number;
@@ -98,6 +99,7 @@ export function buildCoinEventsQuery(params: CoinEventQuery = {}): string {
   if (category) search.set("category", category);
   const genre = params.genre?.trim();
   if (genre) search.set("genre", genre);
+  if (params.audience) search.set("audience", params.audience);
   search.set(
     "status",
     params.status && STATUS_FILTERS.includes(params.status)
