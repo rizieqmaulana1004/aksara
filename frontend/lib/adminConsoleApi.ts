@@ -99,6 +99,8 @@ export interface CoinEventInput {
   title_en: string;
   description_id: string;
   description_en: string;
+  terms_id: string;
+  terms_en: string;
   type: string;
   /** Filter slugs for the Acara page; genre may be "". */
   category: string;
@@ -136,6 +138,8 @@ export function toCoinEventPayload(
     payload.description_id = input.description_id;
   if (input.description_en !== undefined)
     payload.description_en = input.description_en;
+  if (input.terms_id !== undefined) payload.terms_id = input.terms_id;
+  if (input.terms_en !== undefined) payload.terms_en = input.terms_en;
   if (input.type !== undefined) payload.event_type = input.type;
   // Category/genre slugs ride along trimmed; an empty genre is a
   // real value (clearing it on edit), so it is sent, not omitted.

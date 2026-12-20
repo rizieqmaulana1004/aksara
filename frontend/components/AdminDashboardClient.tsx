@@ -407,6 +407,8 @@ const emptyEventForm: CoinEventInput = {
   title_en: "",
   description_id: "",
   description_en: "",
+  terms_id: "",
+  terms_en: "",
   type: "read_chapters",
   category: "",
   genre: "",
@@ -548,6 +550,8 @@ function CoinEventsSection() {
       title_en: event.titleEn,
       description_id: event.descriptionId,
       description_en: event.descriptionEn,
+      terms_id: event.termsId,
+      terms_en: event.termsEn,
       type: event.type,
       category: event.category,
       genre: event.genre,
@@ -729,6 +733,34 @@ function CoinEventsSection() {
                   value={form.description_en}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, description_en: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={labelClass} htmlFor="event-terms_id">
+                  {t["admx.eventTermsId"]}
+                </label>
+                <textarea
+                  id="event-terms_id"
+                  className={`${inputClass} min-h-[120px] resize-y`}
+                  value={form.terms_id}
+                  placeholder={t["admx.eventTermsHint"]}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, terms_id: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={labelClass} htmlFor="event-terms_en">
+                  {t["admx.eventTermsEn"]}
+                </label>
+                <textarea
+                  id="event-terms_en"
+                  className={`${inputClass} min-h-[120px] resize-y`}
+                  value={form.terms_en}
+                  placeholder={t["admx.eventTermsHint"]}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, terms_en: e.target.value }))
                   }
                 />
               </div>

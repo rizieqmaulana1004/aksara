@@ -454,7 +454,11 @@ type coinEvent struct {
 	TitleEN       string `json:"title_en"`
 	DescriptionID string `json:"description_id"`
 	DescriptionEN string `json:"description_en"`
-	EventType     string `json:"event_type"`
+	// TermsID/TermsEN: Syarat & Ketentuan per event dari admin
+	// (000081); kosong = frontend menampilkan S&K umum platform.
+	TermsID   string `json:"terms_id"`
+	TermsEN   string `json:"terms_en"`
+	EventType string `json:"event_type"`
 	// Category/Genre are admin-chosen catalogue slugs (000061):
 	// category groups the Acara page ('koin', 'lomba', ...),
 	// genre optionally binds an event to one genre ('' = any).
@@ -487,7 +491,8 @@ type coinEvent struct {
 }
 
 const coinEventCols = `e.id::text, e.title_id, e.title_en,
-	e.description_id, e.description_en, e.event_type, e.category,
+	e.description_id, e.description_en, e.terms_id, e.terms_en,
+	e.event_type, e.category,
 	e.genre, e.banner_url, e.audience, e.template, e.recurrence,
 	e.max_participants, e.contest_metric, e.contest_novel_id::text,
 	e.winner_count, e.target, e.reward_coins, e.starts_at,
@@ -499,7 +504,7 @@ const coinEventCols = `e.id::text, e.title_id, e.title_en,
 func scanCoinEvent(row pgx.Row) (coinEvent, error) {
 	var ev coinEvent
 	err := row.Scan(&ev.ID, &ev.TitleID, &ev.TitleEN, &ev.DescriptionID,
-		&ev.DescriptionEN, &ev.EventType, &ev.Category, &ev.Genre,
+		&ev.DescriptionEN, &ev.TermsID, &ev.TermsEN, &ev.EventType, &ev.Category, &ev.Genre,
 		&ev.BannerURL, &ev.Audience, &ev.Template, &ev.Recurrence,
 		&ev.MaxParticipants, &ev.ContestMetric, &ev.ContestNovelID,
 		&ev.WinnerCount, &ev.Target, &ev.RewardCoins, &ev.StartsAt,
@@ -931,7 +936,8 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 		for rows.Next() {
 			var ev coinEvent
 			if err := rows.Scan(&ev.ID, &ev.TitleID, &ev.TitleEN,
-				&ev.DescriptionID, &ev.DescriptionEN, &ev.EventType,
+				&ev.DescriptionID, &ev.DescriptionEN, &ev.TermsID, &ev.TermsEN,
+				&ev.EventType,
 				&ev.Category, &ev.Genre, &ev.BannerURL, &ev.Audience,
 				&ev.Template, &ev.Recurrence, &ev.MaxParticipants,
 				&ev.ContestMetric, &ev.ContestNovelID, &ev.WinnerCount,
@@ -1333,6 +1339,8 @@ type coinEventBody struct {
 	TitleEN         *string    `json:"title_en"`
 	DescriptionID   *string    `json:"description_id"`
 	DescriptionEN   *string    `json:"description_en"`
+	TermsID         *string    `json:"terms_id"`
+	TermsEN         *string    `json:"terms_en"`
 	EventType       *string    `json:"event_type"`
 	Category        *string    `json:"category"`   // slug; POST default 'koin'
 	Genre           *string    `json:"genre"`      // slug or '' (not genre-bound)
@@ -1357,7 +1365,8 @@ func validCoinEvent(ev coinEvent) bool { return validCoinEventCap(ev, maxEventRe
 func validCoinEventCap(ev coinEvent, rewardCap int) bool {
 	if strings.TrimSpace(ev.TitleID) == "" || len(ev.TitleID) > 200 ||
 		strings.TrimSpace(ev.TitleEN) == "" || len(ev.TitleEN) > 200 ||
-		len(ev.DescriptionID) > 2000 || len(ev.DescriptionEN) > 2000 {
+		len(ev.DescriptionID) > 2000 || len(ev.DescriptionEN) > 2000 ||
+		len(ev.TermsID) > 10000 || len(ev.TermsEN) > 10000 {
 		return false
 	}
 	switch ev.EventType {
@@ -1483,7 +1492,7 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body coinEventBody
-	if !decodeStrict(w, r, &body, 8192, false) {
+	if !decodeStrict(w, r, &body, 65536, false) {
 		return
 	}
 	ev := coinEvent{IsActive: true, Category: "koin",
@@ -1495,6 +1504,9 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.DescriptionEN == nil {
 		ev.DescriptionEN = ev.DescriptionID
+	}
+	if body.TermsEN == nil {
+		ev.TermsEN = ev.TermsID
 	}
 	if !validCoinEventCap(ev, s.loadCoinRates(r.Context()).EventRewardMaxCoins) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
@@ -1513,15 +1525,17 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	err = tx.QueryRow(ctx,
 		`INSERT INTO coin_events
-		   (title_id, title_en, description_id, description_en, event_type,
+		   (title_id, title_en, description_id, description_en, terms_id,
+		    terms_en, event_type,
 		    category, genre, banner_url, audience, template, recurrence,
 		    max_participants, contest_metric, contest_novel_id,
 		    winner_count, target, reward_coins, starts_at,
 		    ends_at, is_active, max_claims, created_by)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
-		         $17,$18,$19,$20,$21,$22)
+		         $17,$18,$19,$20,$21,$22,$23,$24)
 		 RETURNING id::text`,
-		ev.TitleID, ev.TitleEN, ev.DescriptionID, ev.DescriptionEN, ev.EventType,
+		ev.TitleID, ev.TitleEN, ev.DescriptionID, ev.DescriptionEN, ev.TermsID,
+		ev.TermsEN, ev.EventType,
 		ev.Category, ev.Genre, ev.BannerURL, ev.Audience, ev.Template,
 		ev.Recurrence, ev.MaxParticipants, ev.ContestMetric,
 		ev.ContestNovelID, ev.WinnerCount, ev.Target, ev.RewardCoins,
@@ -1563,7 +1577,7 @@ func (s *server) patchAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body coinEventBody
-	if !decodeStrict(w, r, &body, 8192, false) {
+	if !decodeStrict(w, r, &body, 65536, false) {
 		return
 	}
 	ctx := r.Context()
@@ -1594,14 +1608,15 @@ func (s *server) patchAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE coin_events SET title_id=$2, title_en=$3, description_id=$4,
-		   description_en=$5, event_type=$6, category=$7, genre=$8,
-		   banner_url=$9, audience=$10, template=$11, recurrence=$12,
-		   max_participants=$13, contest_metric=$14,
-		   contest_novel_id=$15, winner_count=$16, target=$17,
-		   reward_coins=$18, starts_at=$19, ends_at=$20,
-		   is_active=$21, max_claims=$22, updated_at=now()
+		   description_en=$5, terms_id=$6, terms_en=$7, event_type=$8,
+		   category=$9, genre=$10, banner_url=$11, audience=$12,
+		   template=$13, recurrence=$14, max_participants=$15,
+		   contest_metric=$16, contest_novel_id=$17, winner_count=$18,
+		   target=$19, reward_coins=$20, starts_at=$21, ends_at=$22,
+		   is_active=$23, max_claims=$24, updated_at=now()
 		  WHERE id=$1`,
 		ev.ID, ev.TitleID, ev.TitleEN, ev.DescriptionID, ev.DescriptionEN,
+		ev.TermsID, ev.TermsEN,
 		ev.EventType, ev.Category, ev.Genre, ev.BannerURL, ev.Audience,
 		ev.Template, ev.Recurrence, ev.MaxParticipants, ev.ContestMetric,
 		ev.ContestNovelID, ev.WinnerCount, ev.Target, ev.RewardCoins,
@@ -1635,6 +1650,12 @@ func applyCoinEventBody(ev *coinEvent, body coinEventBody) {
 	}
 	if body.DescriptionEN != nil {
 		ev.DescriptionEN = *body.DescriptionEN
+	}
+	if body.TermsID != nil {
+		ev.TermsID = *body.TermsID
+	}
+	if body.TermsEN != nil {
+		ev.TermsEN = *body.TermsEN
 	}
 	if body.EventType != nil {
 		ev.EventType = *body.EventType

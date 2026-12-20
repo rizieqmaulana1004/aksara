@@ -97,3 +97,20 @@ test("event desktop grid + pill tab bar, community desktop sidebar", () => {
   assert.ok(community.includes('sort: "popular"'), "novel ramai data asli");
   assert.ok(!community.includes("UnderlineTabs"), "komunitas tanpa tab bar");
 });
+
+test("event detail besar + S&K per event admin (000081)", () => {
+  const page = read("components/EventsClient.tsx");
+  assert.ok(page.includes('panelClassName="max-w-3xl'));
+  assert.ok(page.includes("max-sm:h-[96dvh]"));
+  assert.ok(page.includes('t["ev.termsTitle"]'));
+  assert.ok(page.includes('t["ev.termsGeneral"]'));
+  assert.ok(page.includes("eventTerms(detail, lang)"));
+  const api = read("lib/adminConsoleApi.ts");
+  assert.ok(api.includes("payload.terms_id"));
+  assert.ok(api.includes("payload.terms_en"));
+  const admin = read("components/AdminDashboardClient.tsx");
+  assert.ok(admin.includes('id="event-terms_id"'));
+  assert.ok(admin.includes('id="event-terms_en"'));
+  const coins = read("lib/coinsApi.ts");
+  assert.ok(coins.includes('pickString(row, "terms_id")'));
+});

@@ -111,6 +111,10 @@ function eventDescription(event: CoinEvent, lang: "id" | "en"): string {
   );
 }
 
+function eventTerms(event: CoinEvent, lang: "id" | "en"): string {
+  return (lang === "id" ? event.termsId : event.termsEn) || event.termsId;
+}
+
 export function EventsClient() {
   const { t, lang } = useI18n();
   const {
@@ -987,7 +991,7 @@ export function EventsClient() {
           label={eventTitle(detail, lang)}
           onClose={() => setDetail(null)}
           closeOnBack
-          panelClassName="max-w-lg"
+          panelClassName="max-w-3xl max-sm:h-[96dvh] max-sm:rounded-t-3xl"
         >
           <div className="-mx-5 -mt-5 overflow-hidden rounded-t-lg sm:-mx-6 sm:-mt-6 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4">
             {banner(detail, true)}
@@ -1033,6 +1037,23 @@ export function EventsClient() {
               </dd>
             </div>
           </dl>
+          {detail.type !== "fansart_contest" && detail.target > 0 && (
+            <div
+              className="mt-3 h-2 overflow-hidden rounded-full bg-ink/[0.08] dark:bg-white/10"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={detail.target}
+              aria-valuenow={Math.min(detail.progress, detail.target)}
+              aria-label={t["ev.progressLabel"]}
+            >
+              <div
+                className="h-full rounded-full bg-ice transition-[width]"
+                style={{
+                  width: `${Math.min(100, Math.round((detail.progress / detail.target) * 100))}%`,
+                }}
+              />
+            </div>
+          )}
 
           {detail.type === "fansart_contest" && (
             <section aria-label={t["ev.rankingTitle"]} className="mt-5">
@@ -1122,6 +1143,14 @@ export function EventsClient() {
               )}
             </section>
           )}
+
+          <section aria-label={t["ev.termsTitle"]} className="mt-6 border-t border-ink/[0.08] pt-5 dark:border-white/10">
+            <h3 className="aks-h3">{t["ev.termsTitle"]}</h3>
+            <div className="mt-1 h-[2px] w-14 rounded-full bg-ice" />
+            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-[1.7] text-ink/75 dark:text-white/75">
+              {eventTerms(detail, lang) || t["ev.termsGeneral"]}
+            </p>
+          </section>
 
           <div aria-live="polite">
             {claimNotice && (

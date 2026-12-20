@@ -77,6 +77,17 @@ func TestValidCoinEventCampaign(t *testing.T) {
 			t.Fatalf("campaign type %s rejected", typ)
 		}
 	}
+	withTerms := base
+	withTerms.TermsID = "1. Karya asli."
+	withTerms.TermsEN = "1. Original work."
+	if !validCoinEvent(withTerms) {
+		t.Fatal("event with terms rejected")
+	}
+	bad = base
+	bad.TermsID = string(make([]byte, 10001))
+	if validCoinEvent(bad) {
+		t.Fatal("oversized terms accepted")
+	}
 	bad = base
 	bad.Audience = "semua"
 	if validCoinEvent(bad) {

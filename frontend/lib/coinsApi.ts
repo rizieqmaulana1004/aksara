@@ -177,6 +177,9 @@ export interface CoinEvent {
   titleEn: string;
   descriptionId: string;
   descriptionEn: string;
+  /** S&K per event dari admin; "" = S&K umum platform. */
+  termsId: string;
+  termsEn: string;
   type: string;
   /** Admin-set slugs for filtering (e.g. "lomba" / "fantasi"); "" = unset. */
   category: string;
@@ -210,6 +213,8 @@ export function toCoinEvent(row: ApiRecord): CoinEvent {
     titleEn: pickString(row, "title_en", "title"),
     descriptionId: pickString(row, "description_id", "description"),
     descriptionEn: pickString(row, "description_en", "description"),
+    termsId: pickString(row, "terms_id"),
+    termsEn: pickString(row, "terms_en"),
     type: pickString(row, "event_type", "type", "kind"),
     category: pickString(row, "category"),
     genre: pickString(row, "genre"),
