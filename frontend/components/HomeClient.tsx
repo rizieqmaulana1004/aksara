@@ -16,7 +16,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
 import { NovelCard } from "@/components/NovelCard";
-import { RankingRow } from "@/components/RankingList";
+import { RankingPodium, RankingRow } from "@/components/RankingList";
 import { NovelCover } from "@/components/NovelCover";
 import { Reveal } from "@/components/Reveal";
 import {
@@ -36,7 +36,9 @@ import {
 import {
   fetchSectionNovels,
   parseFacetSource,
+  rankMetricValue,
   resolveFromPools,
+  sortByRankMetric,
 } from "@/lib/homeSectionFetch";
 import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
 import type { Genre, HomeFeed, Novel } from "@/lib/mock";
@@ -392,10 +394,16 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
   const renderedSections = homeSections
     .filter((section) => section.isVisible)
     .map((section) => {
-      const candidatesForSection =
-        sectionNovels[section.id] ?? resolveFromPools(section, pools);
+      const candidatesForSection = sortByRankMetric(
+        section,
+        sectionNovels[section.id] ?? resolveFromPools(section, pools),
+      );
       const exempt =
-        section.kind === "ranking" || section.sourceType === "manual";
+        section.kind === "ranking" ||
+        section.sourceType === "manual" ||
+        section.sourceType === "contest" ||
+        section.displayStyle === "rows" ||
+        section.displayStyle === "podium";
       const picked: Novel[] = [];
       for (const novel of candidatesForSection) {
         if (picked.length >= section.itemLimit) break;
@@ -486,6 +494,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
         return "/jelajahi?sort=updated";
       case "editor":
         return "/jelajahi?source=editor";
+      case "contest":
       case "manual":
         return section.novelSlugs.length > 0
           ? `/jelajahi?slugs=${section.novelSlugs.map(encodeURIComponent).join(",")}`
@@ -651,7 +660,39 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
           );
         }
         if (novels.length === 0) return null;
-        if (section.kind === "ranking") {
+        // Admin display style: auto keeps the kind's classic look
+        // (ranking = rows A); rows/podium/grid override per section.
+        const displayStyle =
+          section.displayStyle !== "auto"
+            ? section.displayStyle
+            : section.kind === "ranking"
+              ? "rows"
+              : section.kind === "editor"
+                ? "editor"
+                : "grid";
+        const metricFor = (novel: Novel) => ({
+          value:
+            section.rankMetric === "rating"
+              ? Math.round((rankMetricValue(novel, "rating") / 20) * 10) / 10
+              : rankMetricValue(novel, section.rankMetric),
+          label:
+            section.rankMetric === "likes"
+              ? t.likesLabel
+              : section.rankMetric === "rating"
+                ? t.ratingLabel
+                : t.readersLabel,
+        });
+        if (displayStyle === "podium") {
+          return (
+            <Reveal key={section.id} ariaLabel={title} className="mt-10 sm:mt-14">
+              <SectionHeading title={title} viewAllHref={sectionViewAll(section)} />
+              <div className="mt-5">
+                <RankingPodium novels={novels} metricFor={metricFor} />
+              </div>
+            </Reveal>
+          );
+        }
+        if (displayStyle === "rows") {
           const half = Math.ceil(novels.length / 2);
           return (
             <Reveal key={section.id} ariaLabel={title} className="mt-10 sm:mt-14">
@@ -662,7 +703,11 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
                     <ol key={col} start={col * half + 1} className="grid min-w-0 content-start gap-2.5">
                       {column.map((novel, i) => (
                         <li key={novel.id}>
-                          <RankingRow novel={novel} rank={col * half + i + 1} />
+                          <RankingRow
+                            novel={novel}
+                            rank={col * half + i + 1}
+                            metric={metricFor(novel)}
+                          />
                         </li>
                       ))}
                     </ol>
@@ -672,7 +717,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
             </Reveal>
           );
         }
-        if (section.kind === "editor") {
+        if (displayStyle === "editor") {
           return (
             <Reveal
               key={section.id}
@@ -703,11 +748,14 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
             viewAllHref={sectionViewAll(section)}
             novels={novels}
             ranked={
-              section.sourceType === "popular" ||
-              section.sourceType === "rating" ||
-              section.sourceType === "genre" ||
-              section.sourceType === "tag" ||
-              section.sourceType === "facet"
+              section.showRankBadge &&
+              (section.displayStyle === "grid" ||
+                section.sourceType === "popular" ||
+                section.sourceType === "rating" ||
+                section.sourceType === "genre" ||
+                section.sourceType === "tag" ||
+                section.sourceType === "facet" ||
+                section.sourceType === "contest")
             }
             footerFor={(novel) =>
               section.sourceType === "completed" ||

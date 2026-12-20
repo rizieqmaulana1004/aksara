@@ -20,36 +20,49 @@ var homeSectionKinds = map[string]bool{
 	"ranking": true, "grid": true, "editor": true, "genre": true, "cta": true,
 }
 
+var homeSectionDisplayStyles = map[string]bool{
+	"auto": true, "rows": true, "podium": true, "grid": true,
+}
+
+var homeSectionRankMetrics = map[string]bool{
+	"readers": true, "likes": true, "rating": true,
+}
+
 var homeSectionSources = map[string]bool{
 	"popular": true, "rating": true, "updated": true, "completed": true,
 	"editor": true, "genre": true, "tag": true, "status": true,
-	"manual": true, "none": true, "facet": true,
+	"manual": true, "none": true, "facet": true, "contest": true,
 }
 
 type homeSection struct {
-	ID          string    `json:"id"`
-	Kind        string    `json:"kind"`
-	TitleID     string    `json:"title_id"`
-	TitleEN     string    `json:"title_en"`
-	SourceType  string    `json:"source_type"`
-	SourceValue string    `json:"source_value"`
-	NovelSlugs  []string  `json:"novel_slugs"`
-	ItemLimit   int       `json:"item_limit"`
-	SortOrder   int       `json:"sort_order"`
-	IsVisible   bool      `json:"is_visible"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID            string    `json:"id"`
+	Kind          string    `json:"kind"`
+	TitleID       string    `json:"title_id"`
+	TitleEN       string    `json:"title_en"`
+	SourceType    string    `json:"source_type"`
+	SourceValue   string    `json:"source_value"`
+	NovelSlugs    []string  `json:"novel_slugs"`
+	ItemLimit     int       `json:"item_limit"`
+	SortOrder     int       `json:"sort_order"`
+	IsVisible     bool      `json:"is_visible"`
+	DisplayStyle  string    `json:"display_style"`
+	RankMetric    string    `json:"rank_metric"`
+	ShowRankBadge bool      `json:"show_rank_badge"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 const homeSectionCols = `id::text, kind, title_id, title_en, source_type,
 	source_value, novel_slugs, item_limit, sort_order, is_visible,
+	display_style, rank_metric, show_rank_badge,
 	created_at, updated_at`
 
 func scanHomeSection(row pgx.Row) (homeSection, error) {
 	var s homeSection
 	err := row.Scan(&s.ID, &s.Kind, &s.TitleID, &s.TitleEN, &s.SourceType,
 		&s.SourceValue, &s.NovelSlugs, &s.ItemLimit, &s.SortOrder,
-		&s.IsVisible, &s.CreatedAt, &s.UpdatedAt)
+		&s.IsVisible, &s.DisplayStyle, &s.RankMetric, &s.ShowRankBadge,
+		&s.CreatedAt, &s.UpdatedAt)
 	if s.NovelSlugs == nil {
 		s.NovelSlugs = []string{}
 	}
@@ -109,15 +122,18 @@ func (s *server) adminListHomeSections(w http.ResponseWriter, r *http.Request) {
 }
 
 type homeSectionBody struct {
-	Kind        optional[string]   `json:"kind"`
-	TitleID     optional[string]   `json:"title_id"`
-	TitleEN     optional[string]   `json:"title_en"`
-	SourceType  optional[string]   `json:"source_type"`
-	SourceValue optional[string]   `json:"source_value"`
-	NovelSlugs  optional[[]string] `json:"novel_slugs"`
-	ItemLimit   optional[int]      `json:"item_limit"`
-	SortOrder   optional[int]      `json:"sort_order"`
-	IsVisible   optional[bool]     `json:"is_visible"`
+	Kind          optional[string]   `json:"kind"`
+	TitleID       optional[string]   `json:"title_id"`
+	TitleEN       optional[string]   `json:"title_en"`
+	SourceType    optional[string]   `json:"source_type"`
+	SourceValue   optional[string]   `json:"source_value"`
+	NovelSlugs    optional[[]string] `json:"novel_slugs"`
+	ItemLimit     optional[int]      `json:"item_limit"`
+	SortOrder     optional[int]      `json:"sort_order"`
+	IsVisible     optional[bool]     `json:"is_visible"`
+	DisplayStyle  optional[string]   `json:"display_style"`
+	RankMetric    optional[string]   `json:"rank_metric"`
+	ShowRankBadge optional[bool]     `json:"show_rank_badge"`
 }
 
 func (b *homeSectionBody) applyTo(s *homeSection) bool {
@@ -133,7 +149,9 @@ func (b *homeSectionBody) applyTo(s *homeSection) bool {
 	}
 	if !(str(b.Kind, &s.Kind) && str(b.TitleID, &s.TitleID) &&
 		str(b.TitleEN, &s.TitleEN) && str(b.SourceType, &s.SourceType) &&
-		str(b.SourceValue, &s.SourceValue)) {
+		str(b.SourceValue, &s.SourceValue) &&
+		str(b.DisplayStyle, &s.DisplayStyle) &&
+		str(b.RankMetric, &s.RankMetric)) {
 		return false
 	}
 	if b.NovelSlugs.Set {
@@ -161,6 +179,12 @@ func (b *homeSectionBody) applyTo(s *homeSection) bool {
 		}
 		s.IsVisible = *b.IsVisible.Value
 	}
+	if b.ShowRankBadge.Set {
+		if b.ShowRankBadge.Value == nil {
+			return false
+		}
+		s.ShowRankBadge = *b.ShowRankBadge.Value
+	}
 	return true
 }
 
@@ -170,10 +194,20 @@ func validateHomeSection(s *homeSection) string {
 	s.TitleEN = strings.TrimSpace(s.TitleEN)
 	s.SourceType = strings.ToLower(strings.TrimSpace(s.SourceType))
 	s.SourceValue = strings.ToLower(strings.TrimSpace(s.SourceValue))
+	s.DisplayStyle = strings.ToLower(strings.TrimSpace(s.DisplayStyle))
+	if s.DisplayStyle == "" {
+		s.DisplayStyle = "auto"
+	}
+	s.RankMetric = strings.ToLower(strings.TrimSpace(s.RankMetric))
+	if s.RankMetric == "" {
+		s.RankMetric = "readers"
+	}
 	if s.ItemLimit == 0 {
 		s.ItemLimit = 10
 	}
 	if !homeSectionKinds[s.Kind] || !homeSectionSources[s.SourceType] ||
+		!homeSectionDisplayStyles[s.DisplayStyle] ||
+		!homeSectionRankMetrics[s.RankMetric] ||
 		utf8.RuneCountInString(s.TitleID) > 120 ||
 		utf8.RuneCountInString(s.TitleEN) > 120 ||
 		s.ItemLimit < 1 || s.ItemLimit > 30 ||
@@ -198,7 +232,9 @@ func validateHomeSection(s *homeSection) string {
 			s.SourceValue != "hiatus" {
 			return "invalid_body"
 		}
-	case "manual":
+	case "manual", "contest":
+		// Contest: admin picks the entered novels; the reader
+		// side orders them by rank_metric (no invented points).
 		if len(s.NovelSlugs) == 0 {
 			return "invalid_body"
 		}
@@ -231,7 +267,7 @@ func (s *server) adminCreateHomeSection(w http.ResponseWriter, r *http.Request) 
 	if !decodeStrict(w, r, &body, 16384, false) {
 		return
 	}
-	sec := homeSection{Kind: "grid", SourceType: "popular", IsVisible: true}
+	sec := homeSection{Kind: "grid", SourceType: "popular", IsVisible: true, DisplayStyle: "auto", RankMetric: "readers", ShowRankBadge: true}
 	if !body.applyTo(&sec) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
@@ -259,11 +295,13 @@ func (s *server) adminCreateHomeSection(w http.ResponseWriter, r *http.Request) 
 	}
 	created, err := scanHomeSection(tx.QueryRow(ctx, `
 		INSERT INTO home_sections (kind, title_id, title_en, source_type,
-		  source_value, novel_slugs, item_limit, sort_order, is_visible)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		  source_value, novel_slugs, item_limit, sort_order, is_visible,
+		  display_style, rank_metric, show_rank_badge)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		RETURNING `+homeSectionCols,
 		sec.Kind, sec.TitleID, sec.TitleEN, sec.SourceType, sec.SourceValue,
-		sec.NovelSlugs, sec.ItemLimit, sec.SortOrder, sec.IsVisible))
+		sec.NovelSlugs, sec.ItemLimit, sec.SortOrder, sec.IsVisible,
+		sec.DisplayStyle, sec.RankMetric, sec.ShowRankBadge))
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -323,11 +361,12 @@ func (s *server) adminPatchHomeSection(w http.ResponseWriter, r *http.Request) {
 	updated, err := scanHomeSection(tx.QueryRow(ctx, `
 		UPDATE home_sections SET kind=$2, title_id=$3, title_en=$4,
 		  source_type=$5, source_value=$6, novel_slugs=$7, item_limit=$8,
-		  sort_order=$9, is_visible=$10, updated_at=now()
+		  sort_order=$9, is_visible=$10, display_style=$11,
+		  rank_metric=$12, show_rank_badge=$13, updated_at=now()
 		 WHERE id = $1 RETURNING `+homeSectionCols,
 		id, sec.Kind, sec.TitleID, sec.TitleEN, sec.SourceType,
 		sec.SourceValue, sec.NovelSlugs, sec.ItemLimit, sec.SortOrder,
-		sec.IsVisible))
+		sec.IsVisible, sec.DisplayStyle, sec.RankMetric, sec.ShowRankBadge))
 	if err != nil {
 		s.serverError(w, err)
 		return

@@ -32,7 +32,9 @@ import {
   adminUpdateHomeSection,
   fetchBrowseNovels,
   type HomeSectionConfig,
+  type HomeSectionDisplayStyle,
   type HomeSectionKind,
+  type HomeSectionRankMetric,
   type HomeSectionSource,
 } from "@/lib/api";
 import { useI18n, type Dict } from "@/lib/i18n";
@@ -47,6 +49,9 @@ interface SectionForm {
   novelSlugs: string[];
   itemLimit: string;
   isVisible: boolean;
+  displayStyle: HomeSectionDisplayStyle;
+  rankMetric: HomeSectionRankMetric;
+  showRankBadge: boolean;
 }
 
 const EMPTY: SectionForm = {
@@ -58,6 +63,9 @@ const EMPTY: SectionForm = {
   novelSlugs: [],
   itemLimit: "10",
   isVisible: true,
+  displayStyle: "auto",
+  rankMetric: "readers",
+  showRankBadge: true,
 };
 
 function kindLabel(t: Dict, kind: HomeSectionKind): string {
@@ -82,6 +90,7 @@ function sourceLabel(t: Dict, source: HomeSectionSource): string {
     facet: t["home.sourceFacet"],
     status: t["home.sourceStatus"],
     manual: t["home.sourceManual"],
+    contest: t["home.sourceContest"],
     none: t["home.sourceNone"],
   }[source];
 }
@@ -119,7 +128,8 @@ function HomeSectionsAdmin() {
   }, [load]);
 
   useEffect(() => {
-    if (!formOpen || form.sourceType !== "manual") return;
+    if (!formOpen || (form.sourceType !== "manual" && form.sourceType !== "contest"))
+      return;
     const q = novelQuery.trim();
     const timer = window.setTimeout(() => {
       fetchBrowseNovels(q ? { q } : {})
@@ -150,6 +160,9 @@ function HomeSectionsAdmin() {
       novelSlugs: section.novelSlugs,
       itemLimit: String(section.itemLimit),
       isVisible: section.isVisible,
+      displayStyle: section.displayStyle,
+      rankMetric: section.rankMetric,
+      showRankBadge: section.showRankBadge,
     });
     setEditingId(section.id);
     setFormError(null);
@@ -171,6 +184,9 @@ function HomeSectionsAdmin() {
       novelSlugs: form.novelSlugs,
       itemLimit: Number.parseInt(form.itemLimit, 10) || 10,
       isVisible: form.isVisible,
+      displayStyle: form.displayStyle,
+      rankMetric: form.rankMetric,
+      showRankBadge: form.showRankBadge,
     };
     setSaving(true);
     setFormError(null);
@@ -291,6 +307,7 @@ function HomeSectionsAdmin() {
                       "facet",
                       "status",
                       "manual",
+                      "contest",
                     ] as const
                   ).map((source) => (
                     <option key={source} value={source}>
@@ -335,6 +352,55 @@ function HomeSectionsAdmin() {
           )}
 
           {form.kind !== "genre" && form.kind !== "cta" && (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className={labelClass}>
+                {t["home.displayStyle"]}
+                <select
+                  className={inputClass}
+                  value={form.displayStyle}
+                  onChange={(e) =>
+                    setField(
+                      "displayStyle",
+                      e.target.value as HomeSectionDisplayStyle,
+                    )
+                  }
+                >
+                  <option value="auto">{t["home.displayAuto"]}</option>
+                  <option value="rows">{t["home.displayRows"]}</option>
+                  <option value="podium">{t["home.displayPodium"]}</option>
+                  <option value="grid">{t["home.displayGrid"]}</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                {t["home.rankMetric"]}
+                <select
+                  className={inputClass}
+                  value={form.rankMetric}
+                  onChange={(e) =>
+                    setField(
+                      "rankMetric",
+                      e.target.value as HomeSectionRankMetric,
+                    )
+                  }
+                >
+                  <option value="readers">{t["home.metricReaders"]}</option>
+                  <option value="likes">{t["home.metricLikes"]}</option>
+                  <option value="rating">{t["home.metricRating"]}</option>
+                </select>
+              </label>
+              <label className="flex min-h-[38px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink dark:text-white">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-ice-calm"
+                  checked={form.showRankBadge}
+                  onChange={(e) => setField("showRankBadge", e.target.checked)}
+                />
+                {t["home.showRankBadge"]}
+              </label>
+            </div>
+          )}
+
+          {form.kind !== "genre" && form.kind !== "cta" && (
               <div className="mt-4">
                 <span className={labelClass}>{t["home.manualPick"]}</span>
                 <input
@@ -345,6 +411,9 @@ function HomeSectionsAdmin() {
                   aria-label={t.adminNovelSearch}
                 />
                 <p className="aks-meta mt-1.5">
+                  {form.sourceType === "contest"
+                    ? t["home.contestHint"]
+                    : null}
                   {`${t["home.manualHint"]}${
                     form.novelSlugs.length > 0
                       ? ` (${form.novelSlugs.join(", ")})`
@@ -447,6 +516,18 @@ function HomeSectionsAdmin() {
                     }
                     tone="muted"
                   />
+                  {section.displayStyle !== "auto" && (
+                    <StatusBadge
+                      label={
+                        section.displayStyle === "rows"
+                          ? t["home.displayRows"]
+                          : section.displayStyle === "podium"
+                            ? t["home.displayPodium"]
+                            : t["home.displayGrid"]
+                      }
+                      tone="ice"
+                    />
+                  )}
                   {!section.isVisible && (
                     <StatusBadge label={t["home.hidden"]} tone="navy" />
                   )}

@@ -20,22 +20,51 @@ export interface HomePools {
 
 /** Built-in layout when the API has no sections (offline/fallback). */
 export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
-  { id: "default-ranking", kind: "ranking", titleId: "", titleEn: "", sourceType: "popular", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 10, isVisible: true },
-  { id: "default-popular", kind: "grid", titleId: "", titleEn: "", sourceType: "popular", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 20, isVisible: true },
-  { id: "default-editor", kind: "editor", titleId: "", titleEn: "", sourceType: "editor", sourceValue: "", novelSlugs: [], itemLimit: 6, sortOrder: 30, isVisible: true },
-  { id: "default-completed", kind: "grid", titleId: "", titleEn: "", sourceType: "completed", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 40, isVisible: true },
-  { id: "default-rating", kind: "grid", titleId: "", titleEn: "", sourceType: "rating", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 50, isVisible: true },
-  { id: "default-updated", kind: "grid", titleId: "", titleEn: "", sourceType: "updated", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 60, isVisible: true },
-  { id: "default-genre", kind: "genre", titleId: "", titleEn: "", sourceType: "none", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 70, isVisible: true },
-  { id: "default-cta", kind: "cta", titleId: "", titleEn: "", sourceType: "none", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 80, isVisible: true },
+  { id: "default-ranking", kind: "ranking", titleId: "", titleEn: "", sourceType: "popular", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 10, isVisible: true, displayStyle: "auto", rankMetric: "readers", showRankBadge: true },
+  { id: "default-popular", kind: "grid", titleId: "", titleEn: "", sourceType: "popular", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 20, isVisible: true, displayStyle: "auto", rankMetric: "readers", showRankBadge: true },
+  { id: "default-editor", kind: "editor", titleId: "", titleEn: "", sourceType: "editor", sourceValue: "", novelSlugs: [], itemLimit: 6, sortOrder: 30, isVisible: true, displayStyle: "auto", rankMetric: "readers", showRankBadge: true },
+  { id: "default-completed", kind: "grid", titleId: "", titleEn: "", sourceType: "completed", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 40, isVisible: true, displayStyle: "auto", rankMetric: "readers", showRankBadge: true },
+  { id: "default-rating", kind: "grid", titleId: "", titleEn: "", sourceType: "rating", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 50, isVisible: true, displayStyle: "auto", rankMetric: "readers", showRankBadge: true },
+  { id: "default-updated", kind: "grid", titleId: "", titleEn: "", sourceType: "updated", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 60, isVisible: true, displayStyle: "auto", rankMetric: "readers", showRankBadge: true },
+  { id: "default-genre", kind: "genre", titleId: "", titleEn: "", sourceType: "none", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 70, isVisible: true, displayStyle: "auto", rankMetric: "readers", showRankBadge: true },
+  { id: "default-cta", kind: "cta", titleId: "", titleEn: "", sourceType: "none", sourceValue: "", novelSlugs: [], itemLimit: 10, sortOrder: 80, isVisible: true, displayStyle: "auto", rankMetric: "readers", showRankBadge: true },
 ];
+
+/** Honest metric value behind a ranking order. */
+export function rankMetricValue(
+  novel: Novel,
+  metric: HomeSectionConfig["rankMetric"],
+): number {
+  if (metric === "likes") return novel.likesCount;
+  if (metric === "rating") return novel.ratingPercent ?? -1;
+  return novel.readsCount;
+}
+
+/** Order by the admin-chosen rank metric. Manual pins keep their
+ *  admin order; contest entries (admin-picked) sort by metric. */
+export function sortByRankMetric(
+  section: HomeSectionConfig,
+  novels: Novel[],
+): Novel[] {
+  const rankedDisplay =
+    section.displayStyle === "rows" || section.displayStyle === "podium";
+  if (section.sourceType !== "contest" && !rankedDisplay) return novels;
+  if (section.sourceType === "manual") return novels;
+  return [...novels].sort(
+    (a, b) =>
+      rankMetricValue(b, section.rankMetric) -
+      rankMetricValue(a, section.rankMetric),
+  );
+}
 
 /** Candidate novels from already-fetched pools (no network). */
 export function resolveFromPools(
   section: HomeSectionConfig,
   pools: HomePools,
 ): Novel[] {
-  if (section.novelSlugs.length > 0 && section.sourceType !== "manual") {
+  if (section.novelSlugs.length > 0 &&
+    section.sourceType !== "manual" &&
+    section.sourceType !== "contest") {
     const manual = resolveFromPools(
       { ...section, sourceType: "manual" },
       pools,
@@ -85,6 +114,7 @@ export function resolveFromPools(
     }
     case "status":
       return all.filter((n) => n.status === section.sourceValue);
+    case "contest":
     case "manual": {
       const bySlug = new Map(all.map((n) => [n.slug, n]));
       return section.novelSlugs
@@ -105,7 +135,9 @@ export async function fetchSectionNovels(
 ): Promise<Novel[]> {
   // Manual picks pin first in ANY section; the automatic source
   // fills the rest. No manual picks = fully automatic (default).
-  if (section.novelSlugs.length > 0 && section.sourceType !== "manual") {
+  if (section.novelSlugs.length > 0 &&
+    section.sourceType !== "manual" &&
+    section.sourceType !== "contest") {
     const [manual, automatic] = await Promise.all([
       fetchSectionNovels({ ...section, sourceType: "manual" }, pools),
       fetchSectionNovels({ ...section, novelSlugs: [] }, pools),
@@ -145,6 +177,7 @@ export async function fetchSectionNovels(
       );
       return novels;
     }
+    case "contest":
     case "manual": {
       if (section.novelSlugs.length === 0) return [];
       const { novels } = await fetchBrowseNovels({

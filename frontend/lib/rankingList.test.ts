@@ -31,8 +31,36 @@ test("podium B: 2-1-3 order, rows 4-10, click to detail", () => {
 test("installed: Beranda rows + Jelajahi ranking podium", () => {
   const home = read("components/HomeClient.tsx");
   assert.ok(home.includes('from "@/components/RankingList"'));
-  assert.ok(home.includes("<RankingRow novel={novel}"));
+  assert.ok(home.includes("<RankingRow"));
   const browse = read("components/BrowseClient.tsx");
   assert.ok(browse.includes("<RankingPodium novels={browse.slice(0, 10)}"));
   assert.ok(browse.includes("rank={i + 11}"), "rest stays ranked");
+});
+
+test("admin controls ranking style, metric, badge, contest end-to-end", () => {
+  const admin = read("app/admin/home/page.tsx");
+  for (const key of [
+    "home.displayStyle",
+    "home.displayRows",
+    "home.displayPodium",
+    "home.displayGrid",
+    "home.rankMetric",
+    "home.showRankBadge",
+    "home.sourceContest",
+  ]) {
+    assert.ok(admin.includes(key), `admin control ${key}`);
+  }
+  assert.ok(admin.includes("adminMoveHomeSection"), "admin reorders");
+  assert.ok(admin.includes("isVisible: !section.isVisible"), "admin hides");
+  const api = read("lib/api.ts");
+  for (const field of ["display_style", "rank_metric", "show_rank_badge"]) {
+    assert.ok(api.includes(field), `api ${field}`);
+  }
+  const home = read("components/HomeClient.tsx");
+  assert.ok(home.includes('displayStyle === "podium"'), "reader podium");
+  assert.ok(home.includes('displayStyle === "rows"'), "reader rows");
+  assert.ok(home.includes("section.showRankBadge"), "reader badge toggle");
+  assert.ok(home.includes("sortByRankMetric"), "reader metric order");
+  const fetchLib = read("lib/homeSectionFetch.ts");
+  assert.ok(fetchLib.includes('case "contest":'), "contest source resolves");
 });

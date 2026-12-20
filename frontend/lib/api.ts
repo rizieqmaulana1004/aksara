@@ -4709,7 +4709,9 @@ export async function adminSetChatStatus(
 export type HomeSectionKind = "ranking" | "grid" | "editor" | "genre" | "cta";
 export type HomeSectionSource =
   | "popular" | "rating" | "updated" | "completed" | "editor"
-  | "genre" | "tag" | "facet" | "status" | "manual" | "none";
+  | "genre" | "tag" | "facet" | "status" | "manual" | "contest" | "none";
+export type HomeSectionDisplayStyle = "auto" | "rows" | "podium" | "grid";
+export type HomeSectionRankMetric = "readers" | "likes" | "rating";
 
 export interface HomeSectionConfig {
   id: string;
@@ -4722,6 +4724,9 @@ export interface HomeSectionConfig {
   itemLimit: number;
   sortOrder: number;
   isVisible: boolean;
+  displayStyle: HomeSectionDisplayStyle;
+  rankMetric: HomeSectionRankMetric;
+  showRankBadge: boolean;
 }
 
 interface ApiHomeSection {
@@ -4735,6 +4740,9 @@ interface ApiHomeSection {
   item_limit?: number;
   sort_order?: number;
   is_visible?: boolean;
+  display_style?: string;
+  rank_metric?: string;
+  show_rank_badge?: boolean;
 }
 
 function toHomeSection(api: ApiHomeSection): HomeSectionConfig {
@@ -4751,6 +4759,15 @@ function toHomeSection(api: ApiHomeSection): HomeSectionConfig {
     itemLimit: api.item_limit ?? 10,
     sortOrder: api.sort_order ?? 0,
     isVisible: api.is_visible !== false,
+    displayStyle: (["auto", "rows", "podium", "grid"].includes(
+      api.display_style ?? "",
+    )
+      ? api.display_style
+      : "auto") as HomeSectionDisplayStyle,
+    rankMetric: (["readers", "likes", "rating"].includes(api.rank_metric ?? "")
+      ? api.rank_metric
+      : "readers") as HomeSectionRankMetric,
+    showRankBadge: api.show_rank_badge !== false,
   };
 }
 
@@ -4788,6 +4805,10 @@ function serializeHomeSection(
   if (input.itemLimit !== undefined) body.item_limit = input.itemLimit;
   if (input.sortOrder !== undefined) body.sort_order = input.sortOrder;
   if (input.isVisible !== undefined) body.is_visible = input.isVisible;
+  if (input.displayStyle !== undefined) body.display_style = input.displayStyle;
+  if (input.rankMetric !== undefined) body.rank_metric = input.rankMetric;
+  if (input.showRankBadge !== undefined)
+    body.show_rank_badge = input.showRankBadge;
   return body;
 }
 
