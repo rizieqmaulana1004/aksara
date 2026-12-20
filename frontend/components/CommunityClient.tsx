@@ -17,9 +17,10 @@ import {
 } from "react";
 import { PostAvatar, PostCard } from "@/components/PostCard";
 import { NovelCover } from "@/components/NovelCover";
-import { ApiError, isAdminRole, searchNovels } from "@/lib/api";
+import { ApiError, fetchNovels, isAdminRole, searchNovels } from "@/lib/api";
+import { fetchCoinEvents, type CoinEvent } from "@/lib/coinsApi";
 import { useAuth } from "@/lib/auth";
-import { formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
+import { formatCount, formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
 import { likeRatingOf, type Novel } from "@/lib/mock";
 import {
   isPostRateLimited,
@@ -84,6 +85,10 @@ export function CommunityClient() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
   const [deepMissing, setDeepMissing] = useState(false);
+  // Desktop sidebar (lg+ only): trending novels + active events,
+  // real data, best-effort — failures just hide the block.
+  const [sidebarNovels, setSidebarNovels] = useState<Novel[]>([]);
+  const [sidebarEvents, setSidebarEvents] = useState<CoinEvent[]>([]);
   // Feed rows fetched so far (excludes a pinned deep-link post and
   // freshly composed posts) — the pagination offset.
   const [feedOffset, setFeedOffset] = useState(0);
@@ -158,6 +163,37 @@ export function CommunityClient() {
   useEffect(() => {
     void loadFirst(deepPostId);
   }, [loadFirst, deepPostId]);
+
+  useEffect(() => {
+    let alive = true;
+    fetchNovels({ sort: "popular", limit: 5 })
+      .then((novels) => {
+        if (alive) setSidebarNovels(novels.slice(0, 5));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user || isAdminRole(user.role)) return;
+    let alive = true;
+    fetchCoinEvents({
+      status: "ongoing",
+      audience: "reader",
+      sort: "ending",
+      limit: 10,
+      offset: 0,
+    })
+      .then((page) => {
+        if (alive) setSidebarEvents(page.events);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [user]);
 
   // Debounced novel search for the attach panel. Sequence-guarded:
   // a slow earlier query must never overwrite a newer one's results
@@ -342,8 +378,138 @@ export function CommunityClient() {
     </>
   );
 
+
+  const sidebarContest = sidebarEvents.find(
+    (event) => event.type === "fansart_contest",
+  );
+  const sidebarOtherEvents = sidebarEvents
+    .filter((event) => event.id !== sidebarContest?.id)
+    .slice(0, 3);
+  const sidebarDaysLeft = (event: CoinEvent): string => {
+    const end = new Date(event.endsAt).getTime();
+    if (Number.isNaN(end)) return "";
+    const days = Math.ceil((end - Date.now()) / 86_400_000);
+    return days > 0
+      ? t["ev.daysLeft"].replace("{days}", formatCount(days, lang))
+      : "";
+  };
+  const sidebarEventTitle = (event: CoinEvent): string =>
+    (lang === "id" ? event.titleId : event.titleEn) || event.titleId;
+  const rankColor = ["text-[#d99a00]", "text-[#8b98a5]", "text-[#b06a35]"];
+
+  const desktopSidebar = (
+    <aside className="sticky top-24 hidden min-w-0 space-y-4 lg:block">
+      {sidebarContest && (
+        <div className="aks-card aks-card-pad">
+          <p className="text-[11px] font-extrabold tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+            {t["ev.contestFansart"]}
+          </p>
+          <h2 className="mt-1 break-words font-reader text-[17px] font-bold leading-snug text-ink dark:text-white">
+            {sidebarEventTitle(sidebarContest)}
+          </h2>
+          <p className="aks-meta mt-1">
+            {t["cn.eventReward"].replace(
+              "{coins}",
+              formatCount(sidebarContest.rewardCoins, lang),
+            )}
+            {sidebarDaysLeft(sidebarContest)
+              ? ` · ${sidebarDaysLeft(sidebarContest)}`
+              : ""}
+          </p>
+          <Link
+            href="/acara"
+            className="mt-2 inline-flex min-h-[40px] items-center text-sm font-bold text-ice-deep hover:underline dark:text-ice-bright"
+          >
+            {t["ev.viewRanking"]} ›
+          </Link>
+        </div>
+      )}
+      {sidebarNovels.length > 0 && (
+        <div className="aks-card aks-card-pad">
+          <h2 className="font-reader text-[17px] font-bold leading-snug text-ink dark:text-white">
+            {t["post.trendingNovels"]}
+          </h2>
+          <div aria-hidden="true" className="mt-2 h-[2px] w-14 rounded-full bg-ice" />
+          <ol className="mt-3 space-y-1">
+            {sidebarNovels.map((novel, index) => (
+              <li key={novel.id}>
+                <Link
+                  href={`/novel/${novel.id}`}
+                  className="flex min-h-[52px] min-w-0 items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06]"
+                >
+                  <span
+                    className={`w-5 shrink-0 text-center text-lg font-extrabold tabular-nums ${rankColor[index] ?? "text-ink/40 dark:text-white/40"}`}
+                  >
+                    {index + 1}
+                  </span>
+                  <NovelCover
+                    title={novel.title}
+                    author={novel.author.displayName}
+                    genre={novel.genre}
+                    coverUrl={novel.coverUrl}
+                    coverTone=""
+                    compact
+                    className="aspect-[2/3] w-[32px] shrink-0"
+                  />
+                  <span className="min-w-0 grow basis-0">
+                    <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                      {novel.title}
+                    </span>
+                    <span className="aks-meta block truncate">
+                      {novel.author.displayName} ·{" "}
+                      {formatCount(novel.readsCount, lang)}{" "}
+                      {t.readersLabel.toLowerCase()}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {sidebarOtherEvents.length > 0 && (
+        <div className="aks-card aks-card-pad">
+          <h2 className="font-reader text-[17px] font-bold leading-snug text-ink dark:text-white">
+            {t["post.activeEvents"]}
+          </h2>
+          <div aria-hidden="true" className="mt-2 h-[2px] w-14 rounded-full bg-ice" />
+          <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+            {sidebarOtherEvents.map((event) => (
+              <li key={event.id}>
+                <Link
+                  href="/acara"
+                  className="flex min-h-[52px] min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06]"
+                >
+                  <span className="min-w-0 grow basis-0">
+                    <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                      {sidebarEventTitle(event)}
+                    </span>
+                    <span className="aks-meta block truncate">
+                      {t["cn.eventReward"].replace(
+                        "{coins}",
+                        formatCount(event.rewardCoins, lang),
+                      )}
+                      {sidebarDaysLeft(event)
+                        ? ` · ${sidebarDaysLeft(event)}`
+                        : ""}
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">
+                    ›
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </aside>
+  );
+
   return (
-    <div className="mx-auto w-full max-w-[680px] min-w-0 py-6 sm:py-10">
+    <div className="mx-auto w-full max-w-[680px] min-w-0 py-6 sm:py-10 lg:max-w-[1120px]">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-8">
+        <div className="min-w-0">
       {/* Composer / guest invitation */}
       {authLoading ? (
         <div
@@ -711,6 +877,9 @@ export function CommunityClient() {
             )}
           </>
         )}
+      </div>
+        </div>
+        {desktopSidebar}
       </div>
     </div>
   );

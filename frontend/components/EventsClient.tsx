@@ -522,8 +522,8 @@ export function EventsClient() {
 
   /** Undang Teman: kode putus-putus + Bagikan + teman bergabung. */
   const inviteCard = (event: CoinEvent) => (
-    <li key={event.id} className="aks-card min-w-0 overflow-hidden">
-      <div className="aks-card-pad">
+    <li key={event.id} className="aks-card flex h-full min-w-0 flex-col overflow-hidden">
+      <div className="aks-card-pad flex min-h-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-3">
           <h2 className="min-w-0 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
             {eventTitle(event, lang)}
@@ -548,7 +548,7 @@ export function EventsClient() {
             {t["ev.share"]}
           </button>
         </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3">
           <span className="text-sm font-medium text-ink/65 dark:text-white/65">
             {t["ev.inviteJoined"].replace(
               "{count}",
@@ -576,8 +576,8 @@ export function EventsClient() {
     const done = Math.min(7, Math.max(0, event.progress));
     const todayDone = checkedInToday || streak?.todayCheckedIn || event.claimed;
     return (
-      <li key={event.id} className="aks-card min-w-0 overflow-hidden">
-        <div className="aks-card-pad">
+      <li key={event.id} className="aks-card flex h-full min-w-0 flex-col overflow-hidden">
+        <div className="aks-card-pad flex min-h-0 flex-1 flex-col">
           <div className="flex items-start justify-between gap-3">
             <h2 className="min-w-0 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
               {eventTitle(event, lang)}
@@ -614,7 +614,7 @@ export function EventsClient() {
               );
             })}
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3">
             <span className="text-sm font-medium text-ink/65 dark:text-white/65">
               {t["cn.eventProgress"]
                 .replace("{progress}", formatCount(event.progress, lang))
@@ -647,7 +647,7 @@ export function EventsClient() {
     return (
       <li
         key={event.id}
-        className="relative min-w-0 overflow-hidden rounded-2xl bg-[#1b425f] text-white shadow-[0_10px_28px_rgba(15,44,66,0.18)]"
+        className="relative h-full min-w-0 overflow-hidden rounded-2xl bg-[#1b425f] text-white shadow-[0_10px_28px_rgba(15,44,66,0.18)] md:col-span-2 xl:col-span-3"
       >
         {src && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -659,7 +659,7 @@ export function EventsClient() {
             className="absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-md"
           />
         )}
-        <div className="relative p-5">
+        <div className="relative flex h-full flex-col justify-center p-5 sm:p-6">
           <p className="text-[11px] font-extrabold tracking-[0.14em] text-[#bfe3f5]">
             {contest
               ? t["ev.contestFansart"]
@@ -700,8 +700,8 @@ export function EventsClient() {
 
   /** C baris ringkas + progres (Tantangan Baca). */
   const rowCard = (event: CoinEvent) => (
-    <li key={event.id} className="aks-card min-w-0 overflow-hidden">
-      <div className="aks-card-pad">
+    <li key={event.id} className="aks-card flex h-full min-w-0 flex-col overflow-hidden">
+      <div className="aks-card-pad flex min-h-0 flex-1 flex-col">
         <div className="flex items-center gap-3">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
             <Icon d={ICONS.gift} />
@@ -728,7 +728,7 @@ export function EventsClient() {
           </span>
         </div>
         <div className="mt-3">{progressBar(event)}</div>
-        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        <div className="mt-auto flex flex-wrap items-center justify-end gap-2 pt-3">
           {detailButton(event)}
           {claimButton(event) ?? joinButton(event)}
         </div>
@@ -738,9 +738,9 @@ export function EventsClient() {
 
   /** A card progres + badge hadiah (default). */
   const progressCard = (event: CoinEvent) => (
-    <li key={event.id} className="aks-card min-w-0 overflow-hidden">
+    <li key={event.id} className="aks-card flex h-full min-w-0 flex-col overflow-hidden">
       {banner(event)}
-      <div className="aks-card-pad">
+      <div className="aks-card-pad flex min-h-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-3">
           <h2 className="min-w-0 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
             {eventTitle(event, lang)}
@@ -753,7 +753,7 @@ export function EventsClient() {
           </p>
         )}
         <div className="mt-3">{progressBar(event)}</div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3">
           <span className="text-sm font-medium text-ink/65 dark:text-white/65">
             {t["ev.participants"].replace(
               "{count}",
@@ -795,8 +795,9 @@ export function EventsClient() {
     tab === "ongoing" ? t["ev.emptyOngoing"] : t["ev.emptyUpcoming"];
 
   return (
-    <div className="mx-auto w-full max-w-[760px] min-w-0 py-4 sm:py-8">
+    <div className="mx-auto w-full max-w-[760px] min-w-0 py-4 sm:py-8 lg:max-w-none">
       <UnderlineTabs
+        variant="pill"
         idPrefix="event"
         label={t.navEvents}
         tabs={[
@@ -815,6 +816,7 @@ export function EventsClient() {
         onChange={selectTab}
         trailing={
           <TabToolbarIcons
+            pill
             filterLabel={t["ev.filter"]}
             searchLabel={t["ev.search"]}
             filterOpen={current.filterOpen}
@@ -922,11 +924,11 @@ export function EventsClient() {
           {events === null ? (
             <div role="status" aria-label={t["ev.loading"]} aria-busy="true">
               <span className="sr-only">{t["ev.loading"]}</span>
-              <div aria-hidden="true" className="space-y-4">
-                {[0, 1].map((i) => (
+              <div aria-hidden="true" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {[0, 1, 2].map((i) => (
                   <div key={i} className="aks-card overflow-hidden">
                     <div className="aks-skeleton aspect-[16/7] w-full" />
-                    <div className="aks-card-pad">
+                    <div className="aks-card-pad flex min-h-0 flex-1 flex-col">
                       <div className="aks-skeleton h-5 w-1/2" />
                       <div className="aks-skeleton mt-2 h-4 w-2/3" />
                     </div>
@@ -973,7 +975,7 @@ export function EventsClient() {
               </div>
             )
           ) : (
-            <ul aria-busy={refreshing} className={`space-y-4 transition-opacity ${refreshing ? "opacity-60" : ""}`}>
+            <ul aria-busy={refreshing} className={`grid gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-3 ${refreshing ? "opacity-60" : ""}`}>
               {events.map((event) => eventCard(event))}
             </ul>
           )}

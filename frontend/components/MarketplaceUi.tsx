@@ -50,6 +50,7 @@ export function UnderlineTabs<T extends string>({
   onChange,
   trailing,
   fullWidth = false,
+  variant = "underline",
 }: {
   idPrefix: string;
   label: string;
@@ -66,6 +67,11 @@ export function UnderlineTabs<T extends string>({
    *  tab selebar isinya rata kiri seperti sebelumnya, jadi
    *  Job/Event/Chat/Kontrak tidak berubah. */
   fullWidth?: boolean;
+  /** Pill melayang (Rizieq 2026-12-20, Event varian A): bar
+   *  rounded-full berbingkai + bayangan, tab aktif ice blue
+   *  terisi, trailing filter/search di kanan dalam bar yang
+   *  sama. Default underline: pemakai lain tidak berubah. */
+  variant?: "underline" | "pill";
 }) {
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKeyDown = (event: KeyboardEvent, index: number) => {
@@ -96,15 +102,23 @@ export function UnderlineTabs<T extends string>({
         tabIndex={isActive ? 0 : -1}
         onClick={() => onChange(tab.key)}
         onKeyDown={(event) => onKeyDown(event, index)}
-        className={`-mb-px inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap border-b-2 text-sm sm:gap-1.5 sm:px-3.5 transition ${
-          fullWidth
-            ? "min-w-0 flex-1 basis-0 justify-center px-1 text-center"
-            : "shrink-0 px-2.5"
-        } ${
-          isActive
-            ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
-            : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
-        }`}
+        className={
+          variant === "pill"
+            ? `inline-flex min-h-[44px] min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-1 text-[13px] font-bold transition min-[420px]:text-sm sm:flex-none sm:px-4 ${
+                isActive
+                  ? "bg-ice-calm text-white shadow-card"
+                  : "text-ink/60 hover:bg-ink/[0.05] hover:text-ink dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+              }`
+            : `-mb-px inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap border-b-2 text-sm sm:gap-1.5 sm:px-3.5 transition ${
+                fullWidth
+                  ? "min-w-0 flex-1 basis-0 justify-center px-1 text-center"
+                  : "shrink-0 px-2.5"
+              } ${
+                isActive
+                  ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
+                  : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
+              }`
+        }
       >
         {tab.icon && (
           <svg
@@ -131,6 +145,22 @@ export function UnderlineTabs<T extends string>({
       </button>
     );
   });
+  if (variant === "pill") {
+    return (
+      <div className="flex items-center gap-1 rounded-full border border-ink/10 bg-white p-1.5 shadow-card dark:border-white/10 dark:bg-graphite-surface">
+        <div
+          role="tablist"
+          aria-label={label}
+          className="aks-no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden"
+        >
+          {tabButtons}
+        </div>
+        {trailing && (
+          <div className="flex shrink-0 items-center gap-1">{trailing}</div>
+        )}
+      </div>
+    );
+  }
   if (!trailing) {
     return (
       <div
@@ -175,6 +205,7 @@ export function TabToolbarIcons({
   hasFilters,
   onToggleFilter,
   onToggleSearch,
+  pill = false,
 }: {
   filterLabel: string;
   searchLabel: string;
@@ -183,6 +214,8 @@ export function TabToolbarIcons({
   hasFilters: boolean;
   onToggleFilter: () => void;
   onToggleSearch: () => void;
+  /** Tombol bulat penuh di dalam pill tab bar Event. */
+  pill?: boolean;
 }) {
   const icon = (d: string) => (
     <svg
@@ -208,7 +241,7 @@ export function TabToolbarIcons({
         aria-expanded={filterOpen}
         aria-label={filterLabel}
         title={filterLabel}
-        className={`aks-icon-btn relative h-11 w-11 ${filterOpen || hasFilters ? activeClass : ""}`}
+        className={`aks-icon-btn relative ${pill ? "h-11 w-11 rounded-full border border-ink/10 dark:border-white/10" : "h-11 w-11"} ${filterOpen || hasFilters ? activeClass : ""}`}
       >
         {icon("M4 5h16M7 12h10M10 19h4")}
         {hasFilters && (
@@ -224,7 +257,7 @@ export function TabToolbarIcons({
         aria-expanded={searchOpen}
         aria-label={searchLabel}
         title={searchLabel}
-        className={`aks-icon-btn h-11 w-11 ${searchOpen ? activeClass : ""}`}
+        className={`aks-icon-btn ${pill ? "h-11 w-11 rounded-full border border-ink/10 dark:border-white/10" : "h-11 w-11"} ${searchOpen ? activeClass : ""}`}
       >
         {icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-3.8-3.8")}
       </button>

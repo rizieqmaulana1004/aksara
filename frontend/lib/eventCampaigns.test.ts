@@ -82,3 +82,18 @@ test("admin dashboard can rerun, delete, and pay contest winners", () => {
     assert.ok(admin.includes(`value="${type}"`), type);
   }
 });
+
+test("event desktop grid + pill tab bar, community desktop sidebar", () => {
+  const events = read("components/EventsClient.tsx");
+  assert.ok(events.includes('variant="pill"'), "pill tab bar A");
+  assert.ok(events.includes("md:grid-cols-2 xl:grid-cols-3"), "grid 2/3 kolom");
+  assert.ok(events.includes("md:col-span-2 xl:col-span-3"), "banner membentang");
+  const tabs = read("components/MarketplaceUi.tsx");
+  assert.ok(tabs.includes('variant = "underline"'), "pemakai lain tidak berubah");
+  assert.ok(tabs.includes("bg-ice-calm text-white"), "tab aktif ice blue");
+  const community = read("components/CommunityClient.tsx");
+  assert.ok(community.includes("lg:grid-cols-[minmax(0,1fr)_320px]"), "feed + sidebar");
+  assert.ok(community.includes("sticky top-24 hidden"), "sidebar sticky desktop saja");
+  assert.ok(community.includes('sort: "popular"'), "novel ramai data asli");
+  assert.ok(!community.includes("UnderlineTabs"), "komunitas tanpa tab bar");
+});
