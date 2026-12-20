@@ -19,8 +19,8 @@ import { PostAvatar, PostCard } from "@/components/PostCard";
 import { NovelCover } from "@/components/NovelCover";
 import { ApiError, isAdminRole, searchNovels } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useI18n } from "@/lib/i18n";
-import type { Novel } from "@/lib/mock";
+import { formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
+import { likeRatingOf, type Novel } from "@/lib/mock";
 import {
   isPostRateLimited,
   mergePostPage,
@@ -71,7 +71,7 @@ function FeedSkeleton({ label }: { label: string }) {
 }
 
 export function CommunityClient() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
   const searchParams = useSearchParams();
   const deepPostId = searchParams.get("post");
@@ -98,6 +98,7 @@ export function CommunityClient() {
   const [novelSearching, setNovelSearching] = useState(false);
   const [novelSearchError, setNovelSearchError] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
   const [composerError, setComposerError] = useState("");
   const [composerNotice, setComposerNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -226,6 +227,7 @@ export function CommunityClient() {
     e.preventDefault();
     if (posting) return;
     if (!body.trim() && !imageFile && !attachedNovel) {
+      setComposerOpen(true);
       setComposerError(t["post.emptyBody"]);
       return;
     }
@@ -259,6 +261,7 @@ export function CommunityClient() {
       setNovelPanelOpen(false);
       setNovelQuery("");
       setComposerNotice(t["post.posted"]);
+      setComposerOpen(false);
     } catch (err) {
       setComposerError(
         isPostRateLimited(err) ? t["post.rateLimited"] : t["post.postError"],
@@ -269,33 +272,128 @@ export function CommunityClient() {
   }
 
   const isStaff = isAdminRole(user?.role);
+  // Composer pill (A): collapsed pill row, expands on focus/attach
+  // for long writing + attachments. Content forces it open.
+  const composerExpanded =
+    composerOpen ||
+    body.length > 0 ||
+    imagePreview !== null ||
+    attachedNovel !== null ||
+    novelPanelOpen ||
+    composerError !== "" ||
+    composerNotice !== "";
+  const attachButtons = (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setComposerOpen(true);
+          fileInputRef.current?.click();
+        }}
+        aria-label={t["post.addImage"]}
+        title={t["post.addImage"]}
+        className={`aks-icon-btn shrink-0 ${composerExpanded ? "h-11 w-11" : "h-10 w-10 sm:h-11 sm:w-11"}`}
+      >
+        <ComposerIcon d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm4 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm-5 10 5-6 3 3.5L15 12l6 7" />
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setComposerOpen(true);
+          setNovelPanelOpen((v) => !v);
+        }}
+        aria-expanded={novelPanelOpen}
+        aria-label={t["post.attachNovel"]}
+        title={t["post.attachNovel"]}
+        className={`aks-icon-btn shrink-0 ${composerExpanded ? "h-11 w-11" : "h-10 w-10 sm:h-11 sm:w-11"} ${novelPanelOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
+      >
+        <ComposerIcon d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
+      </button>
+    </>
+  );
 
   return (
     <div className="mx-auto w-full max-w-[680px] min-w-0 py-6 sm:py-10">
       {/* Composer / guest invitation */}
       {authLoading ? (
-        <div aria-hidden="true" className="aks-card aks-card-pad">
-          <div className="flex gap-3">
-            <div className="aks-skeleton h-10 w-10 shrink-0 rounded-full" />
-            <div className="aks-skeleton h-10 min-w-0 flex-1 rounded-full" />
-          </div>
+        <div
+          aria-hidden="true"
+          className="flex items-center gap-3 rounded-full border border-ink/10 bg-white p-2 pl-3 shadow-card dark:border-white/10 dark:bg-graphite-surface"
+        >
+          <div className="aks-skeleton h-9 w-9 shrink-0 rounded-full" />
+          <div className="aks-skeleton h-9 min-w-0 flex-1 rounded-full" />
         </div>
       ) : user && !isStaff ? (
-        <form onSubmit={submitPost} className="aks-card aks-card-pad">
-          <div className="flex items-start gap-3">
-            <PostAvatar name={user.displayName} avatarUrl={user.avatarUrl ?? null} />
+        <form
+          onSubmit={submitPost}
+          onBlur={(e) => {
+            // Collapse back to the pill once focus leaves an
+            // empty composer (attachments/panel keep it open).
+            if (
+              !e.currentTarget.contains(e.relatedTarget as Node | null) &&
+              !body &&
+              !imagePreview &&
+              !attachedNovel &&
+              !novelPanelOpen
+            ) {
+              setComposerOpen(false);
+              setComposerNotice("");
+              setComposerError("");
+            }
+          }}
+          className={
+            composerExpanded
+              ? "aks-card aks-card-pad rounded-2xl shadow-card"
+              : "rounded-full border border-ink/10 bg-white p-2 pl-3 shadow-card dark:border-white/10 dark:bg-graphite-surface sm:pl-4"
+          }
+        >
+          <div
+            className={`flex min-w-0 gap-2 sm:gap-3 ${
+              composerExpanded ? "items-start" : "items-center"
+            }`}
+          >
+            <PostAvatar
+              name={user.displayName}
+              avatarUrl={user.avatarUrl ?? null}
+              className={composerExpanded ? "h-10 w-10 text-sm" : "h-8 w-8 text-xs sm:h-9 sm:w-9"}
+            />
             <label className="min-w-0 flex-1">
               <span className="sr-only">{t["post.composerLabel"]}</span>
               <textarea
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
+                onFocus={() => setComposerOpen(true)}
                 placeholder={t["post.composerPlaceholder"]}
-                rows={3}
+                rows={composerExpanded ? 3 : 1}
                 maxLength={2000}
-                className="aks-input mt-0 resize-y"
+                className={
+                  composerExpanded
+                    ? "aks-input mt-0 resize-y"
+                    : "min-h-[44px] w-full min-w-0 resize-none bg-transparent px-1 py-2.5 text-[15px] leading-6 text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40"
+                }
               />
             </label>
+            {!composerExpanded && (
+              <>
+                {attachButtons}
+                <button
+                  type="submit"
+                  disabled={posting}
+                  className="aks-btn-primary shrink-0 rounded-full px-3 sm:px-4"
+                >
+                  {posting ? t["post.posting"] : t["post.postButton"]}
+                </button>
+              </>
+            )}
           </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            aria-label={t["post.addImage"]}
+            onChange={(e) => pickImage(e.target.files?.[0] ?? null)}
+          />
 
           {imagePreview && (
             <div className="relative mt-3 overflow-hidden rounded-lg border border-ink/10 dark:border-white/10">
@@ -317,7 +415,7 @@ export function CommunityClient() {
           )}
 
           {attachedNovel && (
-            <div className="mt-3 flex min-w-0 items-center gap-3 rounded-lg border border-ink/10 bg-ice-soft/40 p-3 dark:border-white/10 dark:bg-white/[0.04]">
+            <div className="mt-3 flex min-w-0 items-center gap-3 rounded-2xl border border-ink/10 bg-white p-3 shadow-card dark:border-white/10 dark:bg-graphite">
               <NovelCover
                 title={attachedNovel.title}
                 author={attachedNovel.author.displayName}
@@ -325,14 +423,25 @@ export function CommunityClient() {
                 coverUrl={attachedNovel.coverUrl}
                 coverTone=""
                 compact
-                className="aspect-[3/4] w-[40px] shrink-0"
+                className="aspect-[2/3] w-[44px] shrink-0"
               />
               <span className="min-w-0 grow basis-0">
-                <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                <span className="aks-kicker block uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
+                  {t["post.attachedNovel"]}
+                </span>
+                <span className="mt-0.5 block truncate text-sm font-bold text-ink dark:text-white">
                   {attachedNovel.title}
                 </span>
                 <span className="aks-meta block truncate">
-                  {attachedNovel.author.displayName}
+                  {[
+                    attachedNovel.author.displayName,
+                    genreLabel(t, attachedNovel.genre),
+                    likeRatingOf(attachedNovel) !== null
+                      ? `★ ${formatDecimal(likeRatingOf(attachedNovel) as number, lang)}`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
               <button
@@ -386,7 +495,7 @@ export function CommunityClient() {
                             coverUrl={novel.coverUrl}
                             coverTone=""
                             compact
-                            className="aspect-[3/4] w-[32px] shrink-0"
+                            className="aspect-[2/3] w-[32px] shrink-0"
                           />
                           <span className="min-w-0 grow basis-0">
                             <span className="block truncate text-sm font-bold text-ink dark:text-white">
@@ -418,54 +527,30 @@ export function CommunityClient() {
             )}
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-ink/[0.08] pt-3 dark:border-white/10">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              aria-label={t["post.addImage"]}
-              onChange={(e) => pickImage(e.target.files?.[0] ?? null)}
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              aria-label={t["post.addImage"]}
-              title={t["post.addImage"]}
-              className="aks-icon-btn h-11 w-11"
-            >
-              <ComposerIcon d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm4 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm-5 10 5-6 3 3.5L15 12l6 7" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setNovelPanelOpen((v) => !v)}
-              aria-expanded={novelPanelOpen}
-              aria-label={t["post.attachNovel"]}
-              title={t["post.attachNovel"]}
-              className={`aks-icon-btn h-11 w-11 ${novelPanelOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
-            >
-              <ComposerIcon d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
-            </button>
-            {body.length > 1600 && (
-              <span
-                aria-live="polite"
-                className={`ml-auto shrink-0 text-[12px] tabular-nums ${
-                  body.length >= 2000
-                    ? "font-bold text-danger dark:text-danger-bright"
-                    : "text-ink/45 dark:text-white/45"
-                }`}
+          {composerExpanded && (
+            <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-ink/[0.08] pt-3 dark:border-white/10">
+              {attachButtons}
+              {body.length > 1600 && (
+                <span
+                  aria-live="polite"
+                  className={`ml-auto shrink-0 text-[12px] tabular-nums ${
+                    body.length >= 2000
+                      ? "font-bold text-danger dark:text-danger-bright"
+                      : "text-ink/45 dark:text-white/45"
+                  }`}
+                >
+                  {body.length}/2000
+                </span>
+              )}
+              <button
+                type="submit"
+                disabled={posting}
+                className={`aks-btn-primary shrink-0 rounded-full px-5 ${body.length > 1600 ? "" : "ml-auto"}`}
               >
-                {body.length}/2000
-              </span>
-            )}
-            <button
-              type="submit"
-              disabled={posting}
-              className={`aks-btn-primary shrink-0 ${body.length > 1600 ? "" : "ml-auto"}`}
-            >
-              {posting ? t["post.posting"] : t["post.postButton"]}
-            </button>
-          </div>
+                {posting ? t["post.posting"] : t["post.postButton"]}
+              </button>
+            </div>
+          )}
         </form>
       ) : (
         !isStaff && (

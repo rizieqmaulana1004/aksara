@@ -22,7 +22,8 @@ import { ModalShell } from "@/components/ModalShell";
 import { NovelCover } from "@/components/NovelCover";
 import { ApiError, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
+import { formatCount, formatDecimal, genreLabel, relativeTime, useI18n } from "@/lib/i18n";
+import type { Genre } from "@/lib/mock";
 import {
   isPostRateLimited,
   mergePostPage,
@@ -86,6 +87,7 @@ const ICONS = {
     <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  chevron: <path d="m9 6 6 6-6 6" />,
 };
 
 export function PostAvatar({
@@ -370,7 +372,7 @@ export function PostCard({
     <article
       ref={rootRef}
       aria-label={highlighted ? t["post.highlighted"] : undefined}
-      className={`aks-card min-w-0 ${
+      className={`aks-card min-w-0 rounded-2xl shadow-card ${
         highlighted
           ? "border-ice-deep/50 ring-2 ring-ice/40 dark:border-ice/50"
           : ""
@@ -413,8 +415,8 @@ export function PostCard({
                 <span
                   className={`aks-badge normal-case tracking-normal ${
                     post.author.classification === "creator"
-                      ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                      : "bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55"
+                      ? "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"
+                      : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                   }`}
                 >
                   {classificationLabel}
@@ -486,7 +488,7 @@ export function PostCard({
         {post.novel && (
           <Link
             href={`/novel/${encodeURIComponent(post.novel.id || post.novel.slug)}`}
-            className="mt-3 flex min-w-0 items-center gap-3 rounded-lg border border-ink/10 bg-ice-soft/40 p-3 transition-colors hover:border-ice-deep/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-ice/50"
+            className="mt-3 flex min-w-0 items-center gap-3 rounded-2xl border border-ink/10 bg-white p-3 shadow-card transition-colors hover:border-ice-deep/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10 dark:bg-graphite dark:hover:border-ice/50"
           >
             <NovelCover
               title={post.novel.title}
@@ -495,10 +497,10 @@ export function PostCard({
               coverUrl={post.novel.coverUrl}
               coverTone=""
               compact
-              className="aspect-[3/4] w-[48px] shrink-0"
+              className="aspect-[2/3] w-[44px] shrink-0"
             />
             <span className="min-w-0 grow basis-0">
-              <span className="aks-kicker block">
+              <span className="aks-kicker block uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
                 <span className="mr-1.5 inline-block align-[-2px] [&>svg]:h-3.5 [&>svg]:w-3.5">
                   <Icon>{ICONS.book}</Icon>
                 </span>
@@ -508,10 +510,21 @@ export function PostCard({
                 {post.novel.title}
               </span>
               <span className="aks-meta block truncate">
-                {[post.novel.authorName, post.novel.genre]
+                {[
+                  post.novel.authorName,
+                  post.novel.genre
+                    ? genreLabel(t, post.novel.genre as Genre)
+                    : "",
+                  post.novel.likeRating !== null
+                    ? `★ ${formatDecimal(post.novel.likeRating, lang)}`
+                    : "",
+                ]
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+            </span>
+            <span aria-hidden="true" className="shrink-0 text-ink/40 dark:text-white/40">
+              <Icon>{ICONS.chevron}</Icon>
             </span>
           </Link>
         )}

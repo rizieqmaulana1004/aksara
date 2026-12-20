@@ -34,6 +34,7 @@ const wirePost = {
     cover_url: null,
     author_name: "Bima",
     genre: "romance",
+    like_rating: 4.6,
   },
   like_count: 3,
   comment_count: 2,
@@ -48,12 +49,19 @@ test("toCommunityPost maps the contract shape", () => {
   assert.equal(post.author.displayName, "Sari");
   assert.equal(post.author.classification, "creator");
   assert.equal(post.novel?.slug, "senja");
+  assert.equal(post.novel?.likeRating, 4.6);
   assert.equal(post.likeCount, 3);
   assert.equal(post.likedByMe, true);
   assert.equal(toCommunityPost({ body: "no id" }), null);
   assert.equal(toCommunityPost(null), null);
   const bare = toCommunityPost({ id: "p2", author: { id: "u2" }, novel: null });
   assert.equal(bare?.novel, null);
+  const noRating = toCommunityPost({
+    id: "p3",
+    author: { id: "u3" },
+    novel: { slug: "x", title: "X", like_rating: null },
+  });
+  assert.equal(noRating?.novel?.likeRating, null);
   assert.equal(bare?.imageUrl, null);
   assert.equal(bare?.likeCount, 0);
 });

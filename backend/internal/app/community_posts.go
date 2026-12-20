@@ -56,6 +56,9 @@ type postNovel struct {
 	CoverURL   *string `json:"cover_url"`
 	AuthorName string  `json:"author_name"`
 	Genre      string  `json:"genre"`
+	// LikeRating mirrors novels.like_rating (likes/reads*5);
+	// null when the novel has no readers yet.
+	LikeRating *float64 `json:"like_rating"`
 }
 
 type postJSON struct {
@@ -138,6 +141,8 @@ const postColumns = `
 	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN n.cover_url END,
 	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN na.display_name END,
 	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN n.genre END,
+	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN n.base_likes + (SELECT COUNT(*) FROM novel_likes nl WHERE nl.novel_id = n.id) END,
+	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN n.reads_count END,
 	(SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.id),
 	(SELECT COUNT(*) FROM post_comments pc
 	   JOIN users cu ON cu.id = pc.author_id
@@ -169,10 +174,12 @@ func scanPost(row rowScanner) (postJSON, error) {
 	var accountType *string
 	var creator bool
 	var novelID, slug, title, cover, authorName, genre *string
+	var novelLikes, novelReads *int64
 	err := row.Scan(&p.ID, &p.Body, &p.ImageURL, &p.Status, &p.CreatedAt,
 		&p.Author.ID, &p.Author.DisplayName, &p.Author.Username,
 		&p.Author.AvatarURL, &role, &accountType, &creator,
 		&novelID, &slug, &title, &cover, &authorName, &genre,
+		&novelLikes, &novelReads,
 		&p.LikeCount, &p.CommentCount, &p.LikedByMe, &p.Mine,
 		&p.ShareCount)
 	if err != nil {
@@ -192,6 +199,9 @@ func scanPost(row rowScanner) (postJSON, error) {
 		}
 		if genre != nil {
 			p.Novel.Genre = *genre
+		}
+		if novelLikes != nil && novelReads != nil {
+			p.Novel.LikeRating = likeRating(*novelLikes, *novelReads)
 		}
 	}
 	return p, nil
