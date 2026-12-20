@@ -714,7 +714,7 @@
   .aks-drawer-backdrop {
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.28s ease-out;
+    transition: opacity 0.35s cubic-bezier(0.32, 0.72, 0, 1);
   }
   .aks-drawer-backdrop[data-open="true"] {
     opacity: 1;
@@ -726,7 +726,7 @@
      be tabbed to, clicked, or read by assistive tech while shut. */
   .aks-drawer-backdrop[data-open="false"] {
     visibility: hidden;
-    transition: opacity 0.28s ease-out, visibility 0s linear 0.28s;
+    transition: opacity 0.35s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.35s;
   }
   /* Conditionally-mounted dialogs that (legacy) reuse the drawer
      backdrop class without data-open must still be VISIBLE — only
@@ -744,33 +744,41 @@
     animation: aks-fade-in 0.22s ease-out backwards;
   }
   .aks-drawer-panel {
-    transform: translateX(-105%);
-    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform;
+    opacity: 0.6;
+    transform: translateX(-108%) scale(0.99);
+    transform-origin: left center;
+    transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.3s ease-out;
+    will-change: transform, opacity;
   }
   .aks-drawer-panel[data-open="true"] {
-    transform: translateX(0);
+    opacity: 1;
+    transform: translateX(0) scale(1);
     visibility: visible;
   }
   .aks-drawer-panel[data-open="false"] {
     visibility: hidden;
-    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      visibility 0s linear 0.3s;
+    transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.3s ease-out, visibility 0s linear 0.38s;
   }
   /* Right slide-over panel (writing editor settings / story bible). */
   .aks-drawer-panel-right {
-    transform: translateX(105%);
-    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform;
+    opacity: 0.6;
+    transform: translateX(108%) scale(0.99);
+    transform-origin: right center;
+    transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.3s ease-out;
+    will-change: transform, opacity;
   }
   .aks-drawer-panel-right[data-open="true"] {
-    transform: translateX(0);
+    opacity: 1;
+    transform: translateX(0) scale(1);
     visibility: visible;
   }
   .aks-drawer-panel-right[data-open="false"] {
     visibility: hidden;
-    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      visibility 0s linear 0.3s;
+    transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.3s ease-out, visibility 0s linear 0.38s;
   }
 
   /* ---- Writing editor (2026-12-13): book-like column, no box look.
@@ -1370,7 +1378,7 @@
   @keyframes aks-dropdown-in {
     from {
       opacity: 0;
-      transform: translateY(-6px) scale(0.98);
+      transform: translateY(4px) scale(0.96);
     }
     to {
       opacity: 1;
@@ -1379,18 +1387,19 @@
   }
   .aks-dropdown {
     transform-origin: top right;
-    animation: aks-dropdown-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: aks-dropdown-in 0.24s cubic-bezier(0.32, 0.72, 0, 1) backwards;
   }
   .aks-popover {
     transform-origin: top left;
-    animation: aks-dropdown-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: aks-dropdown-in 0.26s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+    will-change: transform, opacity;
   }
 
   /* Quick-view modal + filter sheet: rise on mobile, pop on desktop. */
   @keyframes aks-modal-in {
     from {
       opacity: 0;
-      transform: translateY(32px);
+      transform: translateY(28px) scale(0.98);
     }
     to {
       opacity: 1;
@@ -1398,13 +1407,14 @@
     }
   }
   .aks-modal-panel {
-    animation: aks-modal-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: aks-modal-in 0.34s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+    will-change: transform, opacity;
   }
   @media (min-width: 640px) {
     @keyframes aks-modal-in {
       from {
         opacity: 0;
-        transform: translateY(10px) scale(0.97);
+        transform: translateY(8px) scale(0.96);
       }
       to {
         opacity: 1;
@@ -1504,6 +1514,8 @@
     .aks-drawer-panel,
     .aks-drawer-panel-right,
     .aks-drawer-backdrop,
+    .aks-accordion,
+    .aks-editor-toolbar,
     .aks-reveal {
       transition: none;
     }

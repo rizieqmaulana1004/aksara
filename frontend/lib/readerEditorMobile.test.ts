@@ -204,7 +204,7 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   // shrink-0 outside it — hundreds of chapters never move them.
   assert.ok(
     editor.includes(
-      'className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[320px] max-w-[88vw] flex-col overflow-hidden',
+      'className="aks-drawer-panel absolute inset-y-2 left-2 flex h-auto max-h-[calc(100dvh-1rem)] w-[320px] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[28px]',
     ),
     "drawer panel fixed flex column, no page scroll",
   );
@@ -220,7 +220,7 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   assert.ok(addAt > -1 && addAt < scrollAt, "+ Tambah above scroll container");
   assert.ok(
     editor.includes(
-      'className="flex shrink-0 items-center gap-1 border-t border-ink/10 bg-white px-2 py-2',
+      'className="flex shrink-0 items-center gap-2 border-t border-ink/[0.06] bg-white/40 px-3 py-2 backdrop-blur',
     ),
     "back + gear footer shrink-0 below scroll container",
   );
@@ -232,7 +232,7 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   // shrink-0, so closed headers stick above the back link.
   assert.ok(
     editor.includes(
-      'className="shrink-0 border-t border-ink/10 bg-white px-2 dark:border-white/10 dark:bg-graphite"',
+      'className="shrink-0 border-t border-ink/[0.06] bg-white/40 px-3 py-1.5 backdrop-blur',
     ),
   );
   // Open content expands upward with internal scroll, capped so
@@ -257,7 +257,7 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   const gearAt = editor.indexOf("<RailIcon path={ICON.gear} />");
   assert.ok(gearAt > backAt, "gear Pengaturan beside back link");
   assert.ok(
-    editor.slice(Math.max(0, gearAt - 400), gearAt + 200).includes(
+    editor.slice(Math.max(0, gearAt - 800), gearAt + 200).includes(
       'onClick={() => openToolsPanel("comfort")}',
     ),
     "gear opens comfort panel",
@@ -289,7 +289,7 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
       editor.includes("{t.wrFocusDesc}"),
     "focus mode toggle inside comfort panel",
   );
-  const drawerAt = editor.indexOf("aks-drawer-panel absolute inset-y-0 left-0");
+  const drawerAt = editor.indexOf("aks-drawer-panel absolute inset-y-2 left-2");
   const drawerHead = editor.slice(drawerAt, drawerAt + 1400);
   assert.ok(drawerHead.includes("<Logo "), "logo headline back in drawer");
   assert.ok(drawerHead.includes("justify-between"), "logo left, close right");
@@ -372,7 +372,7 @@ test("removed editor features stay gone: scene goal, reader comments, sprint, qu
 test("drawer novel title not cramped against logo", () => {
   const editor = read("components/WriteEditorClient.tsx");
   assert.ok(
-    editor.includes('truncate px-4 pt-4 text-[15px] font-semibold leading-snug'),
+    editor.includes('truncate px-5 pt-4 text-[15px] font-semibold leading-snug'),
     "16px gap between logo row and novel title",
   );
 });
@@ -386,8 +386,8 @@ test("editor polish A+B+C: pill blur toolbar, drawer, focus chrome", () => {
   assert.ok(editor.includes("bg-white/85 px-2 shadow-lift backdrop-blur"), "header blur");
   // B drawer: blur backdrop, rounded on phone, attached desktop.
   assert.ok(editor.includes("bg-navy-deeper/50 backdrop-blur-sm"), "drawer backdrop blur");
-  assert.ok(editor.includes("rounded-r-[24px]"), "drawer rounded phone");
-  assert.ok(editor.includes("lg:rounded-[24px] lg:border lg:shadow-lift"), "drawer floating card desktop");
+  assert.ok(editor.includes("rounded-[28px] border border-ink/[0.06] bg-white/80"), "drawer floating blur phone");
+  assert.ok(editor.includes("lg:w-[340px]"), "drawer floating card desktop");
   assert.ok(editor.includes("mx-2 mt-2 flex h-12"), "header floating pill");
   assert.ok(editor.includes("aks-drawer-panel-right absolute inset-y-2 right-2"), "right panel floating");
   assert.ok(!editor.includes("rounded-[10px]"), "no square chrome radius left");
@@ -432,4 +432,29 @@ test("struktur konflik + dokumen pribadi tema pill blur", () => {
   assert.ok(docs.includes("rounded-[24px] border border-ice-deep/10"), "doc section card");
   assert.ok(docs.includes("rounded-[20px] border border-ice-deep/10"), "doc item card");
   assert.ok(!docs.includes("rounded-lg"), "no square doc chrome");
+});
+
+test("sidebar elegan + animasi halus ala iPhone", () => {
+  const editor = read("components/WriteEditorClient.tsx");
+  const css = read("app/globals.css");
+  // Sidebar: panel blur membulat, pemilih pill, + Tambah pill ringkas.
+  assert.ok(editor.includes("bg-white/80 text-ink shadow-lift backdrop-blur-xl"), "drawer blur panel");
+  assert.ok(editor.includes("min-h-[44px] w-full rounded-full border border-transparent bg-ink/[0.04]"), "novel picker pill");
+  assert.ok(editor.includes("min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-ice-calm"), "+ Tambah pill ringkas");
+  // Badge status pill lembut, baris bab membulat.
+  assert.ok(editor.includes("aks-badge !rounded-full !px-2 !py-[3px]"), "status badge pill");
+  assert.ok(editor.includes("bg-emerald-500/10 text-emerald-700"), "published badge soft");
+  // Alat Tulis/Novel Ini: accordion smooth + item ikon+label.
+  assert.ok(editor.includes("aks-accordion grid transition-[grid-template-rows,opacity]"), "accordion smooth");
+  assert.ok(editor.includes("grid-rows-[1fr] opacity-100"), "accordion open state");
+  assert.ok(editor.includes("icon={<RailIcon path={ICON.bible} />}"), "tool row icon");
+  assert.ok(editor.includes("h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ice-soft/70"), "tool icon chip");
+  // Animasi: drawer geser+fade spring iOS, popover/dialog scale+fade.
+  assert.ok(css.includes("transform: translateX(-108%) scale(0.99)"), "drawer slide+scale");
+  assert.ok(css.includes("cubic-bezier(0.32, 0.72, 0, 1)"), "iOS spring easing");
+  assert.ok(css.includes("transform: translateY(4px) scale(0.96)"), "popover scale+fade");
+  assert.ok(css.includes("transform: translateY(28px) scale(0.98)"), "dialog rise+scale");
+  assert.ok(editor.includes("aks-editor-toolbar"), "toolbar sink/rise smooth");
+  // Reduced motion mematikan semuanya.
+  assert.ok(css.includes(".aks-accordion,\n    .aks-editor-toolbar,"), "reduced motion accordion+toolbar");
 });

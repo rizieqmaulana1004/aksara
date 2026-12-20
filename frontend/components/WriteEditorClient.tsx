@@ -939,16 +939,16 @@ function DrawerGroup({
   children: ReactNode;
 }) {
   return (
-    <div className="border-t border-ink/10 py-2 first:border-t-0 first:pt-1 dark:border-white/10">
+    <div className="py-1">
       <button
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-semibold leading-none text-ink transition hover:bg-ink/[0.04] dark:text-white dark:hover:bg-white/[0.06]"
+        className={`flex min-h-[44px] w-full items-center gap-2 rounded-full px-4 text-left text-sm font-semibold leading-none transition duration-300 ease-out active:scale-[0.99] ${open ? "bg-ice-soft/80 text-ice-deep shadow-sm dark:bg-ice/15 dark:text-ice-bright" : "text-ink hover:bg-ink/[0.04] dark:text-white dark:hover:bg-white/[0.06]"}`}
       >
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {badge !== undefined && badge > 0 && (
-          <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+          <span className="aks-badge !rounded-full !px-2 bg-white/70 text-ice-deep dark:bg-white/10 dark:text-ice-bright">
             {badge}
           </span>
         )}
@@ -960,12 +960,16 @@ function DrawerGroup({
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className={`h-4 w-4 shrink-0 text-ink/40 transition-transform dark:text-white/40 ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 shrink-0 transition-transform duration-300 ease-out ${open ? "rotate-180 text-ice-deep dark:text-ice-bright" : "text-ink/40 dark:text-white/40"}`}
         >
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
-      {open && <div className={`pb-1 pt-2 ${contentClassName}`}>{children}</div>}
+      <div aria-hidden={!open} inert={!open} className={`aks-accordion grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+        <div className="min-h-0 overflow-hidden">
+          <div className={`px-1 pb-2 pt-2 ${contentClassName}`}>{children}</div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -973,11 +977,13 @@ function DrawerGroup({
 /** One plain row inside a DrawerGroup. */
 function DrawerRow({
   label,
+  icon,
   badge,
   badgeClassName = "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright",
   onClick,
 }: {
   label: string;
+  icon?: ReactNode;
   badge?: number;
   badgeClassName?: string;
   onClick: () => void;
@@ -987,11 +993,14 @@ function DrawerRow({
       <button
         type="button"
         onClick={onClick}
-        className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-medium leading-snug text-ink/75 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
+        className="flex min-h-[42px] w-full items-center gap-3 rounded-full px-3 text-left text-sm font-medium leading-snug text-ink/75 transition duration-200 hover:bg-ink/[0.04] hover:text-ink active:scale-[0.99] dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
       >
+        {icon && (
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ice-soft/70 text-ice-deep [&_svg]:h-[17px] [&_svg]:w-[17px] dark:bg-ice/10 dark:text-ice-bright">{icon}</span>
+        )}
         <span className="min-w-0 flex-1">{label}</span>
         {badge !== undefined && badge > 0 && (
-          <span className={`aks-badge ${badgeClassName}`}>
+          <span className={`aks-badge !rounded-full !px-2 ${badgeClassName}`}>
             {badge}
           </span>
         )}
@@ -7316,14 +7325,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }}
         className={
           dragOverId === chapter.id && dragChapterId !== chapter.id
-            ? "rounded-lg ring-2 ring-ice"
+            ? "rounded-2xl ring-2 ring-ice"
             : undefined
         }
       >
         <div
-          className={`flex w-full items-center gap-1 rounded-lg py-0.5 transition duration-150 ${
+          className={`flex w-full items-center gap-1 rounded-2xl px-1 py-1 transition duration-200 ${
             active
-              ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+              ? "bg-ice-soft/90 text-ice-deep shadow-sm dark:bg-ice/15 dark:text-ice-bright"
               : "text-ink/75 hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
           }`}
         >
@@ -7364,7 +7373,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 setDragChapterId(null);
                 setDragOverId(null);
               }}
-              className="flex h-9 w-7 shrink-0 cursor-grab items-center justify-center rounded-md text-ink/40 active:cursor-grabbing dark:text-white/40"
+              className="flex h-9 w-7 shrink-0 cursor-grab items-center justify-center rounded-full text-ink/40 active:cursor-grabbing dark:text-white/40"
             >
               ⠿
             </span>
@@ -7382,7 +7391,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 : void goToChapter(chapter.number)
             }
             title={formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl px-2.5 py-2 text-left"
           >
             <span
               className={`min-w-0 flex-1 break-words text-sm leading-snug [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden ${active ? "font-semibold" : "font-medium"}`}
@@ -7395,11 +7404,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </span>
             )}
             <span
-              className={`aks-badge ${
+              className={`aks-badge !rounded-full !px-2 !py-[3px] !text-[10px] ${
                 scheduled
                   ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                   : chapter.isPublished
-                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200"
+                    ? "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200"
                     : "bg-ink/[0.05] text-ink/55 dark:bg-white/10 dark:text-white/60"
               }`}
               title={
@@ -7467,7 +7476,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     : { chapter, top, left },
                 );
               }}
-              className="mr-0.5 flex h-9 w-8 shrink-0 items-center justify-center rounded-md text-base font-semibold leading-none text-ink/50 transition hover:bg-ink/[0.06] hover:text-ink active:scale-95 dark:text-white/50 dark:hover:bg-white/10 dark:hover:text-white"
+              className="mr-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-semibold leading-none text-ink/50 transition hover:bg-ink/[0.06] hover:text-ink active:scale-95 dark:text-white/50 dark:hover:bg-white/10 dark:hover:text-white"
             >
               <span aria-hidden="true">⋯</span>
             </button>
@@ -7478,7 +7487,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 type="button"
                 aria-label={s2("moveChapterUp", "Naikkan bab", "Move chapter up")}
                 onClick={() => moveChapterInList(chapter.id, -1)}
-                className="flex h-5 w-7 items-center justify-center rounded-md text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
+                className="flex h-5 w-7 items-center justify-center rounded-full text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
               >
                 ↑
               </button>
@@ -7486,7 +7495,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 type="button"
                 aria-label={s2("moveChapterDown", "Turunkan bab", "Move chapter down")}
                 onClick={() => moveChapterInList(chapter.id, 1)}
-                className="flex h-5 w-7 items-center justify-center rounded-md text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
+                className="flex h-5 w-7 items-center justify-center rounded-full text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
               >
                 ↓
               </button>
@@ -7905,7 +7914,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               // Konflik has no headbar/rail anymore — the menu just
               // opens below the floating top row (safe-area aware)
               // and above the bottom graph toolbar.
-              className={`aks-fade-in fixed inset-x-3 z-50 w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-[20px] border border-ice-deep/15 bg-white/90 p-1.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64 ${
+              className={`aks-popover fixed inset-x-3 z-50 w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-[20px] border border-ice-deep/15 bg-white/90 p-1.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64 ${
                 isStructureDoc
                   ? "top-[calc(3.625rem+env(safe-area-inset-top))] max-h-[calc(100dvh-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]"
                   : "top-[52px] max-h-[calc(100dvh-64px)]"
@@ -8152,7 +8161,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 toolbarVisible || selectedBox ? "0%" : "110%"
               }))`,
             }}
-            className={`fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 rounded-[24px] border border-ice-deep/15 bg-white/85 px-1.5 py-1 shadow-lift backdrop-blur transition-[transform,opacity] duration-300 dark:border-white/10 dark:bg-graphite/85 sm:hidden ${
+            className={`fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 rounded-[24px] border border-ice-deep/15 bg-white/85 px-1.5 py-1 aks-editor-toolbar shadow-lift backdrop-blur transition-[transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform dark:border-white/10 dark:bg-graphite/85 sm:hidden ${
               toolbarVisible || selectedBox
                 ? "opacity-100"
                 : "pointer-events-none opacity-0"
@@ -8306,7 +8315,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? { transform: `translateY(-${keyboardInset}px)` }
                 : undefined
             }
-            className="aks-fade-in aks-menu-panel fixed bottom-[5.75rem] left-2 right-2 z-40 rounded-[20px] border border-ice-deep/15 bg-white/90 p-3 shadow-lift backdrop-blur transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface/90 sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
+            className="aks-popover aks-menu-panel fixed bottom-[5.75rem] left-2 right-2 z-40 rounded-[20px] border border-ice-deep/15 bg-white/90 p-3 shadow-lift backdrop-blur transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface/90 sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
           >
             {boxPanel === "color" && (
               <div className="space-y-3">
@@ -8408,7 +8417,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? { transform: `translateY(-${keyboardInset}px)` }
                 : undefined
             }
-            className="aks-fade-in aks-menu-panel fixed bottom-[5.25rem] left-2 right-2 z-40 rounded-[20px] border border-ice-deep/15 bg-white/90 p-2 shadow-lift backdrop-blur transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface/90 sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
+            className="aks-popover aks-menu-panel fixed bottom-[5.25rem] left-2 right-2 z-40 rounded-[20px] border border-ice-deep/15 bg-white/90 p-2 shadow-lift backdrop-blur transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface/90 sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
           >
             <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
               {t.wrBox}
@@ -9142,7 +9151,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }}
         >
           <div
-            className="aks-fade-in flex max-h-[calc(100dvh-1rem)] w-full max-w-sm flex-col overflow-hidden rounded-[20px] border border-ice-deep/15 bg-white/95 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
+            className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-sm flex-col overflow-hidden rounded-[20px] border border-ice-deep/15 bg-white/95 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-2">
@@ -9248,26 +9257,26 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           aria-label={t.wrOpenChapterList}
           inert={!sidebarOpen}
           data-open={sidebarOpen}
-          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[320px] max-w-[88vw] flex-col overflow-hidden rounded-r-[24px] border-r border-ink/10 bg-white/95 text-ink shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 dark:text-white lg:inset-y-3 lg:left-3 lg:h-auto lg:w-[340px] lg:rounded-[24px] lg:border lg:shadow-lift"
+          className="aks-drawer-panel absolute inset-y-2 left-2 flex h-auto max-h-[calc(100dvh-1rem)] w-[320px] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[28px] border border-ink/[0.06] bg-white/80 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/80 dark:text-white lg:inset-y-3 lg:left-3 lg:w-[340px]"
         >
           {/* Logo headline stays (Rizieq corrected 2026-12-18:
               the "Bab & Dokumen" header goes, not the logo). */}
-          <div className="flex shrink-0 items-center justify-between px-4 pt-3">
+          <div className="flex shrink-0 items-center justify-between px-5 pt-4">
             <Logo markClassName="h-7 w-7" wordmarkClassName="text-[19px]" />
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
               aria-label={t.menuClose}
-              className="aks-icon-btn -mr-2 [&_svg]:h-5 [&_svg]:w-5"
+              className="aks-icon-btn -mr-2 !rounded-full bg-ink/[0.04] dark:bg-white/[0.06] [&_svg]:h-5 [&_svg]:w-5"
             >
               <RailIcon path={ICON.close} />
             </button>
           </div>
-          <p className="shrink-0 truncate px-4 pt-4 text-[15px] font-semibold leading-snug text-ink dark:text-white" title={novelTitle}>
+          <p className="shrink-0 truncate px-5 pt-4 text-[15px] font-semibold leading-snug text-ink dark:text-white" title={novelTitle}>
             {novelTitle}
           </p>
           {myNovels.length > 1 && (
-            <div className="shrink-0 px-4 pt-3">
+            <div className="shrink-0 px-5 pt-3">
               <label className="sr-only" htmlFor="wr-novel-switcher">
                 {t.studioSwitchNovel}
               </label>
@@ -9278,7 +9287,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   const next = myNovels.find((n) => n.slug === e.target.value);
                   if (next) void goToNovel(next);
                 }}
-                className="min-h-[40px] w-full rounded-lg border border-ink/15 bg-white px-3 text-sm font-medium text-ink outline-none transition hover:border-ink/30 focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/15 dark:bg-graphite dark:text-white dark:hover:border-white/30"
+                className="min-h-[44px] w-full rounded-full border border-transparent bg-ink/[0.04] px-4 text-sm font-medium text-ink outline-none backdrop-blur transition duration-200 hover:bg-ink/[0.06] focus:border-ice/40 focus:ring-2 focus:ring-ice/25 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.09]"
               >
                 {myNovels.map((n) => (
                   <option key={n.id} value={n.slug}>
@@ -9291,11 +9300,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {/* + Tambah lives in the fixed header block, outside the
               scroll area: inside the chapter group it painted over
               the novel title / group header while scrolling. */}
-          <div className="shrink-0 border-b border-ink/10 px-4 pb-4 pt-4 dark:border-white/10">
+          <div className="shrink-0 px-5 pb-3 pt-4">
             <button
               type="button"
               onClick={openNewPagePicker}
-              className="aks-btn-primary w-full [&_svg]:h-[18px] [&_svg]:w-[18px]"
+              className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-ice-calm px-4 text-sm font-semibold leading-none text-white shadow-sm transition duration-200 hover:bg-ice-calmHover active:scale-[0.98] [&_svg]:h-[17px] [&_svg]:w-[17px]"
             >
               <RailIcon path={ICON.plus} />
               {t.wrAddMenu}
@@ -9306,7 +9315,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               Logo/title/+ Tambah above and Alat Tulis/Novel Ini +
               back/gear below are shrink-0 outside it, so they stay
               put; overscroll-contain stops scroll chaining. */}
-          <div data-drawer-scroll onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-6 pt-2 [scroll-padding-block:1rem] [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 hover:[&::-webkit-scrollbar-thumb]:bg-ice-deep/50 dark:[&::-webkit-scrollbar-thumb]:bg-white/25 dark:hover:[&::-webkit-scrollbar-thumb]:bg-white/40">
+          <div data-drawer-scroll onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-2 [scroll-padding-block:1rem] [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 hover:[&::-webkit-scrollbar-thumb]:bg-ice-deep/50 dark:[&::-webkit-scrollbar-thumb]:bg-white/25 dark:hover:[&::-webkit-scrollbar-thumb]:bg-white/40">
             {/* Chapter list directly, no "Bab & Dokumen" section
                 header (Rizieq, 2026-12-18): the drawer opens
                 straight into the chapter order. Alat Tulis and
@@ -9321,7 +9330,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <li>
                     <span
                       aria-current="true"
-                      className="flex items-center gap-2 rounded-lg bg-ice-soft px-2 py-2 font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                      className="flex items-center gap-2 rounded-2xl bg-ice-soft/90 px-3 py-2.5 font-semibold shadow-sm text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                     >
                       <span className="min-w-0 flex-1 truncate text-sm leading-snug">
                         {headingPreview}
@@ -9334,7 +9343,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {chapterActionNotice && (
               <p
                 role={chapterActionNotice.kind === "error" ? "alert" : "status"}
-                className={`mb-3 rounded-lg px-2 py-2.5 text-sm font-medium leading-snug ${
+                className={`mb-3 rounded-2xl px-3 py-2.5 text-sm font-medium leading-snug ${
                   chapterActionNotice.kind === "error"
                     ? "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-200"
                     : "bg-ice-soft text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
@@ -9344,7 +9353,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </p>
             )}
             {chaptersError && (
-              <div className="mb-3 rounded-lg bg-red-50 px-2 py-2.5 text-sm font-medium leading-snug text-red-700 dark:bg-red-500/10 dark:text-red-200">
+              <div className="mb-3 rounded-2xl bg-red-50 px-3 py-2.5 text-sm font-medium leading-snug text-red-700 dark:bg-red-500/10 dark:text-red-200">
                 <p role="alert">
                   {s2(
                     "chapterListLoadError",
@@ -9355,14 +9364,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <button
                   type="button"
                   onClick={() => void retryChapterList()}
-                  className="mt-2 inline-flex min-h-[36px] items-center rounded-lg bg-white px-3.5 text-sm font-semibold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
+                  className="mt-2 inline-flex min-h-[36px] items-center rounded-full bg-white px-3.5 text-sm font-semibold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
                 >
                   {t.retry}
                 </button>
               </div>
             )}
             {documentsError && (
-              <div className="mb-3 rounded-lg bg-red-50 px-2 py-2.5 text-sm font-medium leading-snug text-red-700 dark:bg-red-500/10 dark:text-red-200">
+              <div className="mb-3 rounded-2xl bg-red-50 px-3 py-2.5 text-sm font-medium leading-snug text-red-700 dark:bg-red-500/10 dark:text-red-200">
                 <p role="alert">
                   {s2(
                     "documentListLoadError",
@@ -9373,7 +9382,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <button
                   type="button"
                   onClick={() => void retryDocumentList()}
-                  className="mt-2 inline-flex min-h-[36px] items-center rounded-lg bg-white px-3.5 text-sm font-semibold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
+                  className="mt-2 inline-flex min-h-[36px] items-center rounded-full bg-white px-3.5 text-sm font-semibold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
                 >
                   {t.retry}
                 </button>
@@ -9381,7 +9390,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             )}
             {chapters.length > 0 && (
               <>
-                <div className="flex items-center gap-1 px-2 pb-2">
+                <div className="flex items-center gap-1.5 px-2 pb-2.5 pt-1">
                   <p className="aks-kicker min-w-0 flex-1">
                     {s2("chapterListTitle", "Daftar Bab", "Chapters")}
                   </p>
@@ -9389,7 +9398,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     type="button"
                     aria-pressed={reorderMode}
                     onClick={() => setReorderMode((prev) => !prev)}
-                    className={`inline-flex min-h-[32px] items-center rounded-md px-2 text-xs font-semibold leading-none transition active:scale-[0.98] ${
+                    className={`inline-flex min-h-[32px] items-center rounded-full px-3 text-xs font-semibold leading-none transition duration-200 active:scale-[0.98] ${
                       reorderMode
                         ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                         : "text-ink/55 hover:bg-ink/[0.04] hover:text-ink dark:text-white/55 dark:hover:bg-white/[0.06] dark:hover:text-white"
@@ -9404,7 +9413,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       setBulkMode((prev) => !prev);
                       setBulkSelected([]);
                     }}
-                    className={`inline-flex min-h-[32px] items-center rounded-md px-2 text-xs font-semibold leading-none transition active:scale-[0.98] ${
+                    className={`inline-flex min-h-[32px] items-center rounded-full px-3 text-xs font-semibold leading-none transition duration-200 active:scale-[0.98] ${
                       bulkMode
                         ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                         : "text-ink/55 hover:bg-ink/[0.04] hover:text-ink dark:text-white/55 dark:hover:bg-white/[0.06] dark:hover:text-white"
@@ -9414,7 +9423,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </button>
                 </div>
                 {bulkMode && (
-                  <div className="mb-3 rounded-lg border border-ink/10 bg-ink/[0.02] px-2 py-3 dark:border-white/10 dark:bg-white/[0.03]">
+                  <div className="aks-fade-in mb-3 rounded-[20px] border border-ink/[0.06] bg-white/60 px-3 py-3 backdrop-blur dark:border-white/10 dark:bg-white/[0.04]">
                     <p className="text-sm font-semibold text-navy dark:text-white">
                       {s2(
                         "bulkSelectedCount",
@@ -9428,7 +9437,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         type="button"
                         disabled={bulkBusy || bulkSelected.length === 0}
                         onClick={() => void runBulkAction("publish")}
-                        className="aks-btn-primary aks-btn-sm disabled:opacity-50"
+                        className="aks-btn-primary aks-btn-sm !rounded-full disabled:opacity-50"
                       >
                         {t.wrPublish}
                       </button>
@@ -9436,7 +9445,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         type="button"
                         disabled={bulkBusy || bulkSelected.length === 0}
                         onClick={() => void runBulkAction("draft")}
-                        className="aks-btn-secondary aks-btn-sm disabled:opacity-50"
+                        className="aks-btn-secondary aks-btn-sm !rounded-full disabled:opacity-50"
                       >
                         {s2("bulkDraft", "Jadikan Draf", "Move to Draft")}
                       </button>
@@ -9447,20 +9456,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         type="datetime-local"
                         value={bulkSchedule}
                         onChange={(e) => setBulkSchedule(e.target.value)}
-                        className="mt-1.5 min-h-[40px] w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm font-medium text-ink outline-none transition hover:border-ink/30 focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/15 dark:bg-graphite dark:text-white dark:hover:border-white/30"
+                        className="mt-1.5 min-h-[42px] w-full rounded-full border border-transparent bg-ink/[0.04] px-4 py-2 text-sm font-medium text-ink outline-none transition duration-200 focus:border-ice/40 focus:ring-2 focus:ring-ice/25 dark:bg-white/[0.06] dark:text-white"
                       />
                     </label>
                     <button
                       type="button"
                       disabled={bulkBusy || bulkSelected.length === 0}
                       onClick={() => void runBulkAction("schedule")}
-                      className="aks-btn-primary aks-btn-sm mt-2 w-full disabled:opacity-50"
+                      className="aks-btn-primary aks-btn-sm mt-2 w-full !rounded-full disabled:opacity-50"
                     >
                       {s2("bulkSchedule", "Jadwalkan", "Schedule")}
                     </button>
                   </div>
                 )}
-                <ul className="space-y-0.5">{chapters.map(chapterListItem)}</ul>
+                <ul className="space-y-1">{chapters.map(chapterListItem)}</ul>
               </>
             )}
             {chapters.length === 0 && chapterNumber !== null && !chaptersError && (
@@ -9494,9 +9503,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                           return (
                             <li
                               key={doc.id}
-                              className={`flex items-center gap-1 rounded-lg transition duration-150 ${
+                              className={`flex items-center gap-1 rounded-2xl px-1 py-0.5 transition duration-200 ${
                                 active
-                                  ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                                  ? "bg-ice-soft/90 text-ice-deep shadow-sm dark:bg-ice/15 dark:text-ice-bright"
                                   : "text-ink/75 hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
                               }`}
                             >
@@ -9504,7 +9513,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                                 type="button"
                                 aria-current={active ? "true" : undefined}
                                 onClick={() => void goToPage(`doc-${doc.id}`)}
-                                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left"
+                                className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl px-2.5 py-2 text-left"
                               >
                                 <span
                                   className={`min-w-0 flex-1 break-words text-sm leading-snug ${active ? "font-semibold" : "font-medium"}`}
@@ -9526,7 +9535,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                                       : { kind: "document", documentId: doc.id },
                                   );
                                 }}
-                                className={`mr-0.5 flex h-9 w-8 shrink-0 items-center justify-center rounded-md transition active:scale-95 [&_svg]:h-[18px] [&_svg]:w-[18px] ${
+                                className={`mr-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition duration-200 active:scale-95 [&_svg]:h-[18px] [&_svg]:w-[18px] ${
                                   isPinned
                                     ? "text-ice-deep dark:text-ice-bright"
                                     : "text-ink/40 hover:bg-ink/[0.06] hover:text-ink dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
@@ -9552,7 +9561,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               its own content scrolls internally. */}
           <div
             data-drawer-bottom-groups
-            className="shrink-0 border-t border-ink/10 bg-white px-2 dark:border-white/10 dark:bg-graphite"
+            className="shrink-0 border-t border-ink/[0.06] bg-white/40 px-3 py-1.5 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.02]"
           >
             <DrawerGroup
               title={t.fixWritingTools}
@@ -9561,10 +9570,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               onToggle={() => toggleDrawerBottomGroup("tools")}
               contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
             >
-              <ul className="space-y-0.5">
-                <DrawerRow label={t.wrBible} onClick={() => openToolsPanel("bible")} />
+              <ul className="space-y-1">
+                <DrawerRow label={t.wrBible} icon={<RailIcon path={ICON.bible} />} onClick={() => openToolsPanel("bible")} />
                 <DrawerRow
                   label={cs.pinDocument}
+                  icon={<RailIcon path={ICON.pin} />}
                   onClick={() => {
                     setSidebarOpen(false);
                     setPinPickerOpen(true);
@@ -9573,6 +9583,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {pageKind === "chapter" && (
                   <DrawerRow
                     label={t.wrPreview}
+                    icon={<RailIcon path={ICON.focus} />}
                     onClick={() => {
                       setSidebarOpen(false);
                       openPreview();
@@ -9582,6 +9593,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {pageKind === "chapter" && chapterNumber !== null && (
                   <DrawerRow
                     label={s2("suggestionMode", "Mode Saran", "Suggestions")}
+                    icon={<RailIcon path={ICON.dialogue} />}
                     badge={pendingSuggestions ?? 0}
                     badgeClassName="bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-200"
                     onClick={() => {
@@ -9592,18 +9604,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 )}
                 <DrawerRow
                   label={s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
+                  icon={<RailIcon path={ICON.search} />}
                   onClick={() => openToolsPanel("findReplace")}
                 />
                 <DrawerRow
                   label={s2("versionHistoryTitle", "Riwayat Versi", "Version History")}
+                  icon={<RailIcon path={ICON.refresh} />}
                   onClick={() => openToolsPanel("versions")}
                 />
                 <DrawerRow
                   label={s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")}
+                  icon={<RailIcon path={ICON.palette} />}
                   onClick={() => openToolsPanel("names")}
                 />
                 <DrawerRow
                   label={s2("insightsTitle", "Wawasan Penulis", "Author Insights")}
+                  icon={<RailIcon path={ICON.layers} />}
                   onClick={() => openToolsPanel("insights")}
                 />
                 <li>
@@ -9616,7 +9632,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         s2("exportImport", "Ekspor & Impor Naskah", "Export & Import Manuscript"),
                       );
                     }}
-                    className="flex min-h-[38px] items-center rounded-lg px-2 text-sm font-medium leading-snug text-ink/75 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                    className="flex min-h-[42px] items-center gap-3 rounded-full px-3 text-sm font-medium leading-snug text-ink/75 transition duration-200 hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
                   >
                     {s2("exportImport", "Ekspor & Impor Naskah", "Export & Import Manuscript")}
                   </Link>
@@ -9625,7 +9641,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               {toolsNotice && (
                 <p
                   role="status"
-                  className="mt-3 rounded-lg bg-ice-soft px-2 py-2.5 text-sm font-medium leading-snug text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                  className="aks-fade-in mt-3 rounded-2xl bg-ice-soft px-3 py-2.5 text-sm font-medium leading-snug text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
                 >
                   {toolsNotice}
                 </p>
@@ -9637,7 +9653,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               onToggle={() => toggleDrawerBottomGroup("novel")}
               contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
             >
-              <ul className="space-y-0.5">
+              <ul className="space-y-1">
                 {[
                   { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
                   { href: "/studio?view=earnings", label: t.fanficOffersTitle },
@@ -9649,7 +9665,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         e.preventDefault();
                         void flushAndNavigate(item.href, item.label);
                       }}
-                      className="flex min-h-[38px] items-center rounded-lg px-2 text-sm font-medium leading-snug text-ink/75 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                      className="flex min-h-[42px] items-center gap-3 rounded-full px-3 text-sm font-medium leading-snug text-ink/75 transition duration-200 hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
                     >
                       {item.label}
                     </Link>
@@ -9663,21 +9679,21 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               (focus mode, font size, spacing, column, tint) — NOT
               chapter settings panel is gone (Rizieq, 2026-12-18):
               price/schedule live in the Terbitkan Bab dialog. */}
-          <div className="flex shrink-0 items-center gap-1 border-t border-ink/10 bg-white px-2 py-2 [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
+          <div className="flex shrink-0 items-center gap-2 border-t border-ink/[0.06] bg-white/40 px-3 py-2 backdrop-blur [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))] dark:border-white/[0.08] dark:bg-white/[0.02]">
             <Link
               href="/studio"
               onClick={(e) => {
                 e.preventDefault();
                 void flushAndNavigate("/studio", t.navStudio);
               }}
-              className="flex min-h-[38px] min-w-0 flex-1 items-center rounded-lg px-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white"
+              className="flex min-h-[40px] min-w-0 flex-1 items-center rounded-full px-3 text-sm font-semibold leading-none text-ink/70 transition duration-200 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white"
             >
               ← {t.navStudio}
             </Link>
             <button
               type="button"
               onClick={() => openToolsPanel("comfort")}
-              className="flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white [&_svg]:h-[18px] [&_svg]:w-[18px]"
+              className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.04] px-3.5 text-sm font-semibold leading-none text-ink/70 transition duration-200 hover:bg-ink/[0.07] hover:text-ink active:scale-[0.98] dark:bg-white/[0.06] dark:text-white/70 dark:hover:bg-white/[0.09] dark:hover:text-white [&_svg]:h-[17px] [&_svg]:w-[17px]"
             >
               <RailIcon path={ICON.gear} />
               {t.wrSettings}
@@ -9704,7 +9720,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               chapterMenu.chapter.title,
             )}
             style={{ top: chapterMenu.top, left: chapterMenu.left }}
-            className="aks-fade-in fixed z-[66] w-52 rounded-[20px] border border-ice-deep/15 bg-white/90 p-1.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90"
+            className="aks-popover fixed z-[66] w-52 rounded-[24px] border border-ink/[0.06] bg-white/85 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85"
           >
             <button
               type="button"
@@ -9724,7 +9740,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ) > 0
               }
               onClick={() => void runChapterMenuAction("publish", chapterMenu.chapter)}
-              className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              className="flex min-h-[44px] w-full items-center rounded-2xl px-3.5 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
             >
               {chapterMenu.chapter.scheduledAt &&
               new Date(chapterMenu.chapter.scheduledAt).getTime() > Date.now()
@@ -9760,7 +9776,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               role="menuitem"
               disabled={chapterMenuBusy || !chapterMenu.chapter.isPublished}
               onClick={() => void runChapterMenuAction("draft", chapterMenu.chapter)}
-              className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              className="flex min-h-[44px] w-full items-center rounded-2xl px-3.5 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
             >
               {s2("bulkDraft", "Jadikan Draf", "Move to Draft")}
             </button>
@@ -9770,7 +9786,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               role="menuitem"
               disabled={chapterMenuBusy}
               onClick={() => void deleteChapterFromMenu(chapterMenu.chapter)}
-              className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:text-red-300 dark:hover:bg-red-500/10"
+              className="flex min-h-[44px] w-full items-center rounded-2xl px-3.5 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:text-red-300 dark:hover:bg-red-500/10"
             >
               {t.studioDeleteChapter}
             </button>
