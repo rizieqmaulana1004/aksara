@@ -65,7 +65,7 @@ test("editor header stacking outranks graph toolbar and floating pin button", ()
   );
   // The things it must beat, pinned so a bump there reopens this:
   assert.ok(
-    graph.includes("left-1/2 z-30 flex max-w-[calc(100%-16px)]"),
+    graph.includes("left-1/2 z-30 flex w-[min(430px,calc(100%-16px))]"),
     "graph floating toolbar z-30",
   );
   assert.ok(editor.includes("fixed right-4 z-40 inline-flex min-h-[44px]"), "pin button z-40");
@@ -429,7 +429,13 @@ test("struktur konflik + dokumen pribadi tema pill blur", () => {
   const docs = read("components/StructuredDocEditor.tsx");
   // Toolbar bawah pill blur, tombol ringkas.
   assert.ok(graph.includes("rounded-full border border-ice-deep/15 bg-white/85 p-1 shadow-lift backdrop-blur"), "graph toolbar pill blur");
-  assert.ok(graph.includes("min-h-[44px] min-w-[44px]"), "compact graph tools");
+  assert.ok(graph.includes("h-[54px] min-w-0 flex-1 basis-0"), "graph tools equal columns one row");
+  assert.ok(graph.includes('className="flex h-[18px] shrink-0 items-center justify-center"'), "fixed icon slot aligns labels");
+  assert.ok(graph.includes("h-[13px] w-full whitespace-nowrap text-center"), "fixed label line");
+  assert.ok(graph.includes('label="1:1"'), "zoom percent over 1:1 label aligned");
+  const dict = read("lib/dictionaries.ts");
+  assert.ok(dict.includes('wrGraphAddNode: "Simpul"'), "Simpul label without +");
+  assert.ok(!dict.includes('wrGraphAddNode: "+'), "no + in Simpul/Node label");
   // Node kartu membulat garis tipis bayangan halus.
   assert.ok(graph.includes("rx={16}"), "node rounded card");
   assert.ok(graph.includes('filter="url(#nv-node-shadow)"'), "node soft shadow");

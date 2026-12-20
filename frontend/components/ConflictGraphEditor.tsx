@@ -9,7 +9,7 @@
 //
 // The canvas fills the whole viewport, truly full-screen (no
 // headbar, no side rail — Maulana 2026-12-16): tools float in one
-// bottom-center toolbar (+ Simpul, Rapikan, Pas Layar, zoom
+// bottom-center toolbar (Simpul, Rapikan, Pas Layar, zoom
 // −/100%/+), clear of the floating top row (daftar bab/judul/
 // tersimpan/⋯ in WriteEditorClient) and of the selected
 // node/edge editor, which floats over the canvas instead of
@@ -151,16 +151,20 @@ function RailTool({
       aria-label={title ?? label}
       title={title ?? label}
       onClick={onClick}
-      className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1 transition active:scale-95 ${
+      className={`flex h-[54px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-full px-0.5 py-1 transition active:scale-95 ${
         primary
           ? "bg-ice-calm text-white hover:bg-ice-deep"
           : "text-ink/65 hover:bg-ice-soft hover:text-ice-deep dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-ice-bright"
       }`}
     >
-      {children}
+      {/* Fixed icon slot + label line: every tool's icon and
+          label sit on the same baseline row. */}
+      <span aria-hidden="true" className="flex h-[18px] shrink-0 items-center justify-center">
+        {children}
+      </span>
       <span
         aria-hidden="true"
-        className="whitespace-nowrap text-center text-[10px] font-semibold leading-tight"
+        className="block h-[13px] w-full whitespace-nowrap text-center text-[10px] font-semibold leading-[13px] max-[360px]:text-[9px]"
       >
         {label}
       </span>
@@ -195,7 +199,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
   // Floating toolbar: shown by a plain click/tap on empty canvas,
   // hidden while panning / moving a node / drawing or editing a
-  // line. Starts visible so + Simpul is discoverable.
+  // line. Starts visible so Simpul is discoverable.
   const [toolbarVisible, setToolbarVisible] = useState(true);
   const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
   // Live border-drag: line being pulled from a node's border.
@@ -681,7 +685,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
             ? "translate(-50%, 0)"
             : "translate(-50%, 1rem)",
         }}
-        className={`absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-16px)] items-stretch gap-0.5 overflow-x-auto overflow-y-hidden overscroll-contain rounded-full border border-ice-deep/15 bg-white/85 p-1 shadow-lift backdrop-blur will-change-transform [scrollbar-width:none] motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out dark:border-white/10 dark:bg-graphite/85 [&::-webkit-scrollbar]:hidden ${
+        className={`absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex w-[min(430px,calc(100%-16px))] items-stretch gap-0.5 rounded-full border border-ice-deep/15 bg-white/85 p-1 shadow-lift backdrop-blur will-change-transform motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out dark:border-white/10 dark:bg-graphite/85 ${
           toolbarVisible ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
@@ -721,12 +725,12 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
           <RailIcon path={<path d="M5 12h14" />} />
         </RailTool>
         <RailTool
-          label={`${Math.round(view.k * 100)}%`}
-          title={t.wrGraphResetView}
+          label="1:1"
+          title={`${t.wrGraphResetView} (${Math.round(view.k * 100)}%)`}
           onClick={resetZoom}
         >
-          <span aria-hidden="true" className="text-xs font-semibold leading-none tabular-nums">
-            1:1
+          <span aria-hidden="true" className="text-[13px] font-bold leading-none tabular-nums">
+            {`${Math.round(view.k * 100)}%`}
           </span>
         </RailTool>
         <RailTool label={t.wrGraphZoomIn} onClick={() => zoomBy(1.25)}>
