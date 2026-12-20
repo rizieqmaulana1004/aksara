@@ -891,6 +891,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         detail/hero, framed avatar, white name.
                         Stats bar below is real: /me enriches
                         user.stats (novels/likes/followers). */}
+                    {isAdminRole(user.role) ? (
                     <div className="relative overflow-hidden rounded-xl bg-ice-calmHover px-4 py-4">
                       {resolveCoverUrl(user.bannerUrl) ? (
                         <>
@@ -961,28 +962,86 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </dl>
                       )}
                     </div>
+                    ) : (
+                    <Link
+                      href={profileHref(user.username, user.id)}
+                      onClick={() => setOpenMenu(null)}
+                      aria-label={t.hubMyProfile}
+                      className="relative block overflow-hidden rounded-xl bg-ice-calmHover px-4 py-4 transition-opacity hover:opacity-95"
+                    >
+                      {resolveCoverUrl(user.bannerUrl) ? (
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={resolveCoverUrl(user.bannerUrl) ?? ""}
+                            alt=""
+                            aria-hidden="true"
+                            onError={(e) => { e.currentTarget.style.display = "none"; }}
+                            className="absolute inset-0 h-full w-full scale-110 object-cover blur-md"
+                          />
+                          <span aria-hidden="true" className="absolute inset-0 bg-graphite/60" />
+                        </>
+                      ) : (
+                        <>
+                          <span aria-hidden="true" className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-ice/40 blur-2xl" />
+                          <span aria-hidden="true" className="absolute -bottom-12 left-10 h-24 w-24 rounded-full bg-ice-bright/25 blur-2xl" />
+                        </>
+                      )}
+                      <div className="relative flex items-center gap-3.5">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-calm text-xl font-bold text-white ring-[3px] ring-white/70"
+                      >
+                        {user.displayName.trim().charAt(0).toUpperCase() || "A"}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[17px] font-bold leading-tight text-white">
+                          {user.displayName}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[13px] text-ice-bright">
+                          {(user.roles && user.roles.length > 0 ? user.roles : [user.role])
+                            .map((r) =>
+                              r === "translator"
+                                ? t.mpTranslator
+                                : r === "editor"
+                                  ? t.mpTypeEditor
+                                  : r === "illustrator"
+                                    ? t.studioRoleIllustrator
+                                    : r === "voice_over"
+                                      ? t.studioRoleVoice
+                                      : r === "partner"
+                                        ? "Partner"
+                                        : roleLabel(t, r as typeof user.role),
+                            )
+                            .join(" · ")}
+                        </span>
+                      </span>
+                      </div>
+                      {user.stats && (
+                        <dl className="relative mt-3.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 text-center">
+                          {([
+                            [user.stats.novels, lang === "id" ? "Karya" : "Works"],
+                            [user.stats.likes, lang === "id" ? "Suka" : "Likes"],
+                            [user.stats.followers, lang === "id" ? "Pengikut" : "Followers"],
+                          ] as const).map(([value, label]) => (
+                            <div key={label} className="min-w-0">
+                              <dd className="text-[15px] font-bold leading-tight text-white">
+                                {formatCompactCount(value, lang)}
+                              </dd>
+                              <dt className="mt-0.5 truncate text-[11px] text-ice-bright">{label}</dt>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                    </Link>
+                    )}
 
-                    {/* Account: profile, settings, Koin. No coin
+                    {/* Account: Koin first (profile is the header
+                        link above, Pengaturan sits above Keluar). No coin
                         pill in the navbar on any size (Rizieq,
                         2026-12-20), so Koin + balance live here;
                         check-in still lives on /coins. */}
                     <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
-                      {/* Public profile is ordinary surface —
-                          closed to staff, so no dead link for them. */}
-                      {!isAdminRole(user.role) && (
-                        <Link
-                          href={profileHref(user.username, user.id)}
-                          onClick={() => setOpenMenu(null)}
-                          className={menuItemClass}
-                        >
-                          <NavIcon path={ICONS.user} />
-                          {t.hubMyProfile}
-                        </Link>
-                      )}
-                      <Link href="/pengaturan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                        <NavIcon path={ICONS.settings} />
-                        {t.tabSettings}
-                      </Link>
                       {!isAdminRole(user.role) && (
                         <Link href="/coins" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                           <CoinMark />
@@ -1047,6 +1106,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {t.navAdmin}
                         </Link>
                       )}
+                      <Link href="/pengaturan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.settings} />
+                        {t.tabSettings}
+                      </Link>
                       <button
                         type="button"
                         onClick={() => {

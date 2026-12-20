@@ -421,6 +421,23 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
     /href=\{creatorHrefForHost\("\/marketplace"\)\} onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.marketplace\} \/>\s*\{t\.navMarketplace\}/,
     "profile menu Pekerjaan item missing",
   );
+  // Header banner/avatar klik ke profil; menu Profil saya
+  // dihapus, Pengaturan paling bawah di atas Keluar (Rizieq,
+  // 2026-12-20).
+  assert.ok(
+    shell.includes("href={profileHref(user.username, user.id)}") &&
+      shell.includes('aria-label={t.hubMyProfile}'),
+    "profile header link missing",
+  );
+  assert.ok(
+    !shell.includes("<NavIcon path={ICONS.user} />"),
+    "Profil saya menu item removed",
+  );
+  assert.ok(
+    shell.indexOf('href="/panduan"') < shell.indexOf('href="/pengaturan"') &&
+      shell.indexOf('href="/pengaturan"') < shell.indexOf("{t.logout}"),
+    "Pengaturan sits above Keluar",
+  );
   // Perpustakaan is main-nav now: no duplicate profile item.
   assert.ok(
     !shell.includes('href="/library"'),
