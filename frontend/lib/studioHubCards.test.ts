@@ -16,7 +16,7 @@ const section = hub.slice(
 );
 
 test("gateway boxes: active roles only + Peran lain + Pekerjaan", () => {
-  assert.ok(section.includes("aspect-[4/3]"), "boxes are 4:3");
+  assert.ok(section.includes("aspect-[16/10]"), "boxes are 16:10, not too tall");
   assert.ok(section.includes("grid-cols-2"), "phones get two columns");
   assert.ok(section.includes("sm:grid-cols-3"), "wider gets three columns");
   assert.ok(hub.includes("activeRoles.map"), "only active roles get boxes");
@@ -85,7 +85,7 @@ test("hub is the creator gateway: greeting, doors, attention, chart", () => {
   assert.ok(summary.includes("/coins?section=payout"), "Tarik to payout");
   // C: desktop sidebar, hidden on phone.
   assert.ok(summary.includes("lg:grid-cols-[232px_minmax(0,1fr)]"), "desktop sidebar grid");
-  assert.ok(summary.includes("sticky top-24 hidden lg:block"), "sidebar desktop only");
+  assert.ok(summary.includes("sticky top-28 mt-10 hidden lg:block"), "sidebar desktop only");
   assert.ok(summary.includes("{stat}"), "role stat line");
   // Attention blocks only with content.
   for (const block of [

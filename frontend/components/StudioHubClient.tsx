@@ -1194,7 +1194,7 @@ export function StudioHubClient({
           ref={earningsBlockRef}
           id="studio-earnings"
           aria-label={t.studioEarningsTitle}
-          className="mt-10 scroll-mt-24 border-t aks-divider pt-6"
+          className="mt-14 scroll-mt-24 border-t aks-divider pt-8"
         >
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <h2 className="aks-h2">{t.studioEarningsTitle}</h2>
@@ -1933,9 +1933,9 @@ export function StudioHubClient({
   const sidebarLinkClass =
     "flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-ink/75 transition hover:bg-ice-soft/50 hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.05] dark:hover:text-white";
   const summaryContent = (
-    <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:items-start lg:gap-8">
+    <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:items-start lg:gap-12">
       {/* Desktop sidebar (C): roles + menu; HP uses the cards. */}
-      <aside className="sticky top-24 hidden lg:block">
+      <aside className="sticky top-28 mt-10 hidden lg:block">
         <nav aria-label={t.navStudio} className="aks-card p-2">
           <span
             aria-current="page"
@@ -1975,11 +1975,11 @@ export function StudioHubClient({
 
       <div className="min-w-0">
         {/* A: greeting */}
-        <header className="mt-2 lg:mt-0">
+        <header className="mt-6 sm:mt-8 lg:mt-10">
           <h1 className="aks-page-title break-words">
             {s2("hubGreeting", "Halo, {name}", "Hi, {name}", { name: penName })}
           </h1>
-          <p className="aks-meta mt-1">
+          <p className="aks-meta mt-2">
             {s2(
               "hubGreetingSub",
               "Mau lanjut berkarya apa hari ini?",
@@ -1988,7 +1988,7 @@ export function StudioHubClient({
           </p>
         </header>
 
-        <div className="mt-5 grid items-stretch gap-3 sm:gap-4 xl:grid-cols-2">
+        <div className="mt-8 grid items-stretch gap-4 sm:gap-5 xl:grid-cols-2">
           {/* A: month earnings card, flat navy + ice accent */}
           <section
             aria-label={s2("hubEarningsThisMonth", "Penghasilan bulan ini", "Earnings this month")}
@@ -2103,9 +2103,9 @@ export function StudioHubClient({
 
         {/* A: active role boxes only + Peran lain + Pekerjaan.
             Writer-only = exactly 3 boxes. */}
-        <section aria-label={t.studioRolesTitle} className="mt-8">
+        <section aria-label={t.studioRolesTitle} className="mt-12">
           <h2 className="aks-h2">{t.studioRolesTitle}</h2>
-          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+          <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5">
             {activeRoles.map((role) => {
               const queue =
                 role.section !== "writer" &&
@@ -2126,7 +2126,7 @@ export function StudioHubClient({
                   <PendingLink
                     href={creatorHrefForHost(role.studioHref)}
                     aria-label={role.openLabel}
-                    className="aks-card relative flex aspect-[4/3] min-w-0 flex-col justify-center gap-2 border-2 border-ice-calm px-4 py-4 transition hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-ice dark:hover:bg-white/[0.04]"
+                    className="aks-card relative flex aspect-[16/10] min-w-0 flex-col justify-center gap-2 border-2 border-ice-calm px-4 py-4 transition hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-ice dark:hover:bg-white/[0.04]"
                   >
                     {queue && queue.open > 0 && (
                       <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
@@ -2157,7 +2157,7 @@ export function StudioHubClient({
                   type="button"
                   aria-expanded={showOtherRoles}
                   onClick={() => setShowOtherRoles((v) => !v)}
-                  className="flex aspect-[4/3] w-full min-w-0 flex-col justify-center gap-2 rounded-2xl border border-dashed border-ink/25 px-4 py-4 text-left text-ink/60 transition hover:border-ice-calm hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-white/25 dark:text-white/60 dark:hover:text-white"
+                  className="flex aspect-[16/10] w-full min-w-0 flex-col justify-center gap-2 rounded-2xl border border-dashed border-ink/25 px-4 py-4 text-left text-ink/60 transition hover:border-ice-calm hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-white/25 dark:text-white/60 dark:hover:text-white"
                 >
                   <span aria-hidden="true" className="text-[28px] font-light leading-none">
                     +
@@ -2177,7 +2177,7 @@ export function StudioHubClient({
               <PendingLink
                 href={creatorHrefForHost("/jobs")}
                 aria-label={t.navMarketplace}
-                className="aks-card relative flex aspect-[4/3] min-w-0 flex-col justify-center gap-2 px-4 py-4 transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
+                className="aks-card relative flex aspect-[16/10] min-w-0 flex-col justify-center gap-2 px-4 py-4 transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
               >
                 {incomingBidCount > 0 && (
                   <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
@@ -2234,7 +2234,7 @@ export function StudioHubClient({
         </section>
 
         {attentionBlocks.length > 0 && (
-          <div className="mt-10 grid items-start gap-x-10 gap-y-10 xl:grid-cols-2">
+          <div className="mt-14 grid items-start gap-x-12 gap-y-12 xl:grid-cols-2">
             {attentionBlocks}
           </div>
         )}
