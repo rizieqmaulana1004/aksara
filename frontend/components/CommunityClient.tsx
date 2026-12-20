@@ -399,7 +399,7 @@ export function CommunityClient() {
                 className={
                   composerExpanded
                     ? "aks-input mt-0 resize-y"
-                    : "min-h-[44px] w-full min-w-0 resize-none bg-transparent px-1 py-2.5 text-[15px] leading-6 text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40"
+                    : "block h-11 w-full min-w-0 resize-none overflow-hidden whitespace-nowrap bg-transparent px-1 py-2 text-[15px] leading-7 text-ink outline-none [text-overflow:ellipsis] placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40"
                 }
               />
             </label>
