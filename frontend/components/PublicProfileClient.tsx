@@ -13,7 +13,7 @@
 // backend yet, so no follow button is faked here.
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, startDirectChat } from "@/lib/api";
 import { chatErrorKey } from "@/lib/chatHelpers";
 import { useRouter } from "next/navigation";
@@ -184,6 +184,29 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   );
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [bannerFailed, setBannerFailed] = useState(false);
+  const [bannerMenuOpen, setBannerMenuOpen] = useState(false);
+  const bannerMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!bannerMenuOpen) return;
+    function onDown(e: MouseEvent) {
+      if (
+        bannerMenuRef.current &&
+        !bannerMenuRef.current.contains(e.target as Node)
+      ) {
+        setBannerMenuOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setBannerMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [bannerMenuOpen]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -294,30 +317,60 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           on a broken image) the flat ice-blur ground shows, same
           language as detail/hero. Avatar overlaps its bottom
           edge. Owner gets a direct edit affordance. */}
-      <div className="relative overflow-hidden rounded-2xl bg-ice-calmHover">
-        {profile.bannerUrl && !bannerFailed ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            src={profile.bannerUrl}
-            alt=""
-            onError={() => setBannerFailed(true)}
-            className="aspect-[15/4] w-full object-cover sm:aspect-[4/1]"
-          />
-        ) : (
-          <div aria-hidden="true" className="relative aspect-[15/4] w-full sm:aspect-[4/1]">
-            <span className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-ice/40 blur-2xl" />
-            <span className="absolute -bottom-16 left-16 h-36 w-36 rounded-full bg-ice-bright/25 blur-2xl" />
-          </div>
-        )}
+      <div className="relative">
+        <div className="overflow-hidden rounded-2xl bg-ice-calmHover">
+          {profile.bannerUrl && !bannerFailed ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={profile.bannerUrl}
+              alt=""
+              onError={() => setBannerFailed(true)}
+              className="aspect-[15/4] w-full object-cover sm:aspect-[4/1]"
+            />
+          ) : (
+            <div aria-hidden="true" className="relative aspect-[15/4] w-full sm:aspect-[4/1]">
+              <span className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-ice/40 blur-2xl" />
+              <span className="absolute -bottom-16 left-16 h-36 w-36 rounded-full bg-ice-bright/25 blur-2xl" />
+            </div>
+          )}
+        </div>
+        {/* Owner-only ⋯ (Rizieq, 2026-12-20): no banner text on
+            the banner itself; "Ubah banner" lives in this menu
+            and leads to the existing settings upload. Menu sits
+            outside the overflow-hidden banner so it never clips. */}
         {isSelf && (
-          <Link
-            href="/pengaturan#profil"
-            className="absolute right-3 top-3 inline-flex min-h-[44px] items-center rounded-full border border-white/40 bg-graphite/55 px-3.5 text-[13px] font-semibold text-white backdrop-blur transition-colors hover:bg-graphite/75"
-          >
-            {profile.bannerUrl && !bannerFailed
-              ? lang === "id" ? "Ganti banner" : "Change banner"
-              : lang === "id" ? "Tambah banner" : "Add banner"}
-          </Link>
+          <div ref={bannerMenuRef} className="absolute right-3 top-3 z-40">
+            <button
+              type="button"
+              onClick={() => setBannerMenuOpen((v) => !v)}
+              aria-label={t.moreActions}
+              aria-haspopup="menu"
+              aria-expanded={bannerMenuOpen}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/40 bg-graphite/55 text-white backdrop-blur transition-colors hover:bg-graphite/75"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
+                <circle cx="12" cy="5" r="1.8" />
+                <circle cx="12" cy="12" r="1.8" />
+                <circle cx="12" cy="19" r="1.8" />
+              </svg>
+            </button>
+            {bannerMenuOpen && (
+              <div
+                role="menu"
+                aria-label={t.moreActions}
+                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 text-ink shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface dark:text-white"
+              >
+                <Link
+                  href="/pengaturan#profil"
+                  role="menuitem"
+                  onClick={() => setBannerMenuOpen(false)}
+                  className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left text-sm font-medium transition-colors hover:bg-ice-soft dark:hover:bg-white/10"
+                >
+                  {lang === "id" ? "Ubah banner" : "Change banner"}
+                </Link>
+              </div>
+            )}
+          </div>
         )}
       </div>
       <header className="border-b border-ink/15 pb-6 dark:border-white/15 sm:pb-8">

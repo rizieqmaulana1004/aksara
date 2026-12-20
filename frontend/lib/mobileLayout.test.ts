@@ -513,10 +513,15 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(settings.includes("bannerDraft"), "banner preview before save");
   // Public profile variant A: Pesan/Hadiah icon-only on HP
   // (44px, full aria-label), icon+label on desktop; Ikuti labelled.
-  // Own profile aligned to variant A mockup: banner button top-right
-  // (owner only), 68px overlapping avatar, stacked identity, self
+  // Own profile aligned to variant A mockup: owner-only ⋯ top-right
+  // of banner (no banner text on the banner; "Ubah banner" inside
+  // the menu), 68px overlapping avatar, stacked identity, self
   // actions Ubah profil + Buka Studio even flex-1 row.
-  assert.ok(pubProfile.includes("absolute right-3 top-3"), "banner button top-right");
+  assert.ok(pubProfile.includes("absolute right-3 top-3"), "banner menu top-right");
+  assert.ok(pubProfile.includes("bannerMenuOpen"), "banner menu state");
+  assert.ok(pubProfile.includes('aria-haspopup="menu"'), "banner menu aria");
+  assert.ok(pubProfile.includes('"Ubah banner"'), "ubah banner inside menu");
+  assert.ok(!pubProfile.includes('"Ganti banner"'), "no banner text on banner");
   assert.ok(pubProfile.includes("-mt-[34px] ml-1 h-[68px] w-[68px]"), "68px overlapping avatar");
   assert.ok(pubProfile.includes('className="aks-btn-primary min-w-0 flex-1"'), "edit profile even row");
   assert.ok(pubProfile.includes('className="aks-btn-secondary min-w-0 flex-1"'), "open studio even row");
