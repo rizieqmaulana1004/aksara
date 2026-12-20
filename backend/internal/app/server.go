@@ -343,6 +343,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// per IP so the ranking cannot be flooded cheaply.
 		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search", 120, time.Minute, ipKey)).
 			Get("/search/popular", s.popularSearches)
+		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search", 120, time.Minute, ipKey)).
+			Get("/search/authors", s.searchAuthors)
 		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search-log", 10, time.Minute, ipKey)).
 			Post("/search/log", s.logSearch)
 

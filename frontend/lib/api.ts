@@ -1440,6 +1440,32 @@ export interface PopularSearch {
   count: number;
 }
 
+export interface SearchAuthor {
+  id: string;
+  displayName: string;
+  username: string | null;
+  avatarUrl: string | null;
+}
+
+/** PENULIS group in the search panel (GET /search/authors). */
+export async function searchAuthors(query: string): Promise<SearchAuthor[]> {
+  const q = query.trim();
+  if (!q) return [];
+  try {
+    const data = await fetchJson<{
+      authors: { id: string; display_name: string; username: string | null; avatar_url: string | null }[];
+    }>(`/api/v1/search/authors?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+    return (data.authors ?? []).map((a) => ({
+      id: a.id,
+      displayName: a.display_name,
+      username: a.username,
+      avatarUrl: a.avatar_url,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchPopularSearches(limit = 8): Promise<PopularSearch[]> {
   try {
     const data = await fetchJson<{ queries: PopularSearch[] }>(

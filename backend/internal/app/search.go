@@ -121,3 +121,55 @@ func (s *server) popularSearches(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"queries": queries})
 }
+
+type searchAuthor struct {
+	ID          string  `json:"id"`
+	DisplayName string  `json:"display_name"`
+	Username    *string `json:"username"`
+	AvatarURL   *string `json:"avatar_url"`
+}
+
+// searchAuthors: GET /search/authors?q= — PENULIS group in the search
+// panel. Only users with at least one public novel, never staff,
+// suspended, or deleted accounts.
+func (s *server) searchAuthors(w http.ResponseWriter, r *http.Request) {
+	q := normalizeSearchQuery(r.URL.Query().Get("q"))
+	if q == "" || utf8.RuneCountInString(q) > searchQueryMaxRunes {
+		writeJSON(w, http.StatusOK, map[string]any{"authors": []searchAuthor{}})
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT u.id::text, COALESCE(NULLIF(u.pen_name, ''), u.display_name),
+		        u.username::text, u.avatar_url
+		   FROM users u
+		  WHERE u.deleted_at IS NULL AND u.suspended_at IS NULL
+		    AND u.role NOT IN ('admin', 'super_admin')
+		    AND EXISTS (SELECT 1 FROM novels n
+		                 WHERE n.author_id = u.id AND n.is_public
+		                   AND n.deleted_at IS NULL AND n.takedown_at IS NULL)
+		    AND (u.display_name ILIKE '%' || $1 || '%'
+		      OR COALESCE(u.pen_name, '') ILIKE '%' || $1 || '%'
+		      OR COALESCE(u.username::text, '') ILIKE '%' || $1 || '%')
+		  ORDER BY (lower(COALESCE(u.username::text, '')) = $1) DESC,
+		           u.display_name
+		  LIMIT 5`, q)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	authors := []searchAuthor{}
+	for rows.Next() {
+		var a searchAuthor
+		if err := rows.Scan(&a.ID, &a.DisplayName, &a.Username, &a.AvatarURL); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		authors = append(authors, a)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"authors": authors})
+}

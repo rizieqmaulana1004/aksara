@@ -19,11 +19,14 @@ import {
   fetchPopularSearches,
   fetchRecommendedNovels,
   logSearch,
+  searchAuthors,
   searchNovels,
+  type SearchAuthor,
   type PopularSearch,
 } from "@/lib/api";
 import { genreLabel, useI18n } from "@/lib/i18n";
 import { isAdultNovel, type Novel } from "@/lib/mock";
+import { profileHref } from "@/lib/profileHref";
 import { tagLabel } from "@/lib/tags";
 import { useGenreOptions } from "@/lib/useGenreOptions";
 
@@ -76,7 +79,7 @@ function SearchCover({ novel }: { novel: Novel }) {
         coverTone={novel.coverTone}
         bare
         compact
-        className="aspect-[3/4] w-10"
+        className="aspect-[2/3] w-10 rounded-md"
       />
       {isAdultNovel(novel) && (
         <AdultBadge className="absolute left-0.5 top-0.5" />
@@ -152,6 +155,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Novel[]>([]);
+  const [authors, setAuthors] = useState<SearchAuthor[]>([]);
   const [resultsMock, setResultsMock] = useState(false);
   const [searchError, setSearchError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -168,6 +172,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
     if (!open) return;
     setQuery("");
     setResults([]);
+    setAuthors([]);
     setActive(-1);
     setHistory(loadHistory());
     let cancelled = false;
@@ -194,6 +199,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
     const q = query.trim();
     if (!q) {
       setResults([]);
+      setAuthors([]);
       setResultsMock(false);
       setSearchError(false);
       setLoading(false);
@@ -205,15 +211,17 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
     setActive(-1);
     const seq = ++seqRef.current;
     const timer = setTimeout(() => {
-      searchNovels(q)
-        .then(({ novels, mock }) => {
+      Promise.all([searchNovels(q), searchAuthors(q)])
+        .then(([{ novels, mock }, foundAuthors]) => {
           if (seqRef.current !== seq) return;
           setResults(novels);
+          setAuthors(foundAuthors);
           setResultsMock(mock);
         })
         .catch(() => {
           if (seqRef.current !== seq) return;
           setResults([]);
+          setAuthors([]);
           setResultsMock(false);
           setSearchError(true);
         })
@@ -295,10 +303,11 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
         className="absolute inset-0 h-full w-full cursor-default"
       />
       <div className="pointer-events-none relative flex justify-end px-3 sm:px-4">
-        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(640px,calc(100dvh-72px))] w-[min(400px,100%)] flex-col overflow-hidden rounded-lg border border-ink/10 bg-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface">
+        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(640px,calc(100dvh-72px))] w-[min(430px,100%)] flex-col overflow-hidden rounded-[18px] border border-ink/10 bg-white/85 shadow-[0_14px_36px_rgba(15,44,66,0.14)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85">
           {/* Input row */}
-          <div className="flex items-center gap-2 border-b border-ink/10 px-4 py-2.5 dark:border-white/10">
-            <span className="text-ink/45 dark:text-white/45">
+          <div className="flex items-center gap-2 border-b border-ink/10 px-4 py-3 dark:border-white/10">
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-ink/15 bg-white/70 px-4 dark:border-white/15 dark:bg-white/[0.06]">
+            <span className="shrink-0 text-ink/45 dark:text-white/45">
               <Icon path={ICON.search} className="h-5 w-5" />
             </span>
             <label className="sr-only" htmlFor="novelovia-search">
@@ -329,12 +338,15 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                 <Icon path={ICON.close} className="h-[18px] w-[18px]" />
               </button>
             )}
-            <kbd
-              aria-hidden="true"
-              className="hidden shrink-0 rounded border border-ink/15 px-1.5 py-0.5 text-[11px] font-semibold text-ink/50 dark:border-white/20 dark:text-white/50 sm:block"
+            </div>
+            <button
+              type="button"
+              aria-label={t.searchClose}
+              onClick={onClose}
+              className="aks-icon-btn shrink-0 rounded-full border border-ink/10 dark:border-white/10"
             >
-              ESC
-            </kbd>
+              <Icon path={ICON.close} className="h-[18px] w-[18px]" />
+            </button>
           </div>
 
           {/* Body: live results while typing, discovery sections otherwise */}
@@ -358,7 +370,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                       {lang === "id" ? "Coba lagi" : "Try again"}
                     </button>
                   </div>
-                ) : results.length === 0 ? (
+                ) : results.length === 0 && authors.length === 0 ? (
                   <div className="px-2 py-3">
                     <p className="aks-empty-sub">{t.searchEmpty}</p>
                     <button
@@ -379,6 +391,9 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         {t.mockNotice}
                       </p>
                     )}
+                    {results.length > 0 && (
+                      <h3 className="aks-stat-label px-2 pb-1 pt-1">{t.searchGroupNovels}</h3>
+                    )}
                     {results.map((novel, i) => (
                       <button
                         key={novel.id}
@@ -396,19 +411,41 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                             {`${novel.title} `}
                           </span>
                           <span className="aks-meta block truncate">
-                            {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
+                            {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}${formatLikeRating(novel, lang) !== null ? ` · ★ ${formatLikeRating(novel, lang)}` : ""}`}
                           </span>
                         </span>
-                        {formatLikeRating(novel, lang) !== null && (
-                          <span className="flex shrink-0 items-center gap-1 text-[13px] font-semibold tabular-nums text-ink/65 dark:text-white/65">
-                            <span className="text-warning-bright">
-                              <Icon path={ICON.star} className="h-[18px] w-[18px]" />
-                            </span>
-                            {formatLikeRating(novel, lang)}
-                          </span>
-                        )}
                       </button>
                     ))}
+                    {authors.length > 0 && (
+                      <>
+                        <h3 className="aks-stat-label px-2 pb-1 pt-3">{t.searchGroupAuthors}</h3>
+                        {authors.map((author) => (
+                          <button
+                            key={author.id}
+                            type="button"
+                            onClick={() => {
+                              remember(query);
+                              onClose();
+                              router.push(profileHref(author.username, author.id));
+                            }}
+                            className={rowClass(false)}
+                          >
+                            {author.avatarUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={author.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+                            ) : (
+                              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ice-calm text-[13px] font-bold text-white">
+                                {author.displayName.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")}
+                              </span>
+                            )}
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[15px] font-semibold leading-snug text-ink dark:text-white">{author.displayName}</span>
+                              {author.username && <span className="aks-meta block truncate">@{author.username}</span>}
+                            </span>
+                          </button>
+                        ))}
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => commitSearch(query)}
@@ -437,30 +474,18 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                     >
                       {t.searchHistory}
                     </SectionTitle>
-                    <ul className="mt-1">
+                    <div className="mt-2 flex flex-wrap gap-1.5 px-1">
                       {history.map((term) => (
-                        <li key={term} className="flex items-center">
-                          <button
-                            type="button"
-                            onClick={() => commitSearch(term)}
-                            className="flex min-h-[40px] min-w-0 flex-1 items-center gap-3 rounded-md px-2 text-left text-[15px] font-medium text-ink/85 transition-colors hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/[0.04] dark:hover:text-ice-bright"
-                          >
-                            <span className="text-ink/40 dark:text-white/40">
-                              <Icon path={ICON.clock} className="h-[18px] w-[18px]" />
-                            </span>
-                            <span className="truncate">{term}</span>
+                        <span key={term} className="inline-flex max-w-full items-center gap-1 rounded-full border border-ink/15 py-1 pl-3 pr-1 dark:border-white/15">
+                          <button type="button" onClick={() => commitSearch(term)} className="min-h-[32px] min-w-0 truncate text-sm font-medium text-ink/85 hover:text-ice-deep dark:text-white/85 dark:hover:text-ice-bright">
+                            {term}
                           </button>
-                          <button
-                            type="button"
-                            aria-label={`${t.searchHistoryRemove}: ${term}`}
-                            onClick={() => removeHistory(term)}
-                            className="aks-icon-btn text-ink/45 hover:text-ice-deep dark:text-white/45 dark:hover:text-ice-bright"
-                          >
-                            <Icon path={ICON.close} className="h-[18px] w-[18px]" />
+                          <button type="button" aria-label={`${t.searchHistoryRemove}: ${term}`} onClick={() => removeHistory(term)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink/45 hover:text-ice-deep dark:text-white/45 dark:hover:text-ice-bright">
+                            <Icon path={ICON.close} className="h-4 w-4" />
                           </button>
-                        </li>
+                        </span>
                       ))}
-                    </ul>
+                    </div>
                   </section>
                 )}
 
@@ -517,17 +542,9 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                               {`${novel.title} `}
                             </span>
                             <span className="aks-meta block truncate">
-                              {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
+                              {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}${formatLikeRating(novel, lang) !== null ? ` · ★ ${formatLikeRating(novel, lang)}` : ""}`}
                             </span>
                           </span>
-                          {formatLikeRating(novel, lang) !== null && (
-                            <span className="flex shrink-0 items-center gap-1 text-[13px] font-semibold tabular-nums text-ink/65 dark:text-white/65">
-                              <span className="text-warning-bright">
-                                <Icon path={ICON.star} className="h-[18px] w-[18px]" />
-                              </span>
-                              {formatLikeRating(novel, lang)}
-                            </span>
-                          )}
                         </button>
                       ))}
                     </div>
