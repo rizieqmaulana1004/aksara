@@ -164,7 +164,7 @@ func TestCORSAndSecurityHeaders(t *testing.T) {
 	// the browser blocks authenticated pages (Marketplace showed
 	// "cannot reach the API") while public pages keep working.
 	allowHeaders := rec.Header().Get("Access-Control-Allow-Headers")
-	for _, want := range []string{"Authorization", "Content-Type", "X-Device-Fingerprint", "X-Adblock-Suspected"} {
+	for _, want := range []string{"Authorization", "Content-Type", "X-Device-Fingerprint", "X-Device-Id", "X-Adblock-Suspected"} {
 		if !strings.Contains(allowHeaders, want) {
 			t.Fatalf("preflight Allow-Headers %q missing %q", allowHeaders, want)
 		}
