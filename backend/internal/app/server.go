@@ -122,7 +122,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		Get("/uploads/avatars/{name}", s.serveAvatar)
 	r.With(s.rateLimit("banner-serve", 600, time.Minute, ipKey)).
 		Get("/uploads/banners/{name}", s.serveBanner)
-	r.With(s.rateLimit("post-image-serve", 600, time.Minute, ipKey)).
+	// optionalAuth: gambar post 18+ hanya dilayani ke viewer
+	// berhak (gate dewasa menyala/author/staff), dicek handler.
+	r.With(s.optionalAuth, s.rateLimit("post-image-serve", 600, time.Minute, ipKey)).
 		Get("/uploads/posts/{name}", s.servePostImage)
 
 	r.Route("/api/v1", func(r chi.Router) {
@@ -322,6 +324,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, rejectStaff,
 			s.rateLimit("reports", 30, time.Minute, userKey)).
 			Post("/posts/{id}/report", s.reportPost)
+		// Gift fansart/cosplay (fansart_gift.go): split platform/
+		// penulis novel asal/pembuat, ledger server-side.
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("gift", 30, time.Hour, userKey)).
+			Post("/posts/{id}/gift", s.sendPostGift)
 		r.With(s.requireAuth,
 			s.rateLimit("posts-write", 60, time.Minute, userKey)).
 			Delete("/posts/{id}", s.deletePost)
@@ -972,6 +979,7 @@ var errorMessagesID = map[string]string{
 	"staff_cannot_join_event":          "Akun staf tidak dapat mengikuti Event sebagai peserta.",
 	"watermark_not_found":              "Tanda air tidak ditemukan.",
 	"invalid_body":                     "Ada isian yang belum valid. Periksa kembali.",
+	"suspicious_link":                  "Tautan itu mencurigakan dan tidak bisa diposting. Periksa kembali alamatnya.",
 	"invalid_query":                    "Permintaan tidak valid.",
 	"invalid_status":                   "Status tidak dikenal.",
 	"invalid_sort":                     "Urutan Event tidak dikenal.",

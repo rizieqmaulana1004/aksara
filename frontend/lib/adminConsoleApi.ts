@@ -381,6 +381,7 @@ export const RATE_FIELDS = [
   "streak_day30_bonus_coins",
   "unlock_default_cost_coins",
   "event_reward_max_coins",
+  "fansart_author_share_percent",
 ] as const;
 
 export type RateField = (typeof RATE_FIELDS)[number];

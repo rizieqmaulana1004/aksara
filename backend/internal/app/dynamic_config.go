@@ -38,20 +38,25 @@ type coinRates struct {
 	StreakDay30Bonus     int `json:"streak_day30_bonus_coins"`
 	UnlockDefaultCost    int `json:"unlock_default_cost_coins"`
 	EventRewardMaxCoins  int `json:"event_reward_max_coins"`
+	// FansartAuthorSharePercent: bagian penulis novel asal dari
+	// gift fansart/cosplay (000078); platform memakai
+	// PlatformFeePercent, pembuat fansart menerima sisanya.
+	FansartAuthorSharePercent int `json:"fansart_author_share_percent"`
 }
 
 func defaultCoinRates() coinRates {
 	return coinRates{
-		PlatformFeePercent:   defaultPlatformFeePercent,
-		CheckinRewardCoins:   coins.DefaultCheckinAmount,
-		ReadingRewardCoins:   coins.DefaultReadReward,
-		ReadingDailyCapCoins: coins.DefaultDailyReadCap,
-		ReferralInviterCoins: referralReferrerReward,
-		ReferralInviteeCoins: referralRefereeReward,
-		StreakDay7BonusCoins: streakDay7Bonus,
-		StreakDay30Bonus:     streakDay30Bonus,
-		UnlockDefaultCost:    coins.DefaultUnlockCost,
-		EventRewardMaxCoins:  maxEventRewardCoins,
+		PlatformFeePercent:        defaultPlatformFeePercent,
+		CheckinRewardCoins:        coins.DefaultCheckinAmount,
+		ReadingRewardCoins:        coins.DefaultReadReward,
+		ReadingDailyCapCoins:      coins.DefaultDailyReadCap,
+		ReferralInviterCoins:      referralReferrerReward,
+		ReferralInviteeCoins:      referralRefereeReward,
+		StreakDay7BonusCoins:      streakDay7Bonus,
+		StreakDay30Bonus:          streakDay30Bonus,
+		UnlockDefaultCost:         coins.DefaultUnlockCost,
+		EventRewardMaxCoins:       maxEventRewardCoins,
+		FansartAuthorSharePercent: defaultFansartAuthorSharePercent,
 	}
 }
 
@@ -66,13 +71,15 @@ func (s *server) loadCoinRates(ctx context.Context) coinRates {
 		        reading_reward_coins, reading_daily_cap_coins,
 		        referral_inviter_coins, referral_invitee_coins,
 		        streak_day7_bonus_coins, streak_day30_bonus_coins,
-		        unlock_default_cost_coins, event_reward_max_coins
+		        unlock_default_cost_coins, event_reward_max_coins,
+		        fansart_author_share_percent
 		   FROM platform_settings WHERE id = 1`).
 		Scan(&r.PlatformFeePercent, &r.CheckinRewardCoins,
 			&r.ReadingRewardCoins, &r.ReadingDailyCapCoins,
 			&r.ReferralInviterCoins, &r.ReferralInviteeCoins,
 			&r.StreakDay7BonusCoins, &r.StreakDay30Bonus,
-			&r.UnlockDefaultCost, &r.EventRewardMaxCoins)
+			&r.UnlockDefaultCost, &r.EventRewardMaxCoins,
+			&r.FansartAuthorSharePercent)
 	if err != nil {
 		return defaultCoinRates()
 	}
@@ -608,14 +615,15 @@ var errRateRange = errors.New("rate out of range")
 
 // rateFieldRanges bounds each console rate (mirrors DB CHECKs).
 var rateFieldRanges = map[string][2]int{
-	"platform_fee_percent":      {0, 90},
-	"checkin_reward_coins":      {0, 10000},
-	"reading_reward_coins":      {0, 10000},
-	"reading_daily_cap_coins":   {0, 100000},
-	"referral_inviter_coins":    {0, 100000},
-	"referral_invitee_coins":    {0, 100000},
-	"streak_day7_bonus_coins":   {0, 100000},
-	"streak_day30_bonus_coins":  {0, 100000},
-	"unlock_default_cost_coins": {1, 1000},
-	"event_reward_max_coins":    {1, 100000},
+	"platform_fee_percent":         {0, 90},
+	"checkin_reward_coins":         {0, 10000},
+	"reading_reward_coins":         {0, 10000},
+	"reading_daily_cap_coins":      {0, 100000},
+	"referral_inviter_coins":       {0, 100000},
+	"referral_invitee_coins":       {0, 100000},
+	"streak_day7_bonus_coins":      {0, 100000},
+	"streak_day30_bonus_coins":     {0, 100000},
+	"unlock_default_cost_coins":    {1, 1000},
+	"event_reward_max_coins":       {1, 100000},
+	"fansart_author_share_percent": {0, 70},
 }

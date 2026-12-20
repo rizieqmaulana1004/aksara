@@ -37,6 +37,8 @@ const REASON_LABELS: Record<string, [string, string]> = {
   read_exchange: ["Tukar baca antar penulis (tuba)", "Reciprocal reading between authors"],
   shared_device: ["Perangkat bersama", "Shared device"],
   shared_ip: ["IP bersama", "Shared IP"],
+  community_spam_signal: ["Sinyal spam/phishing Komunitas", "Community spam/phishing signal"],
+  fansart_gift_related_accounts: ["Gift fansart antar akun terkait", "Fansart gift between related accounts"],
 };
 
 const SIGNAL_LABELS: Record<string, [string, string]> = {

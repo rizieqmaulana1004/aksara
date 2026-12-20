@@ -248,17 +248,18 @@ func (s *server) getPlatformSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 type patchPlatformSettingsBody struct {
-	PlatformFeePercent   *int `json:"platform_fee_percent"`
-	UnlockCostCoins      *int `json:"unlock_cost_coins"`
-	UnlockDefaultCost    *int `json:"unlock_default_cost_coins"`
-	CheckinRewardCoins   *int `json:"checkin_reward_coins"`
-	ReadingRewardCoins   *int `json:"reading_reward_coins"`
-	ReadingDailyCapCoins *int `json:"reading_daily_cap_coins"`
-	ReferralInviterCoins *int `json:"referral_inviter_coins"`
-	ReferralInviteeCoins *int `json:"referral_invitee_coins"`
-	StreakDay7BonusCoins *int `json:"streak_day7_bonus_coins"`
-	StreakDay30Bonus     *int `json:"streak_day30_bonus_coins"`
-	EventRewardMaxCoins  *int `json:"event_reward_max_coins"`
+	PlatformFeePercent        *int `json:"platform_fee_percent"`
+	UnlockCostCoins           *int `json:"unlock_cost_coins"`
+	UnlockDefaultCost         *int `json:"unlock_default_cost_coins"`
+	CheckinRewardCoins        *int `json:"checkin_reward_coins"`
+	ReadingRewardCoins        *int `json:"reading_reward_coins"`
+	ReadingDailyCapCoins      *int `json:"reading_daily_cap_coins"`
+	ReferralInviterCoins      *int `json:"referral_inviter_coins"`
+	ReferralInviteeCoins      *int `json:"referral_invitee_coins"`
+	StreakDay7BonusCoins      *int `json:"streak_day7_bonus_coins"`
+	StreakDay30Bonus          *int `json:"streak_day30_bonus_coins"`
+	EventRewardMaxCoins       *int `json:"event_reward_max_coins"`
+	FansartAuthorSharePercent *int `json:"fansart_author_share_percent"`
 }
 
 // patchPlatformSettings: PATCH /admin/rates (super_admin only —
@@ -276,16 +277,17 @@ func (s *server) patchPlatformSettings(w http.ResponseWriter, r *http.Request) {
 		body.UnlockDefaultCost = body.UnlockCostCoins
 	}
 	fields := map[string]*int{
-		"platform_fee_percent":      body.PlatformFeePercent,
-		"checkin_reward_coins":      body.CheckinRewardCoins,
-		"reading_reward_coins":      body.ReadingRewardCoins,
-		"reading_daily_cap_coins":   body.ReadingDailyCapCoins,
-		"referral_inviter_coins":    body.ReferralInviterCoins,
-		"referral_invitee_coins":    body.ReferralInviteeCoins,
-		"streak_day7_bonus_coins":   body.StreakDay7BonusCoins,
-		"streak_day30_bonus_coins":  body.StreakDay30Bonus,
-		"unlock_default_cost_coins": body.UnlockDefaultCost,
-		"event_reward_max_coins":    body.EventRewardMaxCoins,
+		"platform_fee_percent":         body.PlatformFeePercent,
+		"checkin_reward_coins":         body.CheckinRewardCoins,
+		"reading_reward_coins":         body.ReadingRewardCoins,
+		"reading_daily_cap_coins":      body.ReadingDailyCapCoins,
+		"referral_inviter_coins":       body.ReferralInviterCoins,
+		"referral_invitee_coins":       body.ReferralInviteeCoins,
+		"streak_day7_bonus_coins":      body.StreakDay7BonusCoins,
+		"streak_day30_bonus_coins":     body.StreakDay30Bonus,
+		"unlock_default_cost_coins":    body.UnlockDefaultCost,
+		"event_reward_max_coins":       body.EventRewardMaxCoins,
+		"fansart_author_share_percent": body.FansartAuthorSharePercent,
 	}
 	changed := map[string]any{}
 	for name, v := range fields {

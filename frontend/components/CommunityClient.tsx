@@ -26,8 +26,10 @@ import {
   mergePostPage,
   postImageProblem,
   type CommunityPost,
+  type PostKind,
 } from "@/lib/posts";
 import { createPost, fetchPost, fetchPosts, uploadPostImage } from "@/lib/postsApi";
+import { newFeedSeed } from "@/lib/feedRank";
 
 const PAGE_SIZE = 20;
 
@@ -98,23 +100,33 @@ export function CommunityClient() {
   const [novelSearching, setNovelSearching] = useState(false);
   const [novelSearchError, setNovelSearchError] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [postKind, setPostKind] = useState<PostKind>("post");
+  const [isAdult, setIsAdult] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerError, setComposerError] = useState("");
   const [composerNotice, setComposerNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const feedRequestRef = useRef(0);
+  // Seed variasi feed: baru tiap refresh/muat ulang, sama selama
+  // pagination satu sesi supaya tidak duplikat/lompat.
+  const feedSeedRef = useRef("");
   const novelSearchRef = useRef(0);
 
   const loadFirst = useCallback(
     async (deepId: string | null) => {
       const request = ++feedRequestRef.current;
+      feedSeedRef.current = newFeedSeed();
       setPosts(null);
       setLoadError(false);
       setMoreError(false);
       setDeepMissing(false);
       try {
         const [page, deepPost] = await Promise.all([
-          fetchPosts({ limit: PAGE_SIZE, offset: 0 }),
+          fetchPosts({
+            limit: PAGE_SIZE,
+            offset: 0,
+            seed: feedSeedRef.current,
+          }),
           deepId
             ? fetchPost(deepId).catch((err: unknown) => {
                 if (err instanceof ApiError && err.status === 404) return null;
@@ -194,6 +206,7 @@ export function CommunityClient() {
       const page = await fetchPosts({
         limit: PAGE_SIZE,
         offset: feedOffset,
+        seed: feedSeedRef.current,
       });
       setFeedOffset((prev) => prev + page.items.length);
       setPosts((prev) => mergePostPage(prev ?? [], page.items));
@@ -231,6 +244,17 @@ export function CommunityClient() {
       setComposerError(t["post.emptyBody"]);
       return;
     }
+    if (postKind !== "post" && !imageFile && !uploadedImageUrl) {
+      setComposerOpen(true);
+      setComposerError(t["post.fanworkImageRequired"]);
+      return;
+    }
+    if (postKind !== "post" && !attachedNovel) {
+      setComposerOpen(true);
+      setComposerError(t["post.fanworkNovelRequired"]);
+      setNovelPanelOpen(true);
+      return;
+    }
     setPosting(true);
     setComposerError("");
     setComposerNotice("");
@@ -253,10 +277,14 @@ export function CommunityClient() {
         body: body.trim(),
         imageUrl,
         novelSlug: attachedNovel?.slug ?? null,
+        kind: postKind,
+        isAdult: isAdult && imageUrl !== null,
       });
       setPosts((prev) => mergePostPage([post], prev ?? []));
       setBody("");
       removeImage();
+      setPostKind("post");
+      setIsAdult(false);
       setAttachedNovel(null);
       setNovelPanelOpen(false);
       setNovelQuery("");
@@ -276,6 +304,8 @@ export function CommunityClient() {
   // for long writing + attachments. Content forces it open.
   const composerExpanded =
     composerOpen ||
+    postKind !== "post" ||
+    isAdult ||
     body.length > 0 ||
     imagePreview !== null ||
     attachedNovel !== null ||
@@ -394,6 +424,57 @@ export function CommunityClient() {
             aria-label={t["post.addImage"]}
             onChange={(e) => pickImage(e.target.files?.[0] ?? null)}
           />
+
+          {composerExpanded && (
+            <div className="mt-3">
+              <div
+                role="group"
+                aria-label={t["post.kindLabel"]}
+                className="flex flex-wrap gap-2"
+              >
+                {(
+                  [
+                    ["post", t["post.kindPost"]],
+                    ["fansart", t["post.kindFansart"]],
+                    ["cosplay", t["post.kindCosplay"]],
+                  ] as [PostKind, string][]
+                ).map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-pressed={postKind === kind}
+                    onClick={() => setPostKind(kind)}
+                    className={`min-h-[40px] rounded-full px-4 text-sm font-bold transition-colors ${
+                      postKind === kind
+                        ? "bg-ice-deep text-white dark:bg-ice dark:text-graphite"
+                        : "border border-ink/15 text-ink/70 hover:border-ice-deep/50 dark:border-white/15 dark:text-white/70"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {postKind !== "post" && (
+                <p className="aks-meta mt-2">{t["post.fanworkHint"]}</p>
+              )}
+              <label className="mt-3 flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-ink/10 px-3.5 py-3 dark:border-white/10">
+                <input
+                  type="checkbox"
+                  checked={isAdult}
+                  onChange={(e) => setIsAdult(e.target.checked)}
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-[#0369a1]"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-ink dark:text-white">
+                    {t["post.adultToggle"]}
+                  </span>
+                  <span className="aks-meta block">
+                    {t["post.adultToggleHint"]}
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
 
           {imagePreview && (
             <div className="relative mt-3 overflow-hidden rounded-lg border border-ink/10 dark:border-white/10">

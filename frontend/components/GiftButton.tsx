@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 import { Alert, Modal } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
 import { sendGift } from "@/lib/api";
+import { giftPost } from "@/lib/postsApi";
 import { formatCount, useI18n } from "@/lib/i18n";
 
 const PRESETS = [10, 50, 100, 500];
@@ -65,12 +66,15 @@ export function GiftButton({
   novelSlug,
   authorId,
   authorName,
+  postId,
   className = "aks-btn-secondary whitespace-nowrap",
   iconOnlyMobile = false,
 }: {
   novelSlug?: string;
   authorId?: string;
   authorName?: string;
+  /** Fansart/cosplay post gift: split creator/novel author/platform server-side. */
+  postId?: string;
   className?: string;
   /** HP: icon only (full aria-label); desktop: icon + label. */
   iconOnlyMobile?: boolean;
@@ -104,10 +108,15 @@ export function GiftButton({
     setBusy(true);
     setError("");
     try {
-      const res = await sendGift({
-        novelSlug, authorId, amount, message: message.trim(),
-        idempotencyKey: idemRef.current,
-      });
+      const res = postId
+        ? await giftPost(postId, {
+            amount, message: message.trim(),
+            idempotencyKey: idemRef.current,
+          })
+        : await sendGift({
+            novelSlug, authorId, amount, message: message.trim(),
+            idempotencyKey: idemRef.current,
+          });
       setBalance(res.balance);
       setDone(true);
     } catch (err) {
@@ -187,9 +196,13 @@ export function GiftButton({
                   : `Gift of ${fmt(amount)} coins sent`}
               </p>
               <p className="aks-meta mt-1">
-                {id
-                  ? "Penulis menerima notifikasi hadiah ini."
-                  : "The author has been notified of this gift."}
+                {postId
+                  ? id
+                    ? "Hadiah dibagi ke pembuat, penulis novel asal, dan platform."
+                    : "The gift is shared with the creator, the source novel's author, and the platform."
+                  : id
+                    ? "Penulis menerima notifikasi hadiah ini."
+                    : "The author has been notified of this gift."}
               </p>
               {knownBalance !== null && (
                 <p className="aks-meta mt-3">
@@ -295,6 +308,13 @@ export function GiftButton({
                 </p>
               )}
 
+              {postId && (
+                <p className="aks-meta mt-3">
+                  {id
+                    ? "Hadiah dibagi: pembuat menerima bagian terbesar, penulis novel asal ikut menerima, sisanya biaya platform."
+                    : "The gift is split: the creator receives the largest share, the source novel's author also receives a share, and the rest is the platform fee."}
+                </p>
+              )}
               <label className="aks-label mt-3" htmlFor="gift-message">
                 {id ? "Pesan (opsional)" : "Message (optional)"}
               </label>

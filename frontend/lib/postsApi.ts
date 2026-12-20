@@ -19,6 +19,7 @@ import {
   type AdminPostReport,
   type CommunityPost,
   type PostComment,
+  type PostKind,
   type PostPage,
   type PostReportAction,
 } from "./posts";
@@ -28,6 +29,7 @@ export type {
   CommunityPost,
   PostAuthor,
   PostComment,
+  PostKind,
   PostNovel,
   PostPage,
   PostReportAction,
@@ -76,12 +78,19 @@ export async function fetchPosts(input: {
   offset?: number;
   authorId?: string;
   q?: string;
+  novelId?: string;
+  kind?: PostKind | "fanwork";
+  /** Feed variation seed: same seed = stable pagination. */
+  seed?: string;
 }): Promise<PostPage<CommunityPost>> {
   const params = new URLSearchParams();
   params.set("limit", String(input.limit ?? 20));
   params.set("offset", String(input.offset ?? 0));
   if (input.authorId) params.set("author_id", input.authorId);
   if (input.q?.trim()) params.set("q", input.q.trim());
+  if (input.novelId) params.set("novel_id", input.novelId);
+  if (input.kind) params.set("kind", input.kind);
+  if (input.seed) params.set("seed", input.seed);
   const data = await publicRead<unknown>(`/api/v1/posts?${params}`);
   const page = toPostPage(data, "posts", toCommunityPost);
   return { ...page, items: page.items.map(resolvePostUrls) };
@@ -111,6 +120,8 @@ export async function createPost(input: {
   body: string;
   imageUrl?: string | null;
   novelSlug?: string | null;
+  kind?: PostKind;
+  isAdult?: boolean;
 }): Promise<CommunityPost> {
   const data = await authFetch<{ post?: unknown }>("/api/v1/posts", {
     method: "POST",
@@ -118,6 +129,8 @@ export async function createPost(input: {
       body: input.body,
       ...(input.imageUrl ? { image_url: input.imageUrl } : {}),
       ...(input.novelSlug ? { novel_slug: input.novelSlug } : {}),
+      ...(input.kind && input.kind !== "post" ? { kind: input.kind } : {}),
+      ...(input.isAdult ? { is_adult: true } : {}),
     }),
   });
   const post = toCommunityPost(data.post ?? data);
@@ -207,6 +220,25 @@ export async function reportPost(
       ...(input.commentId ? { comment_id: input.commentId } : {}),
     }),
   });
+}
+
+/** Gift a fansart/cosplay post; split is server-side. */
+export async function giftPost(
+  postId: string,
+  input: { amount: number; message?: string; idempotencyKey: string },
+): Promise<{ balance: number; granted: boolean }> {
+  const data = await authFetch<{ balance: number; granted: boolean }>(
+    `/api/v1/posts/${encodeURIComponent(postId)}/gift`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        amount: input.amount,
+        message: input.message ?? "",
+        idempotency_key: input.idempotencyKey,
+      }),
+    },
+  );
+  return { balance: data.balance, granted: data.granted };
 }
 
 /* ------------------------------------------------------------------ */

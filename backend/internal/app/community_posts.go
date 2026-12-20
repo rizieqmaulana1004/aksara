@@ -62,10 +62,19 @@ type postNovel struct {
 }
 
 type postJSON struct {
-	ID           string     `json:"id"`
-	Author       postAuthor `json:"author"`
-	Body         string     `json:"body"`
+	ID     string     `json:"id"`
+	Author postAuthor `json:"author"`
+	Body   string     `json:"body"`
+	// Kind: post | fansart | cosplay (000078). IsAdult: pembuat
+	// menandai gambar 18+; ImageLocked true bila viewer tidak
+	// berhak membuka (tamu/gate mati) — ImageURL lalu null di
+	// payload, HasImage tetap true supaya UI render blur 18+.
+	Kind         string     `json:"kind"`
+	IsAdult      bool       `json:"is_adult"`
+	HasImage     bool       `json:"has_image"`
+	ImageLocked  bool       `json:"image_locked"`
 	ImageURL     *string    `json:"image_url"`
+	GiftCoins    int64      `json:"gift_coins"`
 	Novel        *postNovel `json:"novel"`
 	Status       string     `json:"status"`
 	LikeCount    int64      `json:"like_count"`
@@ -133,6 +142,10 @@ func creatorActivityExpr(alias string) string {
 // a taken-down/private/deleted novel renders as null, never leaked.
 const postColumns = `
 	p.id::text, p.body, p.image_url, p.status, p.created_at,
+	p.kind, p.is_adult,
+	COALESCE((SELECT -SUM(cl.amount) FROM coin_ledger cl
+	   WHERE cl.kind = 'gift_send' AND cl.ref_type = 'post'
+	     AND cl.ref_id = p.id::text), 0),
 	au.id::text, au.display_name, au.username::text, au.avatar_url,
 	au.role, au.account_type, ` + `CREATOR_EXPR` + `,
 	CASE WHEN n.id IS NOT NULL AND ` + publicNovelPredicate + ` THEN n.id::text END,
@@ -168,7 +181,11 @@ func postSelectSQL() string {
 
 type rowScanner interface{ Scan(dest ...any) error }
 
-func scanPost(row rowScanner) (postJSON, error) {
+// scanPost: viewer decides the 18+ image gate. Entitled =
+// staff (moderasi), the post author, or a signed-in viewer with
+// the adult gate on. Everyone else gets image_url=null +
+// image_locked=true, never the raw URL.
+func scanPost(row rowScanner, v postViewer) (postJSON, error) {
 	var p postJSON
 	var role string
 	var accountType *string
@@ -176,6 +193,7 @@ func scanPost(row rowScanner) (postJSON, error) {
 	var novelID, slug, title, cover, authorName, genre *string
 	var novelLikes, novelReads *int64
 	err := row.Scan(&p.ID, &p.Body, &p.ImageURL, &p.Status, &p.CreatedAt,
+		&p.Kind, &p.IsAdult, &p.GiftCoins,
 		&p.Author.ID, &p.Author.DisplayName, &p.Author.Username,
 		&p.Author.AvatarURL, &role, &accountType, &creator,
 		&novelID, &slug, &title, &cover, &authorName, &genre,
@@ -184,6 +202,12 @@ func scanPost(row rowScanner) (postJSON, error) {
 		&p.ShareCount)
 	if err != nil {
 		return p, err
+	}
+	p.HasImage = p.ImageURL != nil
+	if p.IsAdult && p.HasImage && !v.staff && !v.showAdult &&
+		p.Author.ID != v.id {
+		p.ImageURL = nil
+		p.ImageLocked = true
 	}
 	p.Author.Classification = classifyUser(role, accountType, nil)
 	if creator && p.Author.Classification == "reader" {
@@ -220,10 +244,24 @@ func adultGateExpr(viewerPh, showAdultPh, staffPh string) string {
 // strictPostVisible is the public-feed rule: open, author alive and
 // not suspended, adult gate honoured. Used by feed + every write
 // action (like/comment/report can only touch a visible open post).
+// notBlockedExpr: blokir user (chat_blocks) juga berlaku di
+// Komunitas — post penulis yang diblokir/diblokir penulis tidak
+// tampil, kecuali staff (moderasi) dan post sendiri.
+func notBlockedExpr(viewerPh, staffPh string) string {
+	return `(` + staffPh + ` OR ` + viewerPh + `::uuid IS NULL
+		OR p.author_id = ` + viewerPh + `::uuid
+		OR NOT EXISTS (SELECT 1 FROM chat_blocks cb
+		    WHERE (cb.blocker_id = ` + viewerPh + `::uuid
+		           AND cb.blocked_id = p.author_id)
+		       OR (cb.blocker_id = p.author_id
+		           AND cb.blocked_id = ` + viewerPh + `::uuid)))`
+}
+
 func strictPostVisible(viewerPh, showAdultPh, staffPh string) string {
 	return `p.status = 'open' AND au.deleted_at IS NULL
 		AND NOT ` + suspendedExpr("au") + `
-		AND ` + adultGateExpr(viewerPh, showAdultPh, staffPh)
+		AND ` + adultGateExpr(viewerPh, showAdultPh, staffPh) + `
+		AND ` + notBlockedExpr(viewerPh, staffPh)
 }
 
 // detailPostVisible widens strict for the single-post read: staff
@@ -236,7 +274,8 @@ func detailPostVisible(viewerPh, showAdultPh, staffPh string) string {
 		AND (au.deleted_at IS NULL OR ` + staffPh + `)
 		AND (NOT ` + suspendedExpr("au") + ` OR ` + staffPh + `
 		     OR p.author_id = ` + viewerPh + `::uuid)
-		AND ` + adultGateExpr(viewerPh, showAdultPh, staffPh)
+		AND ` + adultGateExpr(viewerPh, showAdultPh, staffPh) + `
+		AND ` + notBlockedExpr(viewerPh, staffPh)
 }
 
 func parseLimitOffset(w http.ResponseWriter, r *http.Request, def, max int) (limit, offset int, ok bool) {
@@ -285,25 +324,67 @@ func (s *server) uploadPostImage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"image_url": path})
 }
 
-// servePostImage: GET /uploads/posts/{name} — public, immutable.
+// servePostImage: GET /uploads/posts/{name}. Gambar post biasa
+// publik immutable; gambar yang dirujuk post 18+ hanya dilayani
+// ke staff, penulis post, atau user login dengan gate dewasa
+// menyala — URL asli yang bocor pun tidak bisa dibuka tamu/gate
+// mati. Cache immutable hanya untuk yang publik: respons 18+
+// private/no-store supaya tidak nyangkut di cache bersama.
 func (s *server) servePostImage(w http.ResponseWriter, r *http.Request) {
+	name := chi.URLParam(r, "name")
+	if postImageRe.MatchString("/uploads/posts/"+name) && s.pool != nil {
+		var adultAuthor string
+		err := s.pool.QueryRow(r.Context(), `
+			SELECT author_id::text FROM posts
+			 WHERE image_url = $1 AND is_adult
+			 ORDER BY created_at DESC LIMIT 1`,
+			"/uploads/posts/"+name).Scan(&adultAuthor)
+		if err == nil {
+			v := viewerOf(r)
+			if !v.staff && !v.showAdult && v.id != adultAuthor {
+				writeError(w, http.StatusForbidden, "adult_content_locked")
+				return
+			}
+			s.serveUploadedImageCache(w, r, "posts", "private, no-store")
+			return
+		}
+	}
 	s.serveUploadedImage(w, r, "posts")
 }
 
-// createPost: POST /posts {body, image_url?, novel_slug?}
+// createPost: POST /posts {body, image_url?, novel_slug?,
+// kind?: post|fansart|cosplay, is_adult?: bool}. Fansart/cosplay
+// wajib gambar + lampiran novel asal (juga CHECK di DB 000078).
 func (s *server) createPost(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body struct {
 		Body      string `json:"body"`
 		ImageURL  string `json:"image_url"`
 		NovelSlug string `json:"novel_slug"`
+		Kind      string `json:"kind"`
+		IsAdult   bool   `json:"is_adult"`
 	}
 	if !decodeStrict(w, r, &body, 16384, false) {
 		return
 	}
 	text := strings.TrimSpace(body.Body)
+	kind := strings.ToLower(strings.TrimSpace(body.Kind))
+	if kind == "" {
+		kind = "post"
+	}
+	if kind != "post" && kind != "fansart" && kind != "cosplay" {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
 	if utf8.RuneCountInString(text) > 2000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	linkHost, suspicious := validateCommunityLinks(text)
+	if suspicious != "" {
+		s.flagCommunitySpam(r.Context(), u.ID, "suspicious_link",
+			map[string]any{"host": linkHost, "reason": suspicious})
+		writeError(w, http.StatusBadRequest, "suspicious_link")
 		return
 	}
 	var imageURL any
@@ -316,6 +397,10 @@ func (s *server) createPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if text == "" && imageURL == nil {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if kind != "post" && imageURL == nil {
+		writeError(w, http.StatusBadRequest, "fanwork_image_required")
 		return
 	}
 	var novelID any
@@ -337,6 +422,10 @@ func (s *server) createPost(w http.ResponseWriter, r *http.Request) {
 		}
 		novelID = id
 	}
+	if kind != "post" && novelID == nil {
+		writeError(w, http.StatusBadRequest, "fanwork_novel_required")
+		return
+	}
 
 	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
@@ -352,26 +441,37 @@ func (s *server) createPost(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	var day, burst, dupes int
+	var day, burst, dupes, linkRepeats int
 	if err := tx.QueryRow(ctx, `
 		SELECT COUNT(*) FILTER (WHERE created_at > now() - interval '24 hours'),
 		       COUNT(*) FILTER (WHERE created_at > now() - interval '1 minute'),
 		       COUNT(*) FILTER (WHERE body = $2 AND $2 <> ''
+		                          AND created_at > now() - interval '1 hour'),
+		       COUNT(*) FILTER (WHERE $3 <> '' AND body ILIKE '%' || $3 || '%'
 		                          AND created_at > now() - interval '1 hour')
-		  FROM posts WHERE author_id = $1`, u.ID, text).
-		Scan(&day, &burst, &dupes); err != nil {
+		  FROM posts WHERE author_id = $1`, u.ID, text, linkHost).
+		Scan(&day, &burst, &dupes, &linkRepeats); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if day >= 10 || burst >= 3 || dupes >= 3 {
+	// Akun baru (<24 jam) dibatasi lebih ketat: 3/hari, 1/menit.
+	dayCap, burstCap := 10, 3
+	if s.accountIsNew(ctx, u.ID) {
+		dayCap, burstCap = 3, 1
+	}
+	if day >= dayCap || burst >= burstCap || dupes >= 3 || linkRepeats >= 3 {
+		s.flagCommunitySpam(ctx, u.ID, "post_rate_limited",
+			map[string]any{"day": day, "burst": burst,
+				"dupes": dupes, "link_repeats": linkRepeats,
+				"link_host": linkHost})
 		writeError(w, http.StatusTooManyRequests, "post_rate_limited")
 		return
 	}
 	var postID string
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO posts (author_id, body, image_url, novel_id)
-		VALUES ($1, $2, $3, $4) RETURNING id::text`,
-		u.ID, text, imageURL, novelID).Scan(&postID); err != nil {
+		INSERT INTO posts (author_id, body, image_url, novel_id, kind, is_adult)
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::text`,
+		u.ID, text, imageURL, novelID, kind, body.IsAdult && imageURL != nil).Scan(&postID); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -392,10 +492,12 @@ func (s *server) loadPost(ctx context.Context, v postViewer, id string) (postJSO
 	return scanPost(s.pool.QueryRow(ctx,
 		postSelectSQL()+` WHERE p.id = $2 AND `+
 			detailPostVisible("$1", "$3", "$4"),
-		v.arg(), id, v.showAdult, v.staff))
+		v.arg(), id, v.showAdult, v.staff), v)
 }
 
-// listPosts: GET /posts?limit&offset&author_id=&q= — public feed
+// listPosts: GET /posts?limit&offset&author_id=&q=&novel_id=&kind=
+// — public feed; novel_id+kind=fanwork feeds the novel-detail
+// Fansart section (fansart+cosplay of one novel).
 // (guests read; adult gate treats guests as opted out).
 func (s *server) listPosts(w http.ResponseWriter, r *http.Request) {
 	limit, offset, ok := parseLimitOffset(w, r, 20, 50)
@@ -415,12 +517,36 @@ func (s *server) listPosts(w http.ResponseWriter, r *http.Request) {
 		}
 		authorID = raw
 	}
+	var novelID any
+	if raw := strings.TrimSpace(r.URL.Query().Get("novel_id")); raw != "" {
+		if !uuidRe.MatchString(raw) {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		novelID = raw
+	}
+	seed := strings.TrimSpace(r.URL.Query().Get("seed"))
+	if len(seed) > 64 {
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+	kind := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
+	if kind != "" && kind != "post" && kind != "fansart" &&
+		kind != "cosplay" && kind != "fanwork" {
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
 	v := viewerOf(r)
 	where := strictPostVisible("$1", "$2", "$3") + `
 		AND ($4::uuid IS NULL OR p.author_id = $4::uuid)
 		AND ($5 = '%%' OR p.body ILIKE $5 OR au.display_name ILIKE $5
-		     OR (n.title ILIKE $5 AND ` + publicNovelPredicate + `))`
-	args := []any{v.arg(), v.showAdult, v.staff, authorID, chatLikePattern(q)}
+		     OR (n.title ILIKE $5 AND ` + publicNovelPredicate + `))
+		AND ($6::uuid IS NULL OR p.novel_id = $6::uuid)
+		AND ($7 = '' OR p.kind = $7
+		     OR ($7 = 'fanwork' AND p.kind IN ('fansart', 'cosplay')))
+		AND $8::text IS NOT NULL`
+	args := []any{v.arg(), v.showAdult, v.staff, authorID, chatLikePattern(q),
+		novelID, kind, seed}
 
 	var total int64
 	if err := s.pool.QueryRow(r.Context(),
@@ -428,9 +554,27 @@ func (s *server) listPosts(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Algoritma feed (Rizieq 2026-12-20): feed umum berbobot
+	// kesegaran + interaksi + jitter ber-seed per refresh, jadi
+	// urutan tidak basi sama persis tiap muat ulang, post baru
+	// naik, yang ramai tetap bertahan sebentar. Seed sama dalam
+	// satu sesi muat = pagination stabil. Profil/pencarian/
+	// section fansart tetap kronologis deterministik.
+	orderBy := `p.created_at DESC, p.id DESC`
+	if authorID == nil && novelID == nil && q == "" && seed != "" {
+		orderBy = `(
+			(5 + ln(1
+				+ 3 * (SELECT COUNT(*) FROM post_likes pl2 WHERE pl2.post_id = p.id)
+				+ 5 * (SELECT COUNT(*) FROM post_comments pc2
+				        WHERE pc2.post_id = p.id AND pc2.status = 'open')
+				+ 4 * p.share_count))
+			* exp(-EXTRACT(EPOCH FROM (now() - p.created_at)) / 3600 / 72)
+			+ 2.5 * (abs(hashtext($8::text || p.id::text)) % 1000) / 1000.0
+		) DESC, p.created_at DESC, p.id DESC`
+	}
 	rows, err := s.pool.Query(r.Context(),
 		postSelectSQL()+` WHERE `+where+`
-		 ORDER BY p.created_at DESC, p.id DESC LIMIT $6 OFFSET $7`,
+		 ORDER BY `+orderBy+` LIMIT $9 OFFSET $10`,
 		append(args, limit, offset)...)
 	if err != nil {
 		s.serverError(w, err)
@@ -439,7 +583,7 @@ func (s *server) listPosts(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	posts := []postJSON{}
 	for rows.Next() {
-		post, err := scanPost(rows)
+		post, err := scanPost(rows, v)
 		if err != nil {
 			s.serverError(w, err)
 			return
@@ -797,6 +941,13 @@ func (s *server) createPostComment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	linkHost, suspicious := validateCommunityLinks(text)
+	if suspicious != "" {
+		s.flagCommunitySpam(r.Context(), u.ID, "suspicious_link",
+			map[string]any{"host": linkHost, "reason": suspicious})
+		writeError(w, http.StatusBadRequest, "suspicious_link")
+		return
+	}
 	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -809,18 +960,28 @@ func (s *server) createPostComment(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	var burst, dupes, day int
+	var burst, dupes, day, linkRepeats int
 	if err := tx.QueryRow(ctx, `
 		SELECT COUNT(*) FILTER (WHERE created_at > now() - interval '1 minute'),
 		       COUNT(*) FILTER (WHERE body = $2
 		                          AND created_at > now() - interval '5 minutes'),
-		       COUNT(*) FILTER (WHERE created_at > now() - interval '24 hours')
-		  FROM post_comments WHERE author_id = $1`, u.ID, text).
-		Scan(&burst, &dupes, &day); err != nil {
+		       COUNT(*) FILTER (WHERE created_at > now() - interval '24 hours'),
+		       COUNT(*) FILTER (WHERE $3 <> '' AND body ILIKE '%' || $3 || '%'
+		                          AND created_at > now() - interval '1 hour')
+		  FROM post_comments WHERE author_id = $1`, u.ID, text, linkHost).
+		Scan(&burst, &dupes, &day, &linkRepeats); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if burst >= 10 || dupes >= 3 || day >= 100 {
+	burstCap, dayCap := 10, 100
+	if s.accountIsNew(ctx, u.ID) {
+		burstCap, dayCap = 3, 30
+	}
+	if burst >= burstCap || dupes >= 3 || day >= dayCap || linkRepeats >= 3 {
+		s.flagCommunitySpam(ctx, u.ID, "comment_rate_limited",
+			map[string]any{"day": day, "burst": burst,
+				"dupes": dupes, "link_repeats": linkRepeats,
+				"link_host": linkHost})
 		writeError(w, http.StatusTooManyRequests, "comment_rate_limited")
 		return
 	}
@@ -996,6 +1157,8 @@ type postReportJSON struct {
 	Reporter      postAuthor  `json:"reporter"`
 	PostID        string      `json:"post_id"`
 	PostBody      string      `json:"post_body"`
+	PostKind      string      `json:"post_kind"`
+	PostIsAdult   bool        `json:"post_is_adult"`
 	PostImageURL  *string     `json:"post_image_url"`
 	PostStatus    string      `json:"post_status"`
 	PostAuthor    postAuthor  `json:"post_author"`
@@ -1040,7 +1203,7 @@ func (s *server) adminListPostReports(w http.ResponseWriter, r *http.Request) {
 		SELECT r.id::text, r.reason, r.status, r.created_at,
 		       r.resolved_at, r.resolved_by::text,
 		       ru.id::text, ru.display_name, ru.username::text, ru.avatar_url,
-		       p.id::text, p.body, p.image_url, p.status,
+		       p.id::text, p.body, p.kind, p.is_adult, p.image_url, p.status,
 		       au.id::text, au.display_name, au.username::text, au.avatar_url,
 		       pc.id::text, pc.body,
 		       cu.id::text, cu.display_name, cu.username::text, cu.avatar_url
@@ -1066,7 +1229,8 @@ func (s *server) adminListPostReports(w http.ResponseWriter, r *http.Request) {
 			&rep.CreatedAt, &rep.ResolvedAt, &rep.ResolvedBy,
 			&rep.Reporter.ID, &rep.Reporter.DisplayName,
 			&rep.Reporter.Username, &rep.Reporter.AvatarURL,
-			&rep.PostID, &rep.PostBody, &rep.PostImageURL, &rep.PostStatus,
+			&rep.PostID, &rep.PostBody, &rep.PostKind, &rep.PostIsAdult,
+			&rep.PostImageURL, &rep.PostStatus,
 			&rep.PostAuthor.ID, &rep.PostAuthor.DisplayName,
 			&rep.PostAuthor.Username, &rep.PostAuthor.AvatarURL,
 			&rep.CommentID, &rep.CommentBody,
@@ -1291,7 +1455,7 @@ func (s *server) adminListPosts(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	posts := []postJSON{}
 	for rows.Next() {
-		post, err := scanPost(rows)
+		post, err := scanPost(rows, postViewer{id: u.ID, staff: true, showAdult: true})
 		if err != nil {
 			s.serverError(w, err)
 			return

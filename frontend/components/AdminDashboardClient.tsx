@@ -1506,6 +1506,7 @@ const RATE_LABEL_KEYS: Record<RateField, keyof Dict> = {
   streak_day30_bonus_coins: "admx.rateStreakDay30",
   unlock_default_cost_coins: "admx.rateUnlockCost",
   event_reward_max_coins: "admx.rateEventRewardMax",
+  fansart_author_share_percent: "admx.rateFansartAuthorShare",
 };
 
 function RatesSection() {
@@ -1582,7 +1583,13 @@ function RatesSection() {
                   id={`rate-${field}`}
                   type="number"
                   min={0}
-                  max={field === "platform_fee_percent" ? 100 : undefined}
+                  max={
+                    field === "platform_fee_percent"
+                      ? 100
+                      : field === "fansart_author_share_percent"
+                        ? 70
+                        : undefined
+                  }
                   className={inputClass}
                   disabled={!isOwner}
                   value={rates[field] ?? 0}

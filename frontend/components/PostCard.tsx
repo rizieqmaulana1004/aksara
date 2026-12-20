@@ -20,7 +20,8 @@ import {
 import { useConfirm } from "@/components/ConfirmDialog";
 import { ModalShell } from "@/components/ModalShell";
 import { NovelCover } from "@/components/NovelCover";
-import { ApiError, isAdminRole } from "@/lib/api";
+import { CoinIcon, GiftButton } from "@/components/GiftButton";
+import { ApiError, blockChatUser, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, formatDecimal, genreLabel, relativeTime, useI18n } from "@/lib/i18n";
 import type { Genre } from "@/lib/mock";
@@ -127,6 +128,68 @@ function loginHref(): string {
   return `/login?next=${encodeURIComponent(next)}`;
 }
 
+/** Teks user tidak pernah HTML. URL dirender sebagai tautan
+ *  dengan domain tujuan tampil jelas; tautan luar Novelovia
+ *  wajib konfirmasi peringatan phishing sebelum dibuka. */
+function SafeLinkText({ text }: { text: string }) {
+  const { t } = useI18n();
+  const confirm = useConfirm();
+  const parts = text.split(/(\b(?:https?:\/\/|www\.)[^\s<>"']+)/gi);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (!/^(?:https?:\/\/|www\.)/i.test(part)) {
+          return <span key={i}>{part}</span>;
+        }
+        const href = /^www\./i.test(part) ? `https://${part}` : part;
+        let host = "";
+        try {
+          host = new URL(href).hostname;
+        } catch {
+          return <span key={i}>{part}</span>;
+        }
+        const official =
+          host === "novelovia.com" ||
+          host.endsWith(".novelovia.com") ||
+          host === "dunianaskah.my.id" ||
+          host.endsWith(".dunianaskah.my.id") ||
+          host === window.location.hostname;
+        return (
+          <a
+            key={i}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer nofollow ugc"
+            className="font-semibold text-ice-deep underline decoration-ice/50 underline-offset-2 break-all dark:text-ice-bright"
+            onClick={async (e) => {
+              if (official) return;
+              e.preventDefault();
+              const ok = await confirm(
+                t["post.externalLinkBody"].replace("{domain}", host),
+                {
+                  title: t["post.externalLinkTitle"],
+                  confirmLabel: t["post.externalLinkOpen"].replace(
+                    "{domain}",
+                    host,
+                  ),
+                },
+              );
+              if (ok) window.open(href, "_blank", "noopener,noreferrer");
+            }}
+          >
+            {part}
+            {!official && (
+              <span className="ml-1 rounded-full bg-ink/[0.06] px-1.5 py-0.5 align-middle text-[11px] font-bold text-ink/60 no-underline dark:bg-white/[0.08] dark:text-white/60">
+                {host}
+              </span>
+            )}
+          </a>
+        );
+      })}
+    </>
+  );
+}
+
 const menuItemClass =
   "flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors hover:bg-ink/[0.04] dark:text-white/85 dark:hover:bg-white/[0.06] [&>svg]:h-[18px] [&>svg]:w-[18px]";
 
@@ -151,6 +214,7 @@ export function PostCard({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [imageOpen, setImageOpen] = useState(false);
+  const [adultRevealed, setAdultRevealed] = useState(false);
   const [reportTarget, setReportTarget] = useState<
     { commentId?: string } | null
   >(null);
@@ -167,6 +231,7 @@ export function PostCard({
   // A different post in this slot (list refresh) resets local state.
   useEffect(() => {
     setPost(initialPost);
+    setAdultRevealed(false);
     setComments(null);
     setCommentsOpen(defaultCommentsOpen);
     setNotice("");
@@ -319,6 +384,24 @@ export function PostCard({
     }
   }
 
+  async function onBlockAuthor() {
+    setMenuOpen(false);
+    if (!user) return requireLogin();
+    const ok = await confirm(t["post.blockAuthorBody"], {
+      title: t["post.blockAuthorTitle"],
+      destructive: true,
+      confirmLabel: t["post.blockAuthor"],
+    });
+    if (!ok) return;
+    try {
+      await blockChatUser(post.author.id);
+      setNotice(t["post.blockAuthorDone"]);
+      onDeleted?.(post.id);
+    } catch {
+      setError(t["post.deleteError"]);
+    }
+  }
+
   async function onSubmitComment(e: FormEvent) {
     e.preventDefault();
     const body = commentBody.trim();
@@ -404,6 +487,18 @@ export function PostCard({
                   {post.author.displayName}
                 </span>
               )}
+              {post.kind !== "post" && (
+                <span className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                  {post.kind === "fansart"
+                    ? t["post.kindFansart"]
+                    : t["post.kindCosplay"]}
+                </span>
+              )}
+              {post.isAdult && (
+                <span className="shrink-0 rounded-full bg-danger px-2 py-0.5 text-[11px] font-bold text-white">
+                  {t["post.adultBadge"]}
+                </span>
+              )}
             </p>
             <p className="aks-meta truncate">
               {[
@@ -456,6 +551,17 @@ export function PostCard({
                     {t["post.reportPost"]}
                   </button>
                 )}
+                {!post.mine && !isStaff && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void onBlockAuthor()}
+                    className={`${menuItemClass} text-danger hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10`}
+                  >
+                    <Icon>{ICONS.flag}</Icon>
+                    {t["post.blockAuthor"]}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -463,7 +569,7 @@ export function PostCard({
 
         {post.body && (
           <p className="mt-3 whitespace-pre-wrap break-words text-[15px] leading-[1.65] text-ink/90 dark:text-white/90">
-            {post.body}
+            <SafeLinkText text={post.body} />
           </p>
         )}
 
@@ -512,25 +618,83 @@ export function PostCard({
         )}
       </div>
 
-      {post.imageUrl && (
+      {post.hasImage && post.imageLocked && (
+        <div
+          role="img"
+          aria-label={`${t["post.adultLockedTitle"]}. ${t["post.adultLockedHint"]}`}
+          className="flex min-h-[220px] w-full flex-col items-center justify-center gap-2 bg-graphite px-6 py-10 text-center text-white"
+        >
+          <span className="rounded-full bg-danger px-3 py-1 text-sm font-extrabold">
+            {t["post.adultBadge"]}
+          </span>
+          <p className="text-base font-bold">{t["post.adultLockedTitle"]}</p>
+          <p className="max-w-sm text-sm leading-6 text-white/70">
+            {t["post.adultLockedHint"]}
+          </p>
+        </div>
+      )}
+      {post.imageUrl && post.isAdult && !adultRevealed && (
         <button
           type="button"
-          onClick={() => setImageOpen(true)}
-          aria-label={t["post.enlargeImage"]}
-          className="block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
+          onClick={() => setAdultRevealed(true)}
+          aria-label={`${t["post.adultLockedTitle"]}. ${t["post.adultTapToReveal"]}`}
+          className="relative block w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={post.imageUrl}
-            alt={t["post.imageAlt"]}
+            alt=""
+            aria-hidden="true"
             loading="lazy"
-            className="max-h-[520px] w-full bg-ink/[0.03] object-cover dark:bg-white/[0.04]"
+            className="max-h-[520px] w-full scale-110 bg-ink/[0.03] object-cover blur-2xl dark:bg-white/[0.04]"
           />
+          <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-graphite/45 px-6 text-center text-white">
+            <span className="rounded-full bg-danger px-3 py-1 text-sm font-extrabold">
+              {t["post.adultBadge"]}
+            </span>
+            <span className="text-base font-bold">
+              {t["post.adultLockedTitle"]}
+            </span>
+            <span className="text-sm font-semibold text-white/85">
+              {t["post.adultTapToReveal"]}
+            </span>
+          </span>
         </button>
+      )}
+      {post.imageUrl && (!post.isAdult || adultRevealed) && (
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setImageOpen(true)}
+            aria-label={t["post.enlargeImage"]}
+            className="block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={post.imageUrl}
+              alt={t["post.imageAlt"]}
+              loading="lazy"
+              className="max-h-[520px] w-full bg-ink/[0.03] object-cover dark:bg-white/[0.04]"
+            />
+          </button>
+          {post.isAdult && (
+            <button
+              type="button"
+              onClick={() => setAdultRevealed(false)}
+              className="absolute right-3 top-3 min-h-[40px] rounded-full bg-graphite/75 px-3.5 text-[13px] font-bold text-white"
+            >
+              {t["post.adultHide"]}
+            </button>
+          )}
+        </div>
       )}
 
       <div className="px-2 py-1 sm:px-3">
-        <div className="grid grid-cols-3 border-t border-ink/[0.08] dark:border-white/10">
+        <div
+          className={`grid border-t border-ink/[0.08] dark:border-white/10 ${
+            post.kind !== "post" ? "grid-cols-4" : "grid-cols-3"
+          }`}
+        >
           <button
             type="button"
             onClick={() => void onLike()}
@@ -571,7 +735,38 @@ export function PostCard({
               {formatCount(post.shareCount, lang)}
             </span>
           </button>
+          {post.kind !== "post" &&
+            (post.mine || isStaff ? (
+              <span
+                aria-label={t["post.giftCoins"].replace(
+                  "{count}",
+                  formatCount(post.giftCoins, lang),
+                )}
+                className="flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 px-1 text-sm font-semibold text-ink/65 dark:text-white/65"
+              >
+                <CoinIcon className="h-5 w-5 shrink-0" />
+                <span className="tabular-nums">
+                  {formatCount(post.giftCoins, lang)}
+                </span>
+              </span>
+            ) : (
+              <GiftButton
+                iconOnlyMobile
+                postId={post.id}
+                authorId={post.author.id}
+                authorName={post.author.displayName}
+                className="flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-ink/65 transition-colors hover:bg-ink/[0.04] dark:text-white/65 dark:hover:bg-white/[0.06]"
+              />
+            ))}
         </div>
+        {post.kind !== "post" && post.giftCoins > 0 && !post.mine && !isStaff && (
+          <p className="px-2 pb-1 text-center text-[12px] font-medium text-ink/50 dark:text-white/50">
+            {t["post.giftCoins"].replace(
+              "{count}",
+              formatCount(post.giftCoins, lang),
+            )}
+          </p>
+        )}
 
         <div aria-live="polite">
           {notice && (
@@ -654,7 +849,7 @@ export function PostCard({
                         </span>
                       </div>
                       <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink/85 dark:text-white/85">
-                        {comment.body}
+                        <SafeLinkText text={comment.body} />
                       </p>
                       {!isStaff && (
                         <p className="-mb-1 mt-0.5 flex flex-wrap">
@@ -794,6 +989,7 @@ function ReportDialog({
     t["post.reportReasonSpam"],
     t["post.reportReasonHarassment"],
     t["post.reportReasonInappropriate"],
+    t["post.reportReasonAdultUnmarked"],
     t["post.reportReasonPlagiarism"],
     t["post.reportReasonOther"],
   ];

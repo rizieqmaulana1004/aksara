@@ -491,8 +491,17 @@ func TestCommunityAntiSpam(t *testing.T) {
 	setup(t)
 	tok := cpTok()
 
-	// Burst: 3/menit, yang ke-4 ditolak.
-	burstToken, _, _ := register(t, "reader", "id")
+	age := func(user map[string]any) {
+		id, _ := user["id"].(string)
+		if _, err := testPool.Exec(context.Background(),
+			`UPDATE users SET created_at = now() - interval '48 hours'
+			  WHERE id = $1`, id); err != nil {
+			t.Fatalf("age account: %v", err)
+		}
+	}
+	// Burst akun lama: 3/menit, yang ke-4 ditolak.
+	burstToken, _, burstUser := register(t, "reader", "id")
+	age(burstUser)
 	for i := 0; i < 3; i++ {
 		cpCreate(t, burstToken, map[string]any{
 			"body": fmt.Sprintf("burst %s %d", tok, i),
@@ -507,7 +516,8 @@ func TestCommunityAntiSpam(t *testing.T) {
 
 	// Dupe: body sama lebih dari 3x/jam ditolak (backdate 2 menit
 	// per postingan supaya burst tidak ikut campur).
-	dupeToken, _, _ := register(t, "reader", "id")
+	dupeToken, _, dupeUser := register(t, "reader", "id")
+	age(dupeUser)
 	dupeBody := "dupe sama persis " + tok
 	for i := 0; i < 3; i++ {
 		post := cpCreate(t, dupeToken, map[string]any{"body": dupeBody})
@@ -528,6 +538,7 @@ func TestCommunityAntiSpam(t *testing.T) {
 
 	// Cap harian: 10 postingan dalam 24 jam, berikutnya ditolak.
 	capToken, _, capUser := register(t, "reader", "id")
+	age(capUser)
 	capID, _ := capUser["id"].(string)
 	for i := 0; i < 10; i++ {
 		if _, err := testPool.Exec(context.Background(), `
@@ -546,7 +557,8 @@ func TestCommunityAntiSpam(t *testing.T) {
 
 	// Komentar dupe: body sama lebih dari 3x/5 menit ditolak.
 	authorToken, _, _ := register(t, "author", "id")
-	commenterToken, _, _ := register(t, "reader", "id")
+	commenterToken, _, commenterUser := register(t, "reader", "id")
+	age(commenterUser)
 	post := cpCreate(t, authorToken, map[string]any{
 		"body": "target komentar " + tok,
 	})
@@ -562,6 +574,31 @@ func TestCommunityAntiSpam(t *testing.T) {
 	if res.status != 429 || res.body["error"] != "comment_rate_limited" {
 		t.Fatalf("comment dupe 4th: %d %s, want 429 comment_rate_limited",
 			res.status, res.raw)
+	}
+
+	// Akun baru (<24 jam): burst 1/menit.
+	newToken, _, _ := register(t, "reader", "id")
+	cpCreate(t, newToken, map[string]any{"body": "baru pertama " + tok})
+	res = do(t, "POST", "/api/v1/posts", newToken,
+		map[string]any{"body": "baru kedua " + tok})
+	if res.status != 429 || res.body["error"] != "post_rate_limited" {
+		t.Fatalf("new account burst: %d %s, want 429", res.status, res.raw)
+	}
+
+	// Link menyamar domain Novelovia ditolak + sinyal anti-abuse.
+	res = do(t, "POST", "/api/v1/posts", burstToken,
+		map[string]any{"body": "koin gratis https://novelovia-login.com/otp"})
+	if res.status != 400 || res.body["error"] != "suspicious_link" {
+		t.Fatalf("phishing link: %d %s, want 400 suspicious_link",
+			res.status, res.raw)
+	}
+	var flags int
+	burstID, _ := burstUser["id"].(string)
+	if err := testPool.QueryRow(context.Background(), `
+		SELECT COUNT(*) FROM coin_abuse_flags
+		 WHERE user_id = $1 AND reason = 'community_spam_signal'
+		   AND status = 'open'`, burstID).Scan(&flags); err != nil || flags < 1 {
+		t.Fatalf("spam signal flag: flags=%d err=%v", flags, err)
 	}
 }
 

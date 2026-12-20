@@ -16,6 +16,8 @@ import { ReportButton } from "@/components/ReportButton";
 import { AddToReadingListModal } from "@/components/ReadingLists";
 import { SynopsisText } from "@/components/SynopsisText";
 import { fetchNovelAuthed, type NovelDetail } from "@/lib/api";
+import { fetchPosts } from "@/lib/postsApi";
+import type { CommunityPost } from "@/lib/posts";
 import { isTypographicCover, usableCoverUrl } from "@/lib/coverArt";
 import { useAuth } from "@/lib/auth";
 import { isAdultNovel, type Novel } from "@/lib/mock";
@@ -808,6 +810,9 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         )}
       </section>
       </div>
+
+      <FansartSection novelId={novel.id} />
+
       {user && user.id !== novel.author.id && (
         <CreateFanficButton
           novel={novel}
@@ -826,6 +831,80 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         />
       )}
     </div>
+  );
+}
+
+/** Fansart & Cosplay section (Rizieq 2026-12-20): grid gambar
+ *  post fansart/cosplay novel ini, klik ke post di Komunitas
+ *  (gift + report di sana). 18+ terkunci tampil placeholder,
+ *  18+ berhak tampil blur sampai diketuk di post-nya. */
+function FansartSection({ novelId }: { novelId: string }) {
+  const { t } = useI18n();
+  const [posts, setPosts] = useState<CommunityPost[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetchPosts({ novelId, kind: "fanwork", limit: 12, offset: 0 })
+      .then((page) => {
+        if (alive) setPosts(page.items);
+      })
+      .catch(() => {
+        if (alive) setPosts([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [novelId]);
+  if (posts === null || posts.length === 0) return null;
+  return (
+    <section aria-label={t["post.fansartSection"]} className="mt-12 min-w-0">
+      <h2 className="aks-section-title">{t["post.fansartSection"]}</h2>
+      <span
+        aria-hidden="true"
+        className="mt-2 block h-[2px] w-14 rounded-full bg-ice"
+      />
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {posts.map((post) => (
+          <Link
+            key={post.id}
+            href={`/komunitas?post=${encodeURIComponent(post.id)}`}
+            className="group min-w-0 overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10 dark:bg-graphite-surface"
+          >
+            <span className="relative block aspect-[4/3] overflow-hidden bg-graphite">
+              {post.imageUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={post.imageUrl}
+                  alt=""
+                  loading="lazy"
+                  className={`h-full w-full object-cover ${
+                    post.isAdult ? "scale-110 blur-xl" : ""
+                  }`}
+                />
+              ) : (
+                <span className="flex h-full w-full items-center justify-center text-white">
+                  <span className="rounded-full bg-danger px-3 py-1 text-sm font-extrabold">
+                    {t["post.adultBadge"]}
+                  </span>
+                </span>
+              )}
+              <span className="absolute left-2 top-2 rounded-full bg-ice-deep px-2 py-0.5 text-[11px] font-bold text-white">
+                {post.kind === "fansart"
+                  ? t["post.kindFansart"]
+                  : t["post.kindCosplay"]}
+              </span>
+              {post.isAdult && (
+                <span className="absolute right-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11px] font-bold text-white">
+                  {t["post.adultBadge"]}
+                </span>
+              )}
+            </span>
+            <span className="block truncate px-3 py-2.5 text-sm font-semibold text-ink dark:text-white">
+              {post.author.displayName}
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
 

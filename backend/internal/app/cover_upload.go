@@ -248,6 +248,10 @@ func (s *server) serveBanner(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) serveUploadedImage(w http.ResponseWriter, r *http.Request, subdir string) {
+	s.serveUploadedImageCache(w, r, subdir, "public, max-age=31536000, immutable")
+}
+
+func (s *server) serveUploadedImageCache(w http.ResponseWriter, r *http.Request, subdir, cacheControl string) {
 	name := chi.URLParam(r, "name")
 	if !coverNameRe.MatchString(name) {
 		writeError(w, http.StatusNotFound, "not_found")
@@ -282,7 +286,7 @@ func (s *server) serveUploadedImage(w http.ResponseWriter, r *http.Request, subd
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", "inline; filename=\""+name+"\"")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Cache-Control", cacheControl)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }

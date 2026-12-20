@@ -28,11 +28,19 @@ export interface PostNovel {
   likeRating: number | null;
 }
 
+export type PostKind = "post" | "fansart" | "cosplay";
+
 export interface CommunityPost {
   id: string;
   author: PostAuthor;
   body: string;
+  kind: PostKind;
+  isAdult: boolean;
+  hasImage: boolean;
+  /** 18+ image withheld by the server for this viewer. */
+  imageLocked: boolean;
   imageUrl: string | null;
+  giftCoins: number;
   novel: PostNovel | null;
   likeCount: number;
   commentCount: number;
@@ -95,11 +103,18 @@ export function toCommunityPost(raw: unknown): CommunityPost | null {
   if (!id) return null;
   const novelRaw = p.novel ? rec(p.novel) : null;
   const novelSlug = novelRaw ? str(novelRaw.slug) : "";
+  const kind: PostKind =
+    p.kind === "fansart" || p.kind === "cosplay" ? p.kind : "post";
   return {
     id,
     author: toPostAuthor(p.author),
     body: str(p.body),
+    kind,
+    isAdult: p.is_adult === true,
+    hasImage: p.has_image === true || strOrNull(p.image_url) !== null,
+    imageLocked: p.image_locked === true,
     imageUrl: strOrNull(p.image_url),
+    giftCoins: num(p.gift_coins),
     novel:
       novelRaw && novelSlug
         ? {
@@ -233,6 +248,8 @@ export interface AdminPostReport {
   /** Embedded post snapshot when the backend includes one. */
   post: CommunityPost | null;
   commentBody: string;
+  postKind: PostKind;
+  postIsAdult: boolean;
 }
 
 export function toAdminPostReport(raw: unknown): AdminPostReport | null {
@@ -256,6 +273,11 @@ export function toAdminPostReport(raw: unknown): AdminPostReport | null {
     createdAt: str(r.created_at),
     post,
     commentBody: comment ? str(comment.body) : str(r.comment_body),
+    postKind:
+      r.post_kind === "fansart" || r.post_kind === "cosplay"
+        ? r.post_kind
+        : (post?.kind ?? "post"),
+    postIsAdult: r.post_is_adult === true || post?.isAdult === true,
   };
 }
 

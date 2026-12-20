@@ -78,11 +78,21 @@ function PostSnapshot({ post }: { post: CommunityPost }) {
             {post.author.username ? `@${post.author.username}` : post.author.id}
           </span>
         </span>
-        {post.status && (
-          <span className="ml-auto shrink-0">
-            <StatusBadge status={post.status} />
-          </span>
-        )}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {post.kind !== "post" && (
+            <span className="aks-badge bg-ice-soft normal-case tracking-normal text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+              {post.kind === "fansart"
+                ? t["post.kindFansart"]
+                : t["post.kindCosplay"]}
+            </span>
+          )}
+          {post.isAdult && (
+            <span className="aks-badge bg-danger normal-case tracking-normal text-white">
+              {t["post.adultBadge"]}
+            </span>
+          )}
+          {post.status && <StatusBadge status={post.status} />}
+        </span>
       </div>
       <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-ink/85 dark:text-white/85">
         {post.body || t["post.adminNoBody"]}
@@ -302,6 +312,18 @@ export function AdminPostReportsSection() {
               : t["post.adminPostReport"]}
           </span>
           <StatusBadge status={report.status} />
+          {report.postKind !== "post" && (
+            <span className="aks-badge bg-ice-soft normal-case tracking-normal text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+              {report.postKind === "fansart"
+                ? t["post.kindFansart"]
+                : t["post.kindCosplay"]}
+            </span>
+          )}
+          {report.postIsAdult && (
+            <span className="aks-badge bg-danger normal-case tracking-normal text-white">
+              {t["post.adultBadge"]}
+            </span>
+          )}
           <span className="aks-meta">
             {formatAdminDate(report.createdAt, lang)}
           </span>

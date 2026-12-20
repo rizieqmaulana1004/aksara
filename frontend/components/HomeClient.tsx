@@ -43,6 +43,7 @@ import {
 import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
 import type { Genre, HomeFeed, Novel } from "@/lib/mock";
 import { genreOptionsFromFacets, tagLabel, type TagFacet } from "@/lib/tags";
+import { newFeedSeed, varyNovelOrder } from "@/lib/feedRank";
 
 interface HomeClientProps {
   feed: HomeFeed;
@@ -256,6 +257,13 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
     document.title = t.homeTabTitle;
   }, [t]);
   const { user } = useAuth();
+  // Seed variasi Beranda: kosong saat SSR/hydration, diisi sekali
+  // setelah mount — tiap refresh urutan rekomendasi/grid bergeser
+  // berbobot kesegaran+interaksi. Peringkat resmi tidak disentuh.
+  const [feedSeed, setFeedSeed] = useState("");
+  useEffect(() => {
+    setFeedSeed(newFeedSeed());
+  }, []);
 
   // SSR is anonymous, so 18+ stories are absent from the props. A
   // viewer who opted in to adult content re-fetches feed/catalog in
@@ -398,16 +406,28 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
   const renderedSections = homeSections
     .filter((section) => section.isVisible)
     .map((section) => {
-      const candidatesForSection = sortByRankMetric(
-        section,
-        sectionNovels[section.id] ?? resolveFromPools(section, pools),
-      );
       const exempt =
         section.kind === "ranking" ||
         section.sourceType === "manual" ||
         section.sourceType === "contest" ||
         section.displayStyle === "rows" ||
         section.displayStyle === "podium";
+      const sorted = sortByRankMetric(
+        section,
+        sectionNovels[section.id] ?? resolveFromPools(section, pools),
+      );
+      // Manual pins (novelSlugs) stay first; the automatic fill
+      // varies per refresh. Ranked/official sections exempt.
+      const candidatesForSection =
+        exempt || !feedSeed
+          ? sorted
+          : [
+              ...sorted.filter((n) => section.novelSlugs.includes(n.slug)),
+              ...varyNovelOrder(
+                sorted.filter((n) => !section.novelSlugs.includes(n.slug)),
+                `${feedSeed}:${section.id}`,
+              ),
+            ];
       const picked: Novel[] = [];
       for (const novel of candidatesForSection) {
         if (picked.length >= section.itemLimit) break;
@@ -545,7 +565,10 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
         const data = recommendations.data;
         if (data.basis !== "personal") return null;
         const heroIds = new Set(heroNovels.map((n) => n.id));
-        const novels = data.novels.filter((n) => !heroIds.has(n.id));
+        const novels = varyNovelOrder(
+          data.novels.filter((n) => !heroIds.has(n.id)),
+          feedSeed ? `${feedSeed}:untuk-kamu` : "",
+        );
         if (novels.length < 4) return null;
         const genres = data.basedOnGenres
           .map((genre) => genreLabel(t, genre as Genre))

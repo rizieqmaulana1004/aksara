@@ -150,3 +150,25 @@ test("admin reports normalize defensively + resolve bodies", () => {
   });
   assert.deepEqual(adminPostStatusBody("hidden"), { status: "hidden" });
 });
+
+test("fansart/cosplay + adult lock normalization", () => {
+  const locked = toCommunityPost({
+    ...wirePost,
+    kind: "fansart",
+    is_adult: true,
+    image_url: null,
+    has_image: true,
+    image_locked: true,
+    gift_coins: 25,
+  });
+  assert.equal(locked?.kind, "fansart");
+  assert.equal(locked?.isAdult, true);
+  assert.equal(locked?.imageUrl, null);
+  assert.equal(locked?.hasImage, true);
+  assert.equal(locked?.imageLocked, true);
+  assert.equal(locked?.giftCoins, 25);
+  const plain = toCommunityPost(wirePost);
+  assert.equal(plain?.kind, "post");
+  assert.equal(plain?.isAdult, false);
+  assert.equal(plain?.giftCoins, 0);
+});
