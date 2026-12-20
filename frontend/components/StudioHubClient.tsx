@@ -136,7 +136,13 @@ interface HubRole {
 
 // Masuk Studio card icons — same flat stroke language as AppShell
 // nav icons (24 viewBox, 1.75 stroke, currentColor).
-function HubRoleIcon({ section }: { section: StudioRole | "marketplace" }) {
+function HubRoleIcon({
+  section,
+  className = "h-12 w-12 shrink-0 sm:h-16 sm:w-16 lg:h-11 lg:w-11 xl:h-14 xl:w-14",
+}: {
+  section: StudioRole | "marketplace";
+  className?: string;
+}) {
   const paths: Record<StudioRole | "marketplace", ReactNode> = {
     writer: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
     editor: (
@@ -177,7 +183,7 @@ function HubRoleIcon({ section }: { section: StudioRole | "marketplace" }) {
       strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-12 w-12 shrink-0 sm:h-16 sm:w-16 lg:h-11 lg:w-11 xl:h-14 xl:w-14"
+      className={className}
     >
       {paths[section]}
     </svg>
@@ -384,6 +390,8 @@ export function StudioHubClient({
   const [fanficOffers, setFanficOffers] = useState<FanficOffer[]>([]);
   const [scheduled, setScheduled] = useState<ScheduledChapter[]>([]);
   const [monthEarnings, setMonthEarnings] = useState<number | null>(null);
+  const [openJobsCount, setOpenJobsCount] = useState<number | null>(null);
+  const [showOtherRoles, setShowOtherRoles] = useState(false);
   const navigateWriter = useCallback((loc: WriterLocation) => {
     setWriterLoc(loc);
     window.history.pushState(null, "", writerLocationUrl(loc));
@@ -592,6 +600,9 @@ export function StudioHubClient({
         if (!cancelled) {
           setIncomingJobs(
             jobs.filter((j) => j.writer.id === userId && j.bidCount > 0),
+          );
+          setOpenJobsCount(
+            jobs.filter((j) => j.writer.id !== userId).length,
           );
         }
       })
@@ -1655,40 +1666,12 @@ export function StudioHubClient({
     </section>
   );
 
-  // Creator gateway (Rizieq, 2026-12-19): greeting + money at a
-  // glance + one primary action, role doors active-first, then
-  // attention blocks that render only with real content, then
-  // the universal earnings chart. Desktop: attention blocks two
-  // per row; phone: one column. Rata halaman throughout.
-  const sortedHubRoles = [...hubRoles].sort(
-    (a, b) => Number(b.active) - Number(a.active),
-  );
-  const isCreator =
-    user.classification === "creator" ||
-    user.accountType === "creator" ||
-    hubRoles.some((role) => role.active);
+  // Creator gateway A+B+C (Rizieq, 2026-12-20): greeting, month
+  // earnings card + Tarik, continue writing, active role boxes
+  // only + Peran lain + Pekerjaan (writer-only = 3 boxes),
+  // attention blocks only with real content, earnings chart.
+  // Desktop sidebar left; phone 2-column cards.
   const penName = user.penName?.trim() || user.displayName;
-  const primaryAction = continueTarget
-    ? {
-        href: creatorHrefForHost(
-          `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`,
-        ),
-        label: t.wr2Continue,
-      }
-    : openContracts.length + openCover.length + openAudio.length > 0
-      ? { href: "/contracts", label: t.hubDashViewAllContracts }
-      : hubRoles.some((role) => role.active)
-        ? {
-            href: creatorHrefForHost(
-              hubRoles.find((role) => role.active)?.studioHref ?? "/studio",
-            ),
-            label:
-              hubRoles.find((role) => role.active)?.openLabel ?? t.navStudio,
-          }
-        : {
-            href: creatorHrefForHost("/studio/novels/new"),
-            label: t.wr2Create,
-          };
   const roleStat = (role: HubRole): string | null => {
     if (!role.active) return null;
     if (role.section === "writer") {
@@ -1945,164 +1928,319 @@ export function StudioHubClient({
     );
   }
 
+  const activeRoles = hubRoles.filter((role) => role.active);
+  const inactiveRoles = hubRoles.filter((role) => !role.active);
+  const sidebarLinkClass =
+    "flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-ink/75 transition hover:bg-ice-soft/50 hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.05] dark:hover:text-white";
   const summaryContent = (
-    <div>
-      <section
-        aria-label={t.navStudio}
-        className="aks-card mt-6 flex flex-wrap items-end gap-x-8 gap-y-5 border-t-2 border-t-ice-calm px-5 py-5 dark:border-t-ice sm:mt-8 sm:px-7 sm:py-6"
-      >
-        <div className="min-w-0 flex-1 basis-64">
-          <p className="aks-stat-label text-ice-deep dark:text-ice-bright">
-            {isCreator
-              ? "Creator"
-              : s2("hubStartCreator", "Mulai jadi Creator", "Start as a Creator")}
-          </p>
-          <h1 className="aks-page-title mt-1 break-words">{penName}</h1>
-          <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3 border-t aks-divider pt-4">
-            <div>
-              <dt className="aks-stat-label">{t.yourBalance}</dt>
-              <dd className="aks-stat-num mt-0.5 tabular-nums">
-                {balance === null
-                  ? "…"
-                  : `${formatCount(balance, lang)} ${t.coins}`}
-              </dd>
-            </div>
-            <div>
-              <dt className="aks-stat-label">
-                {s2(
-                  "hubEarningsThisMonth",
-                  "Penghasilan bulan ini",
-                  "Earnings this month",
-                )}
-              </dt>
-              <dd className="aks-stat-num mt-0.5 tabular-nums">
-                {monthEarnings === null
-                  ? "…"
-                  : `${formatCount(monthEarnings, lang)} ${t.coins}`}
-              </dd>
-            </div>
-          </dl>
-        </div>
-        <PendingLink
-          href={primaryAction.href}
-          className="aks-btn-primary min-h-[48px] shrink-0 px-6 text-[15px]"
-        >
-          {primaryAction.label}
-        </PendingLink>
-      </section>
+    <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:items-start lg:gap-8">
+      {/* Desktop sidebar (C): roles + menu; HP uses the cards. */}
+      <aside className="sticky top-24 hidden lg:block">
+        <nav aria-label={t.navStudio} className="aks-card p-2">
+          <span
+            aria-current="page"
+            className="flex min-h-[44px] items-center gap-3 rounded-xl bg-ice-soft px-3 py-2 text-sm font-bold text-ice-deep dark:bg-white/[0.07] dark:text-ice-bright"
+          >
+            {t.navStudio}
+          </span>
+          {activeRoles.map((role) => (
+            <PendingLink
+              key={role.section}
+              href={creatorHrefForHost(role.studioHref)}
+              className={sidebarLinkClass}
+            >
+              <HubRoleIcon section={role.section} className="h-5 w-5 shrink-0" />
+              {role.title}
+            </PendingLink>
+          ))}
+          <PendingLink href={creatorHrefForHost("/jobs")} className={sidebarLinkClass}>
+            <HubRoleIcon section="marketplace" className="h-5 w-5 shrink-0" />
+            {t.navMarketplace}
+          </PendingLink>
+          <PendingLink href="/contracts" className={sidebarLinkClass}>
+            {t.hubDashContractsTitle}
+          </PendingLink>
+          <button
+            type="button"
+            onClick={scrollToEarnings}
+            className={`${sidebarLinkClass} w-full text-left`}
+          >
+            {t.studioEarningsTitle}
+          </button>
+          <PendingLink href="/coins?section=payout" className={sidebarLinkClass}>
+            {s2("hubWithdraw", "Tarik", "Withdraw")}
+          </PendingLink>
+        </nav>
+      </aside>
 
-      <section aria-label={t.studioRolesTitle} className="mt-10">
-        <h2 className="aks-h2">{t.studioRolesTitle}</h2>
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
-          {sortedHubRoles.map((role) => {
-            const queue =
-              role.section !== "writer" &&
-              queues !== null &&
-              queues !== "error"
-                ? queues[role.section]
-                : null;
-            const stat = roleStat(role);
-            return (
-              <li key={role.section} className="min-w-0">
-                <PendingLink
-                  href={creatorHrefForHost(role.studioHref)}
-                  aria-label={`${role.openLabel} — ${role.active ? t.studioActive : t.studioInactive}`}
-                  className={`aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-2 py-3 text-center transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04] sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3 ${
-                    role.active
-                      ? "border-t-2 border-t-ice-calm dark:border-t-ice"
-                      : "opacity-75 hover:opacity-100"
-                  }`}
+      <div className="min-w-0">
+        {/* A: greeting */}
+        <header className="mt-2 lg:mt-0">
+          <h1 className="aks-page-title break-words">
+            {s2("hubGreeting", "Halo, {name}", "Hi, {name}", { name: penName })}
+          </h1>
+          <p className="aks-meta mt-1">
+            {s2(
+              "hubGreetingSub",
+              "Mau lanjut berkarya apa hari ini?",
+              "What would you like to work on today?",
+            )}
+          </p>
+        </header>
+
+        <div className="mt-5 grid items-stretch gap-3 sm:gap-4 xl:grid-cols-2">
+          {/* A: month earnings card, flat navy + ice accent */}
+          <section
+            aria-label={s2("hubEarningsThisMonth", "Penghasilan bulan ini", "Earnings this month")}
+            className="relative overflow-hidden rounded-[20px] bg-[#1b425f] p-5 text-white sm:p-6"
+          >
+            <span
+              aria-hidden="true"
+              className="absolute -right-10 -top-14 h-44 w-44 rounded-full bg-ice/25 blur-2xl"
+            />
+            <div className="relative flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-ice-bright">
+                  {s2("hubEarningsThisMonth", "Penghasilan bulan ini", "Earnings this month")}
+                </p>
+                <p className="mt-1 text-[32px] font-extrabold leading-none tabular-nums">
+                  {monthEarnings === null
+                    ? "…"
+                    : formatCount(monthEarnings, lang)}
+                  <span className="ml-2 text-base font-semibold text-white/75">
+                    {t.coins}
+                  </span>
+                </p>
+                <p className="mt-2.5 text-[13px] text-white/75">
+                  {t.yourBalance}{" "}
+                  <b className="text-white">
+                    {balance === null
+                      ? "…"
+                      : `${formatCount(balance, lang)} ${t.coins}`}
+                  </b>
+                </p>
+              </div>
+              <PendingLink
+                href="/coins?section=payout"
+                className="shrink-0 rounded-full bg-white px-5 py-2.5 text-sm font-extrabold text-[#12314a] transition hover:bg-ice-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              >
+                {s2("hubWithdraw", "Tarik", "Withdraw")}
+              </PendingLink>
+            </div>
+          </section>
+
+          {/* B: continue writing, only when there is a work */}
+          {continueTarget ? (
+            <section
+              aria-label={t.wr2Continue}
+              className="aks-card flex items-center gap-3.5 p-4 sm:p-5"
+            >
+              {continueTarget.novel.coverUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={continueTarget.novel.coverUrl}
+                  alt=""
+                  className="aspect-[2/3] w-[52px] shrink-0 rounded-lg object-cover"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="flex aspect-[2/3] w-[52px] shrink-0 items-center justify-center rounded-lg bg-ice-soft text-lg font-extrabold text-ice-deep dark:bg-white/[0.07] dark:text-ice-bright"
                 >
-                  {queue && queue.open > 0 && (
-                    <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
-                      {formatCount(queue.open, lang)}
-                    </span>
+                  {continueTarget.novel.title.slice(0, 1)}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
+                  {s2("hubContinueLabel", "Lanjutkan Menulis", "Continue Writing")}
+                </p>
+                <p className="aks-h3 mt-0.5 truncate">{continueTarget.novel.title}</p>
+                <p className="aks-meta mt-0.5 truncate">
+                  {continueTarget.chapter !== "new"
+                    ? `${continueTarget.novel.latestChapterLabel || s2("hubChapterWord", "Bab", "Chapter")} ${continueTarget.chapter}`
+                    : s2("hubNewChapter", "Bab baru", "New chapter")}
+                  {continueTarget.novel.draftChapters > 0 &&
+                    ` · ${s2("hubDraftCount", "{count} draf", "{count} drafts", {
+                      count: formatCount(continueTarget.novel.draftChapters, lang),
+                    })}`}
+                </p>
+              </div>
+              <PendingLink
+                href={creatorHrefForHost(
+                  `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`,
+                )}
+                className="aks-btn-primary min-h-[44px] shrink-0 px-5"
+              >
+                {s2("hubContinueShort", "Lanjut", "Continue")}
+              </PendingLink>
+            </section>
+          ) : (
+            <section
+              aria-label={t.wr2Create}
+              className="aks-card flex items-center gap-3.5 p-4 sm:p-5"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="aks-h3">
+                  {s2("hubFirstWork", "Mulai karya pertamamu", "Start your first work")}
+                </p>
+                <p className="aks-meta mt-0.5">
+                  {s2(
+                    "hubFirstWorkSub",
+                    "Tulis novel pertamamu di Studio Penulis.",
+                    "Write your first novel in Writer Studio.",
                   )}
-                  <span
-                    aria-hidden="true"
-                    className={`flex items-center justify-center ${
-                      role.active
-                        ? "text-ice-deep dark:text-ice-bright"
-                        : "text-ink/45 dark:text-white/45"
-                    }`}
+                </p>
+              </div>
+              <PendingLink
+                href={creatorHrefForHost("/studio/novels/new")}
+                className="aks-btn-primary min-h-[44px] shrink-0 px-5"
+              >
+                {t.wr2Create}
+              </PendingLink>
+            </section>
+          )}
+        </div>
+
+        {/* A: active role boxes only + Peran lain + Pekerjaan.
+            Writer-only = exactly 3 boxes. */}
+        <section aria-label={t.studioRolesTitle} className="mt-8">
+          <h2 className="aks-h2">{t.studioRolesTitle}</h2>
+          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            {activeRoles.map((role) => {
+              const queue =
+                role.section !== "writer" &&
+                queues !== null &&
+                queues !== "error"
+                  ? queues[role.section]
+                  : null;
+              const stat =
+                role.section === "writer"
+                  ? `${s2("hubWorksCount", "{count} karya", "{count} works", {
+                      count: formatCount(novels?.length ?? 0, lang),
+                    })} · ${s2("hubChaptersPublished", "{count} bab terbit", "{count} published chapters", {
+                      count: formatCount(chaptersPublished, lang),
+                    })}`
+                  : roleStat(role);
+              return (
+                <li key={role.section} className="min-w-0">
+                  <PendingLink
+                    href={creatorHrefForHost(role.studioHref)}
+                    aria-label={role.openLabel}
+                    className="aks-card relative flex aspect-[4/3] min-w-0 flex-col justify-center gap-2 border-2 border-ice-calm px-4 py-4 transition hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-ice dark:hover:bg-white/[0.04]"
                   >
-                    <HubRoleIcon section={role.section} />
+                    {queue && queue.open > 0 && (
+                      <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
+                        {formatCount(queue.open, lang)}
+                      </span>
+                    )}
+                    <span aria-hidden="true" className="text-ice-deep dark:text-ice-bright">
+                      <HubRoleIcon
+                        section={role.section}
+                        className="h-8 w-8 shrink-0"
+                      />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="aks-h3 block truncate leading-tight">
+                        {role.title}
+                      </span>
+                      {stat && (
+                        <span className="aks-meta mt-1 block truncate">{stat}</span>
+                      )}
+                    </span>
+                  </PendingLink>
+                </li>
+              );
+            })}
+            {inactiveRoles.length > 0 && (
+              <li className="min-w-0">
+                <button
+                  type="button"
+                  aria-expanded={showOtherRoles}
+                  onClick={() => setShowOtherRoles((v) => !v)}
+                  className="flex aspect-[4/3] w-full min-w-0 flex-col justify-center gap-2 rounded-2xl border border-dashed border-ink/25 px-4 py-4 text-left text-ink/60 transition hover:border-ice-calm hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-white/25 dark:text-white/60 dark:hover:text-white"
+                >
+                  <span aria-hidden="true" className="text-[28px] font-light leading-none">
+                    +
                   </span>
                   <span className="min-w-0">
                     <span className="aks-h3 block truncate leading-tight">
-                      {role.title}
+                      {s2("hubOtherRoles", "Peran lain", "Other roles")}
                     </span>
-                    <span
-                      className={`mt-1 flex items-center justify-center gap-1.5 text-[13px] font-semibold ${
-                        role.active
-                          ? "text-ice-deep dark:text-ice-bright"
-                          : "text-ink/50 dark:text-white/50"
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`h-2 w-2 rounded-full ${
-                          role.active
-                            ? "bg-ice-calm dark:bg-ice"
-                            : "bg-ink/25 dark:bg-white/25"
-                        }`}
-                      />
-                      {role.active ? t.studioActive : t.studioInactive}
+                    <span className="aks-meta mt-1 block truncate">
+                      {inactiveRoles.map((role) => role.title).join(", ")}
                     </span>
-                    {stat && (
-                      <span className="aks-meta mt-0.5 block truncate">
-                        {stat}
-                      </span>
-                    )}
                   </span>
-                </PendingLink>
+                </button>
               </li>
-            );
-          })}
-          <li className="min-w-0">
-            <PendingLink
-              href={creatorHrefForHost("/marketplace")}
-              aria-label={t.studioViewMarketplace}
-              className="aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 border-t-2 border-t-ice-calm px-2 py-3 text-center transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-t-ice dark:hover:bg-white/[0.04] sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3"
-            >
-              {incomingBidCount > 0 && (
-                <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
-                  {formatCount(incomingBidCount, lang)}
-                </span>
-              )}
-              <span
-                aria-hidden="true"
-                className="flex items-center justify-center text-ice-deep dark:text-ice-bright"
+            )}
+            <li className="min-w-0">
+              <PendingLink
+                href={creatorHrefForHost("/jobs")}
+                aria-label={t.navMarketplace}
+                className="aks-card relative flex aspect-[4/3] min-w-0 flex-col justify-center gap-2 px-4 py-4 transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
               >
-                <HubRoleIcon section="marketplace" />
-              </span>
-              <span className="min-w-0">
-                <span className="aks-h3 block max-w-full truncate leading-tight">
-                  {t.navMarketplace}
-                </span>
                 {incomingBidCount > 0 && (
-                  <span className="aks-meta mt-0.5 block truncate">
-                    {s2(
-                      "hubApplicationsCount",
-                      "{count} lamaran",
-                      "{count} applications",
-                      { count: formatCount(incomingBidCount, lang) },
-                    )}
+                  <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
+                    {formatCount(incomingBidCount, lang)}
                   </span>
                 )}
-              </span>
-            </PendingLink>
-          </li>
-        </ul>
-      </section>
+                <span aria-hidden="true" className="text-ice-deep dark:text-ice-bright">
+                  <HubRoleIcon section="marketplace" className="h-8 w-8 shrink-0" />
+                </span>
+                <span className="min-w-0">
+                  <span className="aks-h3 block truncate leading-tight">
+                    {t.navMarketplace}
+                  </span>
+                  <span className="aks-meta mt-1 block truncate">
+                    {incomingBidCount > 0
+                      ? s2("hubApplicationsCount", "{count} lamaran", "{count} applications", {
+                          count: formatCount(incomingBidCount, lang),
+                        })
+                      : openJobsCount !== null
+                        ? s2("hubOpenJobs", "{count} lowongan terbuka", "{count} open jobs", {
+                            count: formatCount(openJobsCount, lang),
+                          })
+                        : s2("hubJobsSub", "Lowongan kreator", "Creator jobs")}
+                  </span>
+                </span>
+              </PendingLink>
+            </li>
+          </ul>
 
-      {attentionBlocks.length > 0 && (
-        <div className="mt-10 grid items-start gap-x-10 gap-y-10 lg:grid-cols-2">
-          {attentionBlocks}
-        </div>
-      )}
+          {showOtherRoles && inactiveRoles.length > 0 && (
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              {inactiveRoles.map((role) => (
+                <li key={role.section} className="min-w-0">
+                  <PendingLink
+                    href={creatorHrefForHost(role.studioHref)}
+                    aria-label={role.openLabel}
+                    className="aks-card flex min-h-[56px] items-center gap-3 px-4 py-3 transition hover:border-ice-calm/70 hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
+                  >
+                    <span aria-hidden="true" className="text-ink/45 dark:text-white/45">
+                      <HubRoleIcon section={role.section} className="h-6 w-6 shrink-0" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{role.title}</span>
+                      <span className="aks-meta block truncate">{role.activateHint}</span>
+                    </span>
+                    <span aria-hidden="true" className="shrink-0 text-ink/40 dark:text-white/40">
+                      ›
+                    </span>
+                  </PendingLink>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-      {earningsBlockFor(true)}
+        {attentionBlocks.length > 0 && (
+          <div className="mt-10 grid items-start gap-x-10 gap-y-10 xl:grid-cols-2">
+            {attentionBlocks}
+          </div>
+        )}
+
+        {earningsBlockFor(true)}
+      </div>
     </div>
   );
 
