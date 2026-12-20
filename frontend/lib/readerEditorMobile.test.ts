@@ -46,7 +46,7 @@ test("reader has no top header; floating bar + progress line", () => {
 test("editor header stacking outranks graph toolbar and floating pin button", () => {
   assert.ok(
     editor.includes(
-      '"relative z-[45] flex h-12 shrink-0 items-center gap-1.5 border-b',
+      '"relative z-[45] mx-2 mt-2 flex h-12 shrink-0 items-center gap-1.5 rounded-full border',
     ),
     "header (menu's stacking context) must be z-[45]",
   );
@@ -87,7 +87,7 @@ test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating contr
     "structure heading block removed (compact floating title instead)",
   );
   assert.ok(
-    editor.includes("{!isStructureDoc && !focusMode && (\n      <div className=\"z-20 flex shrink-0"),
+    editor.includes("{!isStructureDoc && !focusMode && (\n      <div className=\"z-20 mx-3 mt-1.5 flex shrink-0"),
     "0-kata word bar hidden on Struktur Konflik",
   );
   // Canvas edge-to-edge; tools in one bottom-center floating bar.
@@ -382,11 +382,14 @@ test("editor polish A+B+C: pill blur toolbar, drawer, focus chrome", () => {
   assert.ok(editor.includes("rounded-full border border-ice-deep/10 bg-white/85"), "desktop rail floating pill");
   assert.ok(editor.includes("inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"), "mobile bar floating inset");
   assert.ok(editor.includes("rounded-[24px] border border-ice-deep/15 bg-white/85"), "mobile bar pill blur");
-  assert.ok(editor.includes("bg-white/85 px-2 backdrop-blur"), "header blur");
+  assert.ok(editor.includes("bg-white/85 px-2 shadow-lift backdrop-blur"), "header blur");
   // B drawer: blur backdrop, rounded on phone, attached desktop.
   assert.ok(editor.includes("bg-navy-deeper/50 backdrop-blur-sm"), "drawer backdrop blur");
   assert.ok(editor.includes("rounded-r-[24px]"), "drawer rounded phone");
-  assert.ok(editor.includes("lg:w-[340px] lg:rounded-none lg:shadow-none"), "drawer attached desktop");
+  assert.ok(editor.includes("lg:rounded-[24px] lg:border lg:shadow-lift"), "drawer floating card desktop");
+  assert.ok(editor.includes("mx-2 mt-2 flex h-12"), "header floating pill");
+  assert.ok(editor.includes("aks-drawer-panel-right absolute inset-y-2 right-2"), "right panel floating");
+  assert.ok(!editor.includes("rounded-[10px]"), "no square chrome radius left");
   // C focus: tap/mouse reveals floating chrome, auto-hides.
   assert.ok(editor.includes('window.addEventListener("mousemove", reveal)'), "focus mouse reveal");
   assert.ok(editor.includes('window.addEventListener("touchstart", reveal'), "focus tap reveal");
