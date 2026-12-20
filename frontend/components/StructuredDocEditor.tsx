@@ -23,15 +23,15 @@ interface Props {
   onChange: (next: StructuredDoc) => void;
 }
 
-const fieldClass = "aks-input resize-y leading-6";
+const fieldClass = "aks-input !rounded-2xl resize-y leading-6";
 const labelClass = "aks-label";
 const hintClass = "aks-meta mt-1.5";
 // Ruled sections instead of card-in-card: hairline rule + serif title.
 const sectionClass =
-  "border-t border-ink/10 pt-6 first:border-t-0 first:pt-0 dark:border-white/10";
+  "rounded-[24px] border border-ice-deep/10 bg-white/70 p-4 shadow-sm backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70 sm:p-5";
 const sectionTitleClass =
   "flex flex-wrap items-center gap-2 font-reader text-[20px] font-bold leading-tight text-ink dark:text-white";
-const addButtonClass = "aks-btn-secondary aks-btn-sm";
+const addButtonClass = "aks-btn-secondary aks-btn-sm !rounded-full";
 const removeButtonClass =
   "aks-icon-btn shrink-0 text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright";
 
@@ -90,7 +90,7 @@ function OutlineForm({
   const set = (patch: Partial<OutlineDoc>) => onChange({ ...doc, ...patch });
   const auto = (key: string) => (doc.autoFilled ?? []).includes(key);
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       <section className={`${sectionClass} space-y-4`}>
         <Field
           auto={auto("logline")}
@@ -149,7 +149,7 @@ function OutlineForm({
           return (
             <div
               key={i}
-              className="space-y-3 rounded-lg border border-ink/10 p-4 dark:border-white/10"
+              className="space-y-3 rounded-[20px] border border-ice-deep/10 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-graphite/60"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -157,7 +157,7 @@ function OutlineForm({
                   placeholder={t.wrOutlineCharName}
                   value={character.name}
                   onChange={(e) => update({ name: e.target.value })}
-                  className="aks-input !mt-0 min-w-0 flex-1 font-reader text-[17px] font-semibold"
+                  className="aks-input !mt-0 !rounded-2xl min-w-0 flex-1 font-reader text-[17px] font-semibold"
                 />
                 {doc.characters.length > 1 && (
                   <button
@@ -207,7 +207,7 @@ function OutlineForm({
           return (
             <div
               key={i}
-              className="space-y-3 rounded-lg border border-ink/10 p-4 dark:border-white/10"
+              className="space-y-3 rounded-[20px] border border-ice-deep/10 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-graphite/60"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -215,7 +215,7 @@ function OutlineForm({
                   placeholder={`${t.wrOutlineVolumeTitle} ${i + 1}`}
                   value={volume.title}
                   onChange={(e) => update({ title: e.target.value })}
-                  className="aks-input !mt-0 min-w-0 flex-1 font-reader text-[17px] font-semibold"
+                  className="aks-input !mt-0 !rounded-2xl min-w-0 flex-1 font-reader text-[17px] font-semibold"
                 />
                 {doc.volumes.length > 1 && (
                   <button
@@ -261,7 +261,7 @@ function OutlineForm({
           return (
             <div
               key={i}
-              className="space-y-3 rounded-lg border border-ink/10 p-4 dark:border-white/10"
+              className="space-y-3 rounded-[20px] border border-ice-deep/10 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-graphite/60"
             >
               <div className="flex items-center gap-2">
                 <label className="flex items-center gap-2 text-[13px] font-semibold text-ink/75 dark:text-white/75">
@@ -271,7 +271,7 @@ function OutlineForm({
                     inputMode="numeric"
                     value={beat.chapter}
                     onChange={(e) => update({ chapter: e.target.value })}
-                    className="aks-input !mt-0 w-20 text-center font-semibold tabular-nums"
+                    className="aks-input !mt-0 !rounded-full w-20 text-center font-semibold tabular-nums"
                   />
                 </label>
                 <span className="flex-1" />

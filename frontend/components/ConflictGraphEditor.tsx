@@ -84,12 +84,12 @@ const NODE_FILL: Record<GraphNodeType, string> = {
   chapter: "#FFFFFF",
 };
 const NODE_STROKE: Record<GraphNodeType, string> = {
-  conflict: "#B42318",
-  clue: "#A97B24",
-  event: "#0284C7",
-  character: "#4E5A66",
-  revelation: "#0369A1",
-  chapter: "#94A3B8",
+  conflict: "#E5736B",
+  clue: "#C9A44C",
+  event: "#38BDF8",
+  character: "#94A3B8",
+  revelation: "#2F9FD8",
+  chapter: "#CBD5E1",
 };
 
 export function nodeTypeLabel(t: Dict, type: GraphNodeType): string {
@@ -130,7 +130,7 @@ const labelClass = "aks-label";
 // pills (daftar bab/judul/tersimpan/⋯) and ends above the
 // bottom toolbar; HP bottom sheet sits above that toolbar too.
 const panelClass =
-  "aks-fade-in absolute right-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-h-[calc(100%-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))] max-sm:max-h-[min(55%,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-sm:w-auto";
+  "aks-fade-in absolute right-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-h-[calc(100%-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-[24px] border border-ice-deep/15 bg-white/90 p-4 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90 max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))] max-sm:max-h-[min(55%,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-sm:w-auto";
 
 function RailTool({
   label,
@@ -151,10 +151,10 @@ function RailTool({
       aria-label={title ?? label}
       title={title ?? label}
       onClick={onClick}
-      className={`flex min-h-[48px] min-w-[44px] flex-col items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 transition-colors ${
+      className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1 transition active:scale-95 ${
         primary
-          ? "bg-ice-calm text-white hover:bg-ice-calmHover"
-          : "text-ink/65 hover:bg-ink/[0.04] hover:text-ink dark:text-white/65 dark:hover:bg-white/[0.06] dark:hover:text-white"
+          ? "bg-ice-calm text-white hover:bg-ice-deep"
+          : "text-ink/65 hover:bg-ice-soft hover:text-ice-deep dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-ice-bright"
       }`}
     >
       {children}
@@ -681,7 +681,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
             ? "translate(-50%, 0)"
             : "translate(-50%, 1rem)",
         }}
-        className={`absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-16px)] items-stretch gap-0.5 overflow-x-auto overflow-y-hidden overscroll-contain rounded-xl border border-ink/10 bg-white p-1 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.35)] will-change-transform [scrollbar-width:none] motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out dark:border-white/10 dark:bg-graphite-surface [&::-webkit-scrollbar]:hidden ${
+        className={`absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-16px)] items-stretch gap-0.5 overflow-x-auto overflow-y-hidden overscroll-contain rounded-full border border-ice-deep/15 bg-white/85 p-1 shadow-lift backdrop-blur will-change-transform [scrollbar-width:none] motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out dark:border-white/10 dark:bg-graphite/85 [&::-webkit-scrollbar]:hidden ${
           toolbarVisible ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
@@ -738,7 +738,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
           controls — nothing in flow shrinks it. */}
       <div
         ref={canvasRef}
-        className="absolute inset-0 overflow-hidden bg-ink/[0.02] dark:bg-white/[0.02]"
+        className="absolute inset-0 overflow-hidden bg-ice-soft/30 dark:bg-white/[0.02]"
       >
         <svg
           ref={svgRef}
@@ -767,15 +767,18 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
               markerHeight="7"
               orient="auto-start-reverse"
             >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#0369A1" />
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#7CC7EA" />
             </marker>
+            <filter id="nv-node-shadow" x="-20%" y="-20%" width="140%" height="160%">
+              <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#0F2C42" floodOpacity="0.12" />
+            </filter>
             <pattern
               id="nv-graph-dots"
               width="28"
               height="28"
               patternUnits="userSpaceOnUse"
             >
-              <circle cx="2" cy="2" r="1.3" fill="#0369A1" opacity="0.18" />
+              <circle cx="2" cy="2" r="1.3" fill="#38BDF8" opacity="0.16" />
             </pattern>
           </defs>
           <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
@@ -813,8 +816,8 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   <path
                     d={geo.d}
                     fill="none"
-                    stroke={selected ? "#B42318" : "#0369A1"}
-                    strokeWidth={selected ? 2.5 : 1.75}
+                    stroke={selected ? "#E5484D" : "#7CC7EA"}
+                    strokeWidth={selected ? 2.5 : 1.5} strokeLinecap="round"
                     markerEnd="url(#nv-graph-arrow)"
                     pointerEvents="none"
                   />
@@ -824,7 +827,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     textAnchor="middle"
                     fontSize={13}
                     fontWeight={600}
-                    fill={selected ? "#B42318" : "#4E5A66"}
+                    fill={selected ? "#E5484D" : "#64748B"}
                     stroke="#FFFFFF"
                     strokeWidth={4}
                     paintOrder="stroke"
@@ -850,7 +853,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                           cy={end === "from" ? geo.y1 : geo.y2}
                           r={6 / view.k}
                           fill="#FFFFFF"
-                          stroke="#B42318"
+                          stroke="#E5484D"
                           strokeWidth={2 / view.k}
                           pointerEvents="none"
                         />
@@ -880,7 +883,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   <path
                     d={geo.d}
                     fill="none"
-                    stroke="#B42318"
+                    stroke="#E5484D"
                     strokeWidth={2}
                     strokeDasharray="6 5"
                     markerEnd="url(#nv-graph-arrow)"
@@ -911,17 +914,18 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   <rect
                     width={NODE_W}
                     height={NODE_H}
-                    rx={8}
+                    rx={16}
+                    filter="url(#nv-node-shadow)"
                     fill={NODE_FILL[node.type]}
                     stroke={
                       connectSource || connectTarget
-                        ? "#B42318"
+                        ? "#E5484D"
                         : selected
-                          ? "#0369A1"
+                          ? "#2F9FD8"
                           : NODE_STROKE[node.type]
                     }
                     strokeWidth={
-                      selected || connectSource || connectTarget ? 2.5 : 1.5
+                      selected || connectSource || connectTarget ? 2 : 1
                     }
                   />
                   <text
@@ -949,7 +953,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   <rect
                     width={NODE_W}
                     height={NODE_H}
-                    rx={8}
+                    rx={16}
                     fill="none"
                     stroke="transparent"
                     strokeWidth={Math.max(14, 18 / view.k)}
@@ -976,7 +980,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                           cy={p.y}
                           r={4.5 / view.k}
                           fill="#FFFFFF"
-                          stroke="#0369A1"
+                          stroke="#2F9FD8"
                           strokeWidth={1.75 / view.k}
                           pointerEvents="none"
                         />
@@ -997,7 +1001,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                         ).y
                       }
                       r={6 / view.k}
-                      fill="#B42318"
+                      fill="#E5484D"
                       stroke="#FFFFFF"
                       strokeWidth={2 / view.k}
                       pointerEvents="none"
@@ -1017,7 +1021,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         {(connectFromId || connectDrag) && (
           <p
             role="status"
-            className="pointer-events-none absolute left-1/2 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px),calc(100vw-24px))] -translate-x-1/2 rounded-lg border border-ice-deep/25 bg-white px-3.5 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-ice/30 dark:bg-graphite-surface dark:text-ice-bright"
+            className="pointer-events-none absolute left-1/2 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px),calc(100vw-24px))] -translate-x-1/2 rounded-full border border-ice-deep/15 bg-white/85 px-4 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/85 dark:text-ice-bright"
           >
             {connectDrag ? t.wrGraphDragHint : t.wrGraphConnectHint}
           </p>
@@ -1075,7 +1079,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   // Close the panel so the target node is visible.
                   setEditingNodeId(null);
                 }}
-                className="aks-btn-primary flex-1"
+                className="aks-btn-primary flex-1 !rounded-full"
               >
                 {t.wrGraphConnect}
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
@@ -1083,7 +1087,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
               <button
                 type="button"
                 onClick={() => deleteNode(editingNode.id)}
-                className="aks-btn-danger flex-1"
+                className="aks-btn-danger flex-1 !rounded-full"
               >
                 {t.wrGraphDeleteNode}
               </button>
@@ -1128,7 +1132,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                 });
                 setSelectedEdgeId(null);
               }}
-              className="aks-btn-danger mt-3 w-full"
+              className="aks-btn-danger mt-3 w-full !rounded-full"
             >
               {t.wrGraphDeleteEdge}
             </button>

@@ -152,7 +152,7 @@ test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating contr
   // Autosave pill stays visible on HP in structure mode.
   assert.ok(
     editor.includes(
-      "min-h-[40px] max-w-[148px] rounded-lg px-2.5 sm:max-w-[190px] ${floatPill}",
+      "min-h-[40px] max-w-[148px] rounded-full px-3 sm:max-w-[190px] ${floatPill}",
     ),
   );
 });
@@ -296,9 +296,9 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   assert.ok(drawerHead.includes("{novelTitle}"), "novel title stays");
 });
 
-test("phone toolbar one row of eight: Dialog Cmd Tokoh Kotak Urung format Rata Ulang", () => {
+test("phone toolbar one row of seven: Dialog Tokoh Kotak Urung format Rata Ulang, no Cmd", () => {
   const editor = read("components/WriteEditorClient.tsx");
-  const rowAt = editor.indexOf("One row of eight");
+  const rowAt = editor.indexOf("One row of seven");
   assert.ok(rowAt > -1, "one-row marker");
   const row = editor.slice(rowAt, rowAt + 4000);
   const undoAt = row.indexOf("aria-label={t.wrUndo}");
@@ -309,10 +309,10 @@ test("phone toolbar one row of eight: Dialog Cmd Tokoh Kotak Urung format Rata U
   assert.ok(fmtAt < alignAt, "format then Rata in centre");
   assert.ok(alignAt < redoAt, "Ulang rightmost");
   assert.ok(
-    editor.includes('"grid grid-cols-8 gap-0.5"'),
-    "toolbar one row, eight equal columns, fits 320px",
+    editor.includes('"grid grid-cols-7 gap-0.5"'),
+    "toolbar one row, seven equal columns, roomier at 320px",
   );
-  assert.ok(editor.includes('short: "Cmd"'), "short Cmd label, no clipped Perintah");
+  assert.ok(!editor.includes('short: "Cmd"'), "Cmd button removed from bar, / still typed");
   assert.ok(!editor.includes('"grid grid-cols-4 gap-1"'), "two-row toolbar gone");
   assert.ok(
     !editor.includes('short: "Format"'),
@@ -330,16 +330,17 @@ test("floating editor toolbar sinks on scroll, rises on empty tap", () => {
   assert.ok(editor.includes('"pointer-events-none opacity-0"'), "hidden state inert visually");
 });
 
-test("publish button compact in editor top bar", () => {
+test("publish button invisible text-only in editor top bar", () => {
   const editor = read("components/WriteEditorClient.tsx");
   const at = editor.indexOf("if (!(settings.isPublished && !isScheduled)) void publishToggle();");
   assert.ok(at > -1, "publish toggle present");
   const btn = editor.slice(at, at + 2600);
-  assert.ok(btn.includes("min-h-[32px]"), "compact pill height");
-  assert.ok(btn.includes("px-2.5 text-xs"), "slimmer padding and label");
-  assert.ok(btn.includes("rounded-full"), "pill publish (editor polish A 2026-12-20)");
+  assert.ok(btn.includes("min-h-[44px]"), "easy tap target despite invisible chrome");
+  assert.ok(btn.includes("px-2 text-sm font-bold"), "bold ice-blue text only");
+  assert.ok(!btn.includes("bg-ice-calm"), "no filled background");
+  assert.ok(!btn.includes("ring-1"), "no frame");
   assert.ok(btn.includes("t.wrPublish"), "Terbitkan label stays");
-  assert.ok(btn.includes("t.wrPublishedBtn"), "published pill reads Terbit, not Jadikan Draf");
+  assert.ok(btn.includes("t.wrPublishedBtn"), "published reads Terbit, not Jadikan Draf");
   assert.ok(editor.includes("{t.wrUnpublish}</span>"), "Jadikan Draf lives in overflow menu");
   assert.ok(btn.includes('"Terjadwal"'), "Terjadwal label stays");
 });
@@ -402,9 +403,33 @@ test("editor header one line on phones: icon, truncated title, status, compact p
   assert.ok(editor.includes('<span className="max-sm:hidden">{t.wrOpenChapterList}</span>'), "Daftar bab label hidden on phones, icon only");
   assert.ok(editor.includes('className="flex min-w-0 flex-1 items-center gap-1.5"'), "title + status share one line");
   assert.ok(editor.includes("max-[360px]:hidden"), "status pill drops on narrowest phones");
-  assert.ok(editor.includes("`✓ ${t.wrPublishedBtn}`"), "published state is a short Terbit pill");
+  assert.ok(editor.includes("`✓ ${t.wrPublishedBtn}`"), "published state is short Terbit text");
   assert.ok(editor.includes("settings.isPublished && !isScheduled && ("), "unpublish menu item only when live");
   // Word bar compact: count/minimum, no long sentence.
   assert.ok(editor.includes("/${MIN_CHAPTER_WORDS} ${t.words}"), "compact count/minimum");
   assert.ok(!editor.includes("t.pubMinWords\n"), "long minimum sentence gone from word bar");
+});
+
+test("struktur konflik + dokumen pribadi tema pill blur", () => {
+  const graph = read("components/ConflictGraphEditor.tsx");
+  const editor = read("components/WriteEditorClient.tsx");
+  const docs = read("components/StructuredDocEditor.tsx");
+  // Toolbar bawah pill blur, tombol ringkas.
+  assert.ok(graph.includes("rounded-full border border-ice-deep/15 bg-white/85 p-1 shadow-lift backdrop-blur"), "graph toolbar pill blur");
+  assert.ok(graph.includes("min-h-[44px] min-w-[44px]"), "compact graph tools");
+  // Node kartu membulat garis tipis bayangan halus.
+  assert.ok(graph.includes("rx={16}"), "node rounded card");
+  assert.ok(graph.includes('filter="url(#nv-node-shadow)"'), "node soft shadow");
+  assert.ok(graph.includes("selected || connectSource || connectTarget ? 2 : 1"), "thin node stroke");
+  // Panel + hint blur membulat.
+  assert.ok(graph.includes("rounded-[24px] border border-ice-deep/15 bg-white/90"), "node panel blur");
+  assert.ok(graph.includes("rounded-full border border-ice-deep/15 bg-white/85 px-4 py-2"), "connect hint pill blur");
+  assert.ok(!graph.includes("rounded-lg"), "no square graph chrome");
+  // Header struktur: judul + status pill.
+  assert.ok(editor.includes("flex-1 rounded-full px-4"), "structure title pill");
+  assert.ok(editor.includes("rounded-full px-3 sm:max-w-[190px]"), "structure save pill");
+  // Outline/Tokoh/dll: section kartu membulat, field membulat.
+  assert.ok(docs.includes("rounded-[24px] border border-ice-deep/10"), "doc section card");
+  assert.ok(docs.includes("rounded-[20px] border border-ice-deep/10"), "doc item card");
+  assert.ok(!docs.includes("rounded-lg"), "no square doc chrome");
 });

@@ -7791,7 +7791,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   e.currentTarget.blur();
                 }
               }}
-              className={`h-10 min-w-[64px] max-w-[300px] flex-1 rounded-lg px-3 text-sm font-semibold text-navy outline-none transition placeholder:text-ink/35 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:text-white dark:placeholder:text-white/35 ${floatPill}`}
+              className={`h-10 min-w-[64px] max-w-[300px] flex-1 rounded-full px-4 text-sm font-semibold text-navy outline-none transition placeholder:text-ink/35 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:text-white dark:placeholder:text-white/35 ${floatPill}`}
             />
           ) : (
           /* Novel switcher / title — proper case, never the slug */
@@ -7861,7 +7861,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             title={saveStatus === "error" ? (saveError ?? t.wrSaveError) : topSaveStatusText}
             className={`inline-flex shrink items-center gap-1.5 truncate text-xs font-medium ${
               isStructureDoc
-                ? `min-h-[40px] max-w-[148px] rounded-lg px-2.5 sm:max-w-[190px] ${floatPill}`
+                ? `min-h-[40px] max-w-[148px] rounded-full px-3 sm:max-w-[190px] ${floatPill}`
                 : "max-w-[180px] px-1 max-[560px]:max-w-[110px] max-[420px]:hidden"
             } ${
               saveStatus === "error"
@@ -8005,13 +8005,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   )
                 : undefined
             }
-            className={
-              settings.isPublished && !isScheduled
-                ? "inline-flex min-h-[32px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-soft px-2.5 text-xs font-semibold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
-                : missingChapterWords(wordCount) > 0
-                  ? "inline-flex min-h-[32px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-soft px-2.5 text-xs font-semibold leading-none text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
-                  : "inline-flex min-h-[32px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-calm px-2.5 text-xs font-semibold leading-none text-white transition hover:bg-ice-deep active:scale-[0.98]"
-            }
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap px-2 text-sm font-bold leading-none text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright"
           >
             {isScheduled
               ? s2("scheduledBadge", "Terjadwal", "Scheduled")
@@ -8029,7 +8023,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words}
           </span>
           {pageKind === "chapter" && (
-            <button type="button" onClick={() => void publishToggle()} className="inline-flex min-h-[32px] items-center whitespace-nowrap rounded-full bg-ice-calm px-2.5 text-xs font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]">
+            <button type="button" onClick={() => void publishToggle()} className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright">
               {isScheduled ? s2("scheduledBadge", "Terjadwal", "Scheduled") : settings.isPublished ? `✓ ${t.wrPublishedBtn}` : t.wrPublish}
             </button>
           )}
@@ -8165,7 +8159,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             } ${
               selectedBox
                 ? "flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                : "grid grid-cols-8 gap-0.5"
+                : "grid grid-cols-7 gap-0.5"
             }`}
           >
             {selectedBox ? (
@@ -8188,7 +8182,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   }`}
                 >
                   {tool.icon}
-                  <span aria-hidden="true" className="whitespace-nowrap text-[9px] font-semibold leading-none tracking-[-0.02em]">
+                  <span aria-hidden="true" className="whitespace-nowrap text-[10px] font-semibold leading-none tracking-[-0.02em]">
                     {tool.short}
                   </span>
                 </button>
@@ -8207,11 +8201,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] bg-ice-calm px-1 text-[11px] font-semibold text-white transition active:scale-95 dark:bg-ice-calmDark"
             >
               <RailIcon path={ICON.dialogue} />
-              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{t.wrDialogButton}</span>
+              <span aria-hidden="true" className="text-[10px] font-semibold leading-none tracking-[-0.02em]">{t.wrDialogButton}</span>
             </button>
+            {/* Cmd removed from the bar (Rizieq 2026-12-20): the /
+                command menu still opens by typing / on the keyboard,
+                the remaining seven get roomier targets. */}
             {(
               [
-                { char: "/" as const, label: t.wrSymbolSlashDesc, short: "Cmd" },
                 { char: "@" as const, label: t.wrMentionDesc, short: lang === "id" ? "Tokoh" : "Mention" },
               ]
             ).map((item) => (
@@ -8225,7 +8221,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 className="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] bg-ice-soft text-ice-deep transition active:scale-95 dark:bg-ice/15 dark:text-ice-bright"
               >
                 <span aria-hidden="true" className="font-mono text-lg font-semibold leading-none">{item.char}</span>
-                <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{item.short}</span>
+                <span aria-hidden="true" className="text-[10px] font-semibold leading-none tracking-[-0.02em]">{item.short}</span>
               </button>
             ))}
             <button
@@ -8238,11 +8234,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] transition active:scale-95 ${boxMenuOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <RailIcon path={ICON.box} />
-              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Kotak" : "Box"}</span>
+              <span aria-hidden="true" className="text-[10px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Kotak" : "Box"}</span>
             </button>
-            {/* One row of eight (Rizieq 2026-12-20): Dialog, Cmd,
-                Tokoh, Kotak, Urung, format, Rata, Ulang — short
-                labels, icon+label fit 320px in a single bar. */}
+            {/* One row of seven (Rizieq 2026-12-20): Dialog,
+                Tokoh, Kotak, Urung, format, Rata, Ulang. */}
             <button
               type="button"
               aria-label={t.wrUndo}
@@ -8252,7 +8247,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.undo} />
-              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Urung" : "Undo"}</span>
+              <span aria-hidden="true" className="text-[10px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Urung" : "Undo"}</span>
             </button>
             <button
               type="button"
@@ -8264,7 +8259,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] transition active:scale-95 ${formatMode !== "none" ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               {formatModeIcon}
-              <span aria-hidden="true" className="whitespace-nowrap text-[9px] font-semibold leading-none tracking-[-0.02em]">{formatMode === "underline" ? (lang === "id" ? "Garis" : "Under") : formatModeLabel}</span>
+              <span aria-hidden="true" className="whitespace-nowrap text-[10px] font-semibold leading-none tracking-[-0.02em]">{formatMode === "underline" ? (lang === "id" ? "Garis" : "Under") : formatModeLabel}</span>
             </button>
             <button
               type="button"
@@ -8275,7 +8270,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <AlignIcon align={marks.align} />
-              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Rata" : "Align"}</span>
+              <span aria-hidden="true" className="text-[10px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Rata" : "Align"}</span>
             </button>
             <button
               type="button"
@@ -8286,7 +8281,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.redo} />
-              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Ulang" : "Redo"}</span>
+              <span aria-hidden="true" className="text-[10px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Ulang" : "Redo"}</span>
             </button>
               </>
             )}
