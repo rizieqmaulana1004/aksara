@@ -329,11 +329,11 @@ test("editor queue card + translator panes + voice upload preview (HP 390)", () 
   assert.ok(player.includes("Number.MAX_SAFE_INTEGER"));
 });
 
-test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile menu", () => {
+test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio in profile menu", () => {
   // Rizieq, 2026-12-19: root domain is reader-focused. Main nav
   // (desktop inline + phone bottom bar) is Beranda, Komunitas,
-  // Event, Perpustakaan; creator areas Studio and Pekerjaan
-  // move to the profile menu. Routes unchanged.
+  // Event, Perpustakaan; Studio in the profile menu, Pekerjaan
+  // into Studio (2026-12-20). Routes unchanged.
   const shell = read("components/AppShell.tsx");
   const navModel = shell.slice(
     shell.indexOf("function useNavItems"),
@@ -408,7 +408,7 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
     /href="\/coins" onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<CoinMark \/>\s*\{t\.navCoins\}/,
     "profile menu Koin item missing",
   );
-  // Studio + Pekerjaan in the profile menu, with icons, for
+  // Studio in the profile menu, with icon, for
   // signed-in non-staff only (the menu itself never renders for
   // guests; staff stay console-only).
   assert.match(
@@ -416,10 +416,12 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
     /href=\{creatorHrefForHost\("\/studio"\)\} onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.studio\} \/>\s*\{t\.navStudio\}/,
     "profile menu Studio item missing",
   );
-  assert.match(
-    shell,
-    /href=\{creatorHrefForHost\("\/marketplace"\)\} onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.marketplace\} \/>\s*\{t\.navMarketplace\}/,
-    "profile menu Pekerjaan item missing",
+  // Pekerjaan left the profile menu (Rizieq, 2026-12-20) — it
+  // moves into Studio; order Koin, Pesan, Studio, Kontrak,
+  // Bantuan & Panduan, Pengaturan, Keluar.
+  assert.ok(
+    !shell.includes('creatorHrefForHost("/marketplace")'),
+    "profile menu Pekerjaan item still present",
   );
   // Header banner/avatar klik ke profil; menu Profil saya
   // dihapus, Pengaturan paling bawah di atas Keluar (Rizieq,

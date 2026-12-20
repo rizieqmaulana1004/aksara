@@ -65,14 +65,14 @@ test("pekerjaan: renamed, navbar icons per active tab, cards with detail modal a
   assert.ok(!dict.toLowerCase().includes("pasar kerja"), "no old name in dictionary");
   assert.ok(!read("lib/legalContent.ts").toLowerCase().includes("pasar kerja"), "no old name in legal copy");
   const shell = read("components/AppShell.tsx");
-  // Rizieq, 2026-12-19: Pekerjaan is a creator area — out of the
-  // navbar/bottom nav, into the profile menu. Route unchanged.
+  // Rizieq, 2026-12-20: Pekerjaan out of the profile menu too —
+  // it moves into Studio; /jobs route stays on the studio host.
   assert.ok(!shell.includes('shortLabel: "Job"'), "Job out of bottom nav");
   assert.ok(
-    shell.includes('creatorHrefForHost("/marketplace")') &&
-      shell.includes("{t.navMarketplace}"),
-    "Pekerjaan in profile menu",
+    !shell.includes('creatorHrefForHost("/marketplace")'),
+    "Pekerjaan out of profile menu",
   );
+  assert.ok(shell.includes('href: "/jobs"'), "Pekerjaan route stays in Studio nav");
   const market = read("components/MarketplaceClient.tsx");
   assert.ok(!market.includes("t.mpTitle"), "headline gone");
   assert.ok(!market.includes("t.mpSubtitle"), "description gone");

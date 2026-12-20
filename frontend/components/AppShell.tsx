@@ -6,7 +6,7 @@
 //   main nav inline in the top bar (Beranda, Komunitas, Event,
 //   Perpustakaan); phones/tablets below lg get an app-like
 //   bottom nav with the same four destinations. Creator areas
-//   (Studio, Pekerjaan) live in the profile menu, not the
+//   (Studio) lives in the profile menu, not the
 //   navbar. No hamburger, no sidebar on phones (Maulana,
 //   2026-12-17): the bottom bar is the phone nav, and the full
 //   logo fits the top bar.
@@ -217,8 +217,8 @@ function useNavItems(): NavItem[] {
       active: pathname.startsWith("/library"),
     },
     // Nav: Beranda, Komunitas, Event, Perpustakaan.
-    // Creator areas (Studio, Pekerjaan) live in the profile
-    // menu (Rizieq, 2026-12-19) — routes unchanged, homepage
+    // Studio lives in the profile menu (Rizieq, 2026-12-19);
+    // Pekerjaan moves into Studio (2026-12-20) — routes unchanged, homepage
     // CTA/hero links still land there. Koin lives on the
     // top-bar balance pill; Kontrak + Panduan live in the
     // profile menu (Kontrak is not reader nav).
@@ -1062,20 +1062,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {t["chat.title"]}
                         </Link>
                       )}
-                      {/* Creator areas live here, not in the reader
-                          navbar (Rizieq, 2026-12-19): Studio and
-                          Pekerjaan, routes unchanged. Guests never
-                          see this menu; staff stay console-only. */}
+                      {/* Studio lives here, not in the reader
+                          navbar (Rizieq, 2026-12-19). Pekerjaan
+                          left the profile menu 2026-12-20 — it
+                          moves into Studio, /jobs route stays.
+                          Guests never see this menu; staff stay
+                          console-only. */}
                       {!isAdminRole(user.role) && (
                         <Link href={creatorHrefForHost("/studio")} onClick={() => setOpenMenu(null)} className={menuItemClass}>
                           <NavIcon path={ICONS.studio} />
                           {t.navStudio}
-                        </Link>
-                      )}
-                      {!isAdminRole(user.role) && (
-                        <Link href={creatorHrefForHost("/marketplace")} onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                          <NavIcon path={ICONS.marketplace} />
-                          {t.navMarketplace}
                         </Link>
                       )}
                       {/* Kontrak lives here, not in the reader nav
