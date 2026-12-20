@@ -472,113 +472,59 @@ function SlimFooter() {
       </footer>
     );
   }
-  // Column heights are roughly balanced (7 / 5 / 5 links): the
-  // old 4 / 7 / 3 split left the right-hand Help column ending
-  // halfway down with a large empty block under it.
-  const columns: { title: string; links: { href: string; label: string }[] }[] = [
+  // Footer varian A minimal (Rizieq, 2026-12-20): garis atas
+  // tipis, logo tengah, tagline singkat, satu baris link,
+  // copyright. Kolom sitemap lama dibuang (ribet/rame).
+  const footerLinks: { href: string; label: string; external?: boolean }[] = [
     {
-      title: lang === "id" ? "Jelajahi" : "Explore",
-      links: [
-        { href: "/", label: t.navHome },
-        { href: "/jelajahi", label: t.navExplore },
-        { href: "/jelajahi?sort=popular", label: t.navPopular },
-        { href: "/jelajahi?sort=updated", label: t.navUpdated },
-        // Komunitas feed is public: guests go straight there.
-        { href: "/komunitas", label: t.navCommunity },
-        { href: "/acara", label: t.navEvent },
-        { href: "/marketplace", label: t.navMarketplace },
-        { href: "/contracts", label: t.navContracts },
-      ],
+      href: "/panduan#tentang",
+      label: lang === "id" ? "Tentang" : "About",
     },
+    { href: "/panduan", label: t.navGuide },
     {
-      title: t.navStudio,
-      links: [
-        { href: "/studio", label: t.studioRolesTitle },
-        { href: "/studio/writer", label: t.tabWriterStudio },
-        { href: "/studio/editor", label: t.studioOpenEditor },
-        { href: "/studio/translator", label: t.studioOpenTranslator },
-        { href: "/studio/illustrator", label: t.studioOpenIllustrator },
-        { href: "/studio/voice", label: t.studioOpenVoice },
-      ],
+      href: "/panduan#hubungi-kami",
+      label: lang === "id" ? "Hubungi kami" : "Contact us",
     },
-    {
-      title: lang === "id" ? "Bantuan" : "Help",
-      links: [
-        { href: "/panduan", label: t.navGuide },
-        {
-          href: "/panduan#mulai",
-          label: lang === "id" ? "Mulai menulis" : "Getting started",
-        },
-        {
-          href: "/panduan/studio#simbol",
-          label: lang === "id" ? "Simbol editor" : "Editor symbols",
-        },
-        {
-          href: "/panduan#hubungi-kami",
-          label: lang === "id" ? "Hubungi kami" : "Contact us",
-        },
-        {
-          href: "/panduan#tentang",
-          label: lang === "id" ? "Tentang Novelovia" : "About Novelovia",
-        },
-      ],
-    },
+    { href: "/studio", label: t.navStudio },
   ];
+  const linkClass =
+    "inline-flex min-h-[44px] items-center px-1 text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright";
   return (
     <footer className="mt-16 border-t border-ink/10 dark:border-white/10">
-      <div className="mx-auto w-full max-w-7xl px-4 pb-8 pt-10 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-[1.7fr_1fr_1fr_1fr]">
-          {/* Brand: overflow visible + shrink-0 so the mark/wordmark
-              can never be clipped by the grid cell. */}
-          <div className="col-span-2 min-w-0 overflow-visible md:col-span-1">
-            <Logo markClassName="h-8 w-8" wordmarkClassName="text-[22px]" />
-            <p className="mt-3 max-w-sm text-sm leading-6 text-ink/60 dark:text-white/60">
-              {t.footerTagline}
-            </p>
-          </div>
-          {columns.map((column) => (
-            <nav
-              key={column.title}
-              aria-label={column.title}
-              className="min-w-0"
-            >
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/50 dark:text-white/50">
-                {column.title}
-              </h2>
-              <ul className="mt-2">
-                {column.links.map((link) => {
-                  const className =
-                    "inline-flex min-h-[40px] items-center gap-1.5 pr-2 text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright";
-                  return (
-                    <li key={`${link.href}-${link.label}`}>
-                      {/* Hash links scroll within a page — there is
-                          no navigation for PendingLink's spinner to
-                          resolve, so it spun forever in the footer.
-                          Plain Link for anchors, pending feedback
-                          only for real route changes. */}
-                      {onStudioHost && ["/", "/jelajahi", "/jelajahi?sort=popular", "/jelajahi?sort=updated", "/komunitas", "/acara"].includes(link.href) ? (
-                        <a href={rootHref(link.href)} className={className}>
-                          {link.label}
-                        </a>
-                      ) : link.href.includes("#") ? (
-                        <Link href={link.href} className={className}>
-                          {link.label}
-                        </Link>
-                      ) : (
-                        <PendingLink href={creatorHrefForHost(link.href)} className={className}>
-                          {link.label}
-                        </PendingLink>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
-          ))}
+      <div className="mx-auto w-full max-w-7xl px-4 pb-28 pt-10 text-center sm:px-6 lg:px-8 lg:pb-10">
+        <div className="flex justify-center">
+          <Logo markClassName="h-8 w-8" wordmarkClassName="text-[22px]" />
         </div>
-        <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ink/[0.08] pt-5 text-[13px] text-ink/55 dark:border-white/10 dark:text-white/55">
-          <p>{`© ${year} Novelovia. ${t.footerRights}`}</p>
-          <LegalLinks className="ml-auto" />
+        <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-ink/60 dark:text-white/60">
+          {t.footerTagline}
+        </p>
+        <nav
+          aria-label={lang === "id" ? "Tautan footer" : "Footer links"}
+          className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1"
+        >
+          {footerLinks.map((link) =>
+            link.href === "/studio" ? (
+              <PendingLink
+                key={link.href}
+                href={creatorHrefForHost(link.href)}
+                className={linkClass}
+              >
+                {link.label}
+              </PendingLink>
+            ) : onStudioHost ? (
+              <a key={link.href} href={rootHref(link.href)} className={linkClass}>
+                {link.label}
+              </a>
+            ) : (
+              <Link key={link.href} href={link.href} className={linkClass}>
+                {link.label}
+              </Link>
+            ),
+          )}
+        </nav>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[13px] text-ink/55 dark:text-white/55">
+          <p>{`© ${year} Novelovia`}</p>
+          <LegalLinks />
         </div>
         {/* Anti-scraper honeypot: invisible and unfocusable for
             humans; only a crawler following every link hits it, and

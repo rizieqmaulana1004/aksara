@@ -426,15 +426,27 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
     !shell.includes('href="/library"'),
     "Perpustakaan not duplicated in profile menu",
   );
+  // Footer varian A minimal (Rizieq, 2026-12-20): satu baris
+  // Tentang/Panduan/Hubungi kami/Studio, tanpa kolom sitemap.
   assert.ok(
-    shell.includes(
-      '{ href: "/acara", label: t.navEvent }',
-    ),
-    "footer Event link missing",
+    shell.includes('href: "/panduan#tentang"'),
+    "footer Tentang link missing",
   );
   assert.ok(
-    shell.includes('{ href: "/komunitas", label: t.navCommunity }'),
-    "footer Komunitas link missing",
+    shell.includes('{ href: "/panduan", label: t.navGuide }'),
+    "footer Panduan link missing",
+  );
+  assert.ok(
+    shell.includes('href: "/panduan#hubungi-kami"'),
+    "footer Hubungi kami link missing",
+  );
+  assert.ok(
+    shell.includes('{ href: "/studio", label: t.navStudio }'),
+    "footer Studio link missing",
+  );
+  assert.ok(
+    !shell.includes('{ href: "/acara", label: t.navEvent }'),
+    "footer sitemap columns removed",
   );
 });
 
