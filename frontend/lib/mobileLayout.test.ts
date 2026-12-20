@@ -513,6 +513,14 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(settings.includes("bannerDraft"), "banner preview before save");
   // Public profile variant A: Pesan/Hadiah icon-only on HP
   // (44px, full aria-label), icon+label on desktop; Ikuti labelled.
+  // Own profile aligned to variant A mockup: banner button top-right
+  // (owner only), 68px overlapping avatar, stacked identity, self
+  // actions Ubah profil + Buka Studio even flex-1 row.
+  assert.ok(pubProfile.includes("absolute right-3 top-3"), "banner button top-right");
+  assert.ok(pubProfile.includes("-mt-[34px] ml-1 h-[68px] w-[68px]"), "68px overlapping avatar");
+  assert.ok(pubProfile.includes('className="aks-btn-primary min-w-0 flex-1"'), "edit profile even row");
+  assert.ok(pubProfile.includes('className="aks-btn-secondary min-w-0 flex-1"'), "open studio even row");
+  assert.ok(pubProfile.includes("aspect-[15/4]"), "banner ratio mockup A");
   assert.ok(pubProfile.includes("iconOnlyMobile"), "gift icon-only on HP");
   assert.ok(pubProfile.includes('aria-label={t["chat.message"]}'), "message full aria-label");
   assert.ok(pubProfile.includes("order-2 h-11 w-11"), "message 44px icon target HP");

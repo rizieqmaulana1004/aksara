@@ -228,15 +228,11 @@ export function PublicProfileClient({ userId }: { userId: string }) {
       <div role="status" aria-label={t.mpLoading} aria-busy="true" className="py-6 sm:py-10">
         <span className="sr-only">{t.mpLoading}</span>
         <div aria-hidden="true">
-          <div className="flex items-start gap-5">
-            <div className="aks-skeleton h-16 w-16 shrink-0 rounded-full sm:h-20 sm:w-20" />
-            <div className="min-w-0 flex-1">
-              <div className="aks-skeleton h-9 w-64 max-w-full" />
-              <div className="aks-skeleton mt-3 h-4 w-40 max-w-full" />
-              <div className="aks-skeleton mt-4 h-4 w-full max-w-2xl" />
-              <div className="aks-skeleton mt-2.5 h-4 w-2/3 max-w-xl" />
-            </div>
-          </div>
+          <div className="aks-skeleton aspect-[15/4] w-full rounded-2xl sm:aspect-[4/1]" />
+          <div className="aks-skeleton -mt-[34px] ml-1 h-[68px] w-[68px] rounded-full sm:-mt-10 sm:h-20 sm:w-20" />
+          <div className="aks-skeleton mt-3 h-7 w-56 max-w-full" />
+          <div className="aks-skeleton mt-2 h-4 w-72 max-w-full" />
+          <div className="aks-skeleton mt-3 h-4 w-full max-w-2xl" />
           <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-14">
             <div>
               <div className="aks-skeleton h-7 w-44" />
@@ -305,10 +301,10 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             src={profile.bannerUrl}
             alt=""
             onError={() => setBannerFailed(true)}
-            className="aspect-[3/1] w-full object-cover sm:aspect-[4/1]"
+            className="aspect-[15/4] w-full object-cover sm:aspect-[4/1]"
           />
         ) : (
-          <div aria-hidden="true" className="relative aspect-[3/1] w-full sm:aspect-[4/1]">
+          <div aria-hidden="true" className="relative aspect-[15/4] w-full sm:aspect-[4/1]">
             <span className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-ice/40 blur-2xl" />
             <span className="absolute -bottom-16 left-16 h-36 w-36 rounded-full bg-ice-bright/25 blur-2xl" />
           </div>
@@ -316,7 +312,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         {isSelf && (
           <Link
             href="/pengaturan#profil"
-            className="absolute bottom-3 right-3 rounded-full bg-graphite/70 px-3.5 py-2 text-[13px] font-semibold text-white backdrop-blur transition-colors hover:bg-graphite/85"
+            className="absolute right-3 top-3 inline-flex min-h-[44px] items-center rounded-full border border-white/40 bg-graphite/55 px-3.5 text-[13px] font-semibold text-white backdrop-blur transition-colors hover:bg-graphite/75"
           >
             {profile.bannerUrl && !bannerFailed
               ? lang === "id" ? "Ganti banner" : "Change banner"
@@ -325,173 +321,175 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         )}
       </div>
       <header className="border-b border-ink/15 pb-6 dark:border-white/15 sm:pb-8">
-        {/* HP: avatar + name own the first row (name keeps a real
-            basis so it can never be squeezed into one letter per
-            line) and the action buttons take a full-width row
-            below instead of floating beside a crushed name. */}
-        <div className="relative flex flex-wrap items-start gap-4 sm:gap-5">
-          {profile.avatarUrl && !avatarFailed ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={profile.avatarUrl}
-              alt=""
-              onError={() => setAvatarFailed(true)}
-              className="-mt-8 h-16 w-16 shrink-0 rounded-full border-4 border-white object-cover dark:border-graphite sm:-mt-10 sm:h-20 sm:w-20"
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="-mt-8 flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-4 border-white bg-ice-soft font-reader text-2xl font-semibold text-ice-deep dark:border-graphite dark:bg-ice/15 dark:text-ice-bright sm:-mt-10 sm:h-20 sm:w-20 sm:text-3xl"
-            >
-              {((profile.penName || profile.displayName).trim()[0] ?? "?").toUpperCase()}
-            </span>
-          )}
-          <div className="min-w-0 flex-1 basis-44">
-            <h1 className="aks-page-title break-words">
-              {profile.penName || profile.displayName}
-            </h1>
-            {(profile.username || profile.penName) && (
-              <p className="aks-meta mt-1 break-words">
-                {`${profile.username ? `@${profile.username}` : ""}${profile.username && profile.penName ? " · " : ""}${profile.penName ? profile.displayName : ""}`}
-              </p>
-            )}
-            {profile.bio && (
-              <p className="mt-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
-                {profile.bio}
-              </p>
-            )}
-            {Object.keys(profile.socialLinks).length > 0 && (
-              <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm font-semibold">
-                {Object.entries(profile.socialLinks).map(([key, href]) => (
-                  <li key={key}>
-                    <a
-                      href={href}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="aks-link inline-flex min-h-[40px] items-center capitalize"
-                    >
-                      {key === "x" ? "X" : key}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="mt-2 text-sm font-semibold text-ink/75 dark:text-white/75">
-              {profile.roles.map((role) => capabilityLabel(t, role)).join(" · ")}
-            </p>
-            <p className="aks-meta mt-1.5 tabular-nums">
-              {profile.ratingCount > 0
-                ? `${t.mpRating} ★ ${formatDecimal(profile.ratingAverage, lang)} · ${formatCount(profile.ratingCount, lang)} ${t.mpReviews}`
-                : t.mpNoRating}
-              {joined ? ` · ${t.profJoined.replace("{date}", joined)}` : ""}
-            </p>
+        {/* Variant A (Rizieq, 2026-12-20), identical for own and
+            other profiles: avatar overlaps the banner's bottom
+            edge, then name / @username · role · joined / bio
+            stacked full-width, action row, stats. Only the
+            actions differ (Ubah profil + Buka Studio for self,
+            Ikuti + Pesan + Hadiah for others). */}
+        {profile.avatarUrl && !avatarFailed ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={profile.avatarUrl}
+            alt=""
+            onError={() => setAvatarFailed(true)}
+            className="relative -mt-[34px] ml-1 h-[68px] w-[68px] shrink-0 rounded-full border-4 border-white object-cover dark:border-graphite sm:-mt-10 sm:h-20 sm:w-20"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="relative -mt-[34px] ml-1 flex h-[68px] w-[68px] shrink-0 items-center justify-center rounded-full border-4 border-white bg-ice-calm text-[22px] font-extrabold tracking-wide text-white dark:border-graphite sm:-mt-10 sm:h-20 sm:w-20 sm:text-2xl"
+          >
+            {(profile.penName || profile.displayName)
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((word) => word[0]?.toUpperCase() ?? "")
+              .join("") || "?"}
+          </span>
+        )}
+        <h1 className="mt-2 break-words text-[22px] font-extrabold leading-[1.15] text-ink dark:text-white sm:text-[28px]">
+          {profile.penName || profile.displayName}
+        </h1>
+        <p className="aks-meta mt-1 break-words">
+          {[
+            profile.username ? `@${profile.username}` : "",
+            profile.penName ? profile.displayName : "",
+            profile.roles.map((role) => capabilityLabel(t, role)).join(" · "),
+            joined ? t.profJoined.replace("{date}", joined) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        {profile.bio && (
+          <p className="mt-2 max-w-2xl whitespace-pre-line break-words text-sm leading-6 text-ink/85 dark:text-white/85 sm:text-[15px] sm:leading-[1.7]">
+            {profile.bio}
+          </p>
+        )}
+        {Object.keys(profile.socialLinks).length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-sm font-semibold">
+            {Object.entries(profile.socialLinks).map(([key, href]) => (
+              <li key={key}>
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="aks-link inline-flex min-h-[40px] items-center capitalize"
+                >
+                  {key === "x" ? "X" : key}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="aks-meta mt-1.5 tabular-nums">
+          {profile.ratingCount > 0
+            ? `${t.mpRating} ★ ${formatDecimal(profile.ratingAverage, lang)} · ${formatCount(profile.ratingCount, lang)} ${t.mpReviews}`
+            : t.mpNoRating}
+        </p>
+        {isSelf ? (
+          <div className="mt-3.5 flex w-full flex-wrap gap-2 sm:max-w-[520px]">
+            <Link href="/pengaturan" className="aks-btn-primary min-w-0 flex-1">
+              {t.profEditProfile}
+            </Link>
+            <Link href={creatorHref("/studio")} className="aks-btn-secondary min-w-0 flex-1">
+              {t.profOpenStudio}
+            </Link>
           </div>
-          {isSelf ? (
-            <div className="flex w-full flex-wrap gap-2.5 sm:w-auto sm:shrink-0 sm:gap-3">
-              <Link href="/pengaturan" className="aks-btn-primary flex-1 sm:flex-none">
-                {t.profEditProfile}
-              </Link>
-              <Link href={creatorHref("/studio")} className="aks-btn-secondary flex-1 sm:flex-none">
-                {t.profOpenStudio}
-              </Link>
-            </div>
-          ) : (
-            <div className="flex w-full flex-wrap gap-2.5 sm:w-auto sm:shrink-0 sm:gap-3">
-              {user && (
-                <button
-                  type="button"
-                  disabled={chatPending}
-                  aria-busy={chatPending || undefined}
-                  className="aks-btn-secondary order-2 h-11 w-11 shrink-0 !px-0 sm:h-auto sm:w-auto sm:!px-4"
-                  aria-label={t["chat.message"]}
-                  onClick={() => {
-                    if (chatPending) return;
-                    setChatPending(true);
-                    setFollowError("");
-                    void startDirectChat(profile.id)
-                      .then((conv) => router.push(`/chat?c=${conv.id}`))
-                      .catch((err) => {
-                        // Honest reason per backend code (role
-                        // rule, block, unavailable, …), ID/EN.
-                        setFollowError(t[chatErrorKey(err)]);
-                        setChatPending(false);
-                      });
-                  }}
-                >
-                  {chatPending ? (
-                    <span aria-hidden="true" className="aks-spinner" />
-                  ) : (
-                    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
-                  )}
-                  <span className="hidden sm:inline">{chatPending ? t.submitting : t["chat.message"]}</span>
-                </button>
-              )}
-              <GiftButton
-                authorId={profile.id}
-                authorName={profile.displayName}
-                iconOnlyMobile
-                className="aks-btn-secondary order-3 h-11 w-11 shrink-0 !px-0 sm:h-auto sm:w-auto sm:!px-4"
-              />
-              {user ? (
-                <button
-                  type="button"
-                  disabled={followPending}
-                  aria-pressed={profile.isFollowing}
-                  onClick={async () => {
-                    const next = !profile.isFollowing;
-                    setFollowPending(true);
-                    setFollowError("");
-                    try {
-                      const res = await setFollowing(profile.id, next);
-                      setProfile((prev) =>
-                        prev
-                          ? { ...prev, isFollowing: res.following, stats: res.stats }
-                          : prev,
-                      );
-                    } catch {
-                      setFollowError(
-                        lang === "id"
-                          ? "Gagal memperbarui. Coba lagi."
-                          : "Could not update. Please try again.",
-                      );
-                    } finally {
-                      setFollowPending(false);
-                    }
-                  }}
-                  aria-busy={followPending}
-                  className={`${profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"} order-1 min-w-0 flex-1 !px-2 sm:flex-none sm:!px-5`}
-                >
-                  {followPending && (
-                    <span aria-hidden="true" className="aks-spinner" />
-                  )}
-                  {followPending
+        ) : (
+          <div className="mt-3.5 flex w-full flex-wrap gap-2 sm:max-w-[520px]">
+            {user && (
+              <button
+                type="button"
+                disabled={chatPending}
+                aria-busy={chatPending || undefined}
+                className="aks-btn-secondary order-2 h-11 w-11 shrink-0 !px-0 sm:h-auto sm:w-auto sm:!px-4"
+                aria-label={t["chat.message"]}
+                onClick={() => {
+                  if (chatPending) return;
+                  setChatPending(true);
+                  setFollowError("");
+                  void startDirectChat(profile.id)
+                    .then((conv) => router.push(`/chat?c=${conv.id}`))
+                    .catch((err) => {
+                      setFollowError(t[chatErrorKey(err)]);
+                      setChatPending(false);
+                    });
+                }}
+              >
+                {chatPending ? (
+                  <span aria-hidden="true" className="aks-spinner" />
+                ) : (
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+                )}
+                <span className="hidden sm:inline">{chatPending ? t.submitting : t["chat.message"]}</span>
+              </button>
+            )}
+            <GiftButton
+              authorId={profile.id}
+              authorName={profile.displayName}
+              iconOnlyMobile
+              className="aks-btn-secondary order-3 h-11 w-11 shrink-0 !px-0 sm:h-auto sm:w-auto sm:!px-4"
+            />
+            {user ? (
+              <button
+                type="button"
+                disabled={followPending}
+                aria-pressed={profile.isFollowing}
+                onClick={async () => {
+                  const next = !profile.isFollowing;
+                  setFollowPending(true);
+                  setFollowError("");
+                  try {
+                    const res = await setFollowing(profile.id, next);
+                    setProfile((prev) =>
+                      prev
+                        ? { ...prev, isFollowing: res.following, stats: res.stats }
+                        : prev,
+                    );
+                  } catch {
+                    setFollowError(
+                      lang === "id"
+                        ? "Gagal memperbarui. Coba lagi."
+                        : "Could not update. Please try again.",
+                    );
+                  } finally {
+                    setFollowPending(false);
+                  }
+                }}
+                aria-busy={followPending}
+                className={`${profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"} order-1 min-w-0 flex-1 !px-2 sm:!px-5`}
+              >
+                {followPending && (
+                  <span aria-hidden="true" className="aks-spinner" />
+                )}
+                {followPending
+                  ? lang === "id"
+                    ? "Memproses…"
+                    : "Working…"
+                  : profile.isFollowing
                     ? lang === "id"
-                      ? "Memproses…"
-                      : "Working…"
-                    : profile.isFollowing
-                      ? lang === "id"
-                        ? "Mengikuti"
-                        : "Following"
-                      : lang === "id"
-                        ? "Ikuti"
-                        : "Follow"}
-                </button>
-              ) : (
-                <Link
-                  href={`/login?next=${encodeURIComponent(`/users/${profile.id}`)}`}
-                  className="aks-btn-primary order-1 min-w-0 flex-1 !px-2 sm:flex-none sm:!px-5"
-                >
-                  {lang === "id" ? "Ikuti" : "Follow"}
-                </Link>
-              )}
-              {hireable && (
-                <Link href={creatorHref("/marketplace")} className="aks-btn-secondary order-4 w-full whitespace-nowrap text-sm sm:w-auto sm:!px-4">
-                  {`${t.pubProfileHire} →`}
-                </Link>
-              )}
-            </div>
-          )}
-        </div>
+                      ? "Mengikuti"
+                      : "Following"
+                    : lang === "id"
+                      ? "Ikuti"
+                      : "Follow"}
+              </button>
+            ) : (
+              <Link
+                href={`/login?next=${encodeURIComponent(`/users/${profile.id}`)}`}
+                className="aks-btn-primary order-1 min-w-0 flex-1 !px-2 sm:!px-5"
+              >
+                {lang === "id" ? "Ikuti" : "Follow"}
+              </Link>
+            )}
+            {hireable && (
+              <Link href={creatorHref("/marketplace")} className="aks-btn-secondary order-4 w-full whitespace-nowrap text-sm sm:w-auto sm:!px-4">
+                {`${t.pubProfileHire} →`}
+              </Link>
+            )}
+          </div>
+        )}
         {followError && (
           <Alert tone="danger" className="mt-4">
             {followError}
@@ -501,13 +499,13 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             side by side on desktop instead of stacking in the left
             half and leaving the right half empty. */}
         <div
-          className={`mt-6 grid gap-8 lg:gap-14 ${
+          className={`mt-4 grid gap-8 lg:gap-14 ${
             profile.capabilities.some((c) => c.bio.trim())
               ? "lg:grid-cols-2"
               : ""
           }`}
         >
-        <dl className="grid grid-cols-4 content-center gap-2 border-y border-ink/10 py-4 text-center dark:border-white/10 sm:gap-3">
+        <dl className="grid grid-cols-4 content-center gap-2 border-y border-ink/10 py-3.5 text-center dark:border-white/10 sm:gap-3">
           {[
             [profile.stats.followers, lang === "id" ? "Pengikut" : "Followers"],
             [profile.stats.following, lang === "id" ? "Mengikuti" : "Following"],
