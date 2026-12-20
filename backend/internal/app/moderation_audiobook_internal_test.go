@@ -87,7 +87,7 @@ func TestValidReportAction(t *testing.T) {
 		{"takedown_novel", "chapter", true},
 		{"takedown_novel", "comment", false},
 		{"delete_everything", "novel", false},
-		{"dismiss", "user", false},
+		{"dismiss", "user", true},
 		{"", "novel", false},
 	}
 	for _, tc := range cases {

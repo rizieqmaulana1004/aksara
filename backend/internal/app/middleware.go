@@ -46,13 +46,16 @@ type user struct {
 	// nil for staff and pre-000059 rows the backfill could not
 	// classify. Classification is the derived grouping
 	// (reader/creator/staff) filled by decorateUser.
-	AccountType       *string           `json:"account_type"`
-	Classification    string            `json:"classification"`
-	Username          *string           `json:"username"`
-	PenName           string            `json:"pen_name"`
-	Bio               string            `json:"bio"`
-	AvatarURL         *string           `json:"avatar_url"`
-	BannerURL         *string           `json:"banner_url"`
+	AccountType    *string `json:"account_type"`
+	Classification string  `json:"classification"`
+	Username       *string `json:"username"`
+	PenName        string  `json:"pen_name"`
+	Bio            string  `json:"bio"`
+	AvatarURL      *string `json:"avatar_url"`
+	BannerURL      *string `json:"banner_url"`
+	// PhoneNumber is private: only enrichProfileUser (self
+	// payloads) fills it; public shapes never carry it.
+	PhoneNumber       *string           `json:"phone_number,omitempty"`
 	SocialLinks       map[string]string `json:"social_links"`
 	Stats             *profileStats     `json:"stats,omitempty"`
 	Email             string            `json:"email"`

@@ -3,7 +3,8 @@ package app
 // Moderation + staff admin queue (migration 000039):
 //
 //   - POST /reports                       any logged-in user reports a
-//     comment / novel / chapter (one OPEN report per reporter+target).
+//     comment / novel / chapter / user profile (one OPEN report
+//     per reporter+target).
 //   - GET  /admin/reports                 staff queue (?status=).
 //   - POST /admin/reports/{id}/resolve    staff: dismiss |
 //     hide_comment | takedown_novel (is_public=false), audited.
@@ -42,7 +43,7 @@ import (
 // --- Pure predicates (unit-tested without a DB) ---------------------------
 
 func validReportTargetType(t string) bool {
-	return t == "comment" || t == "novel" || t == "chapter" || t == "contract"
+	return t == "comment" || t == "novel" || t == "chapter" || t == "contract" || t == "user"
 }
 
 // validReportAction: dismiss fits any target; hide_comment only a
@@ -226,6 +227,13 @@ func (s *server) reportTargetOwner(w http.ResponseWriter, r *http.Request, u use
 		   FROM contracts c
 		  WHERE c.id = $1
 		    AND (c.writer_id = $2 OR c.worker_id = $2 OR ` + staff + `)`
+	case "user":
+		// Profile report (Rizieq, 2026-12-20): the target user is
+		// their own owner, so self-report is refused by the caller
+		// check; staff profiles are reportable too (evidence for
+		// the queue, staff decide — dismiss is the only resolve
+		// action for a user target).
+		query = `SELECT u.id::text FROM users u WHERE u.id = $1`
 	case "chapter":
 		query = `SELECT n.author_id::text
 		   FROM chapters c
@@ -335,12 +343,13 @@ func (s *server) listAdminReports(w http.ResponseWriter, r *http.Request) {
 		        r.resolution_action, r.resolved_by::text,
 		        r.created_at, r.resolved_at,
 		        COALESCE(nv.slug, cn.slug, cmn.slug, ''),
-		        COALESCE(nv.title, ch.title, cch.title, ''),
+		        COALESCE(nv.title, ch.title, cch.title, tu.display_name, ''),
 		        COALESCE(ch.number, cch.number),
 		        COALESCE(cm.body, ''), cm.hidden_at,
 		        COALESCE(nv.is_public, cn.is_public, cmn.is_public),
 		        COALESCE(cm.user_id::text, nv.author_id::text,
-		                 cn.author_id::text, cmn.author_id::text, ''),
+		                 cn.author_id::text, cmn.author_id::text,
+		                 tu.id::text, ''),
 		        COALESCE(ou.display_name, '')
 		   FROM reports r
 		   JOIN users ru ON ru.id = r.reporter_id
@@ -353,9 +362,11 @@ func (s *server) listAdminReports(w http.ResponseWriter, r *http.Request) {
 		     ON r.target_type = 'comment' AND cm.id = r.target_id
 		   LEFT JOIN chapters cch ON cch.id = cm.chapter_id
 		   LEFT JOIN novels cmn ON cmn.id = cch.novel_id
+		   LEFT JOIN users tu
+		     ON r.target_type = 'user' AND tu.id = r.target_id
 		   LEFT JOIN users ou
 		     ON ou.id = COALESCE(cm.user_id, nv.author_id,
-		                         cn.author_id, cmn.author_id)
+		                         cn.author_id, cmn.author_id, tu.id)
 		  WHERE ($1 = 'all' OR r.status = $1)
 		  ORDER BY r.created_at ASC, r.id ASC
 		  LIMIT $2`, status, limit)

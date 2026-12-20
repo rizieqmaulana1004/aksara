@@ -85,10 +85,10 @@ func (s *server) enrichProfileUser(ctx context.Context, u *user) error {
 	var socialRaw []byte
 	err := s.pool.QueryRow(ctx, `
 		SELECT username::text, pen_name, bio, avatar_url, banner_url,
-		       social_links, full_name, account_type
+		       social_links, full_name, account_type, phone_number
 		  FROM users WHERE id = $1`, u.ID).
 		Scan(&username, &u.PenName, &u.Bio, &avatar, &banner, &socialRaw,
-			&u.FullName, &u.AccountType)
+			&u.FullName, &u.AccountType, &u.PhoneNumber)
 	if err != nil {
 		return err
 	}

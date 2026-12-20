@@ -19,6 +19,8 @@ import { chatErrorKey } from "@/lib/chatHelpers";
 import { useRouter } from "next/navigation";
 import { GiftButton } from "@/components/GiftButton";
 import { NovelCover } from "@/components/NovelCover";
+import { ReportButton } from "@/components/ReportButton";
+import { ModalShell } from "@/components/ModalShell";
 import { ProfilePosts } from "@/components/ProfilePosts";
 import { PublicReadingLists } from "@/components/ReadingLists";
 import { Alert, StateBlock } from "@/components/UiPrimitives";
@@ -32,7 +34,9 @@ import {
   type UiLanguage,
 } from "@/lib/i18n";
 import {
+  deleteMyAccount,
   fetchPublicProfile,
+  redeemReferralCode,
   setFollowing,
   voiceSampleUrl,
   type PublicProfile,
@@ -167,7 +171,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   const router = useRouter();
   const { href: creatorHref } = useStudioHost();
   const { t, lang } = useI18n();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [state, setState] = useState<
     "loading" | "ready" | "notFound" | "error"
@@ -185,6 +189,18 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [bannerFailed, setBannerFailed] = useState(false);
   const [bannerMenuOpen, setBannerMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
+  const [inviteState, setInviteState] = useState<
+    "idle" | "sending" | "done" | "invalid" | "used"
+  >("idle");
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleteState, setDeleteState] = useState<
+    "idle" | "sending" | "error"
+  >("idle");
   const bannerMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -217,6 +233,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     setVoiceSampleFailed(false);
     setAvatarFailed(false);
     setBannerFailed(false);
+    setBannerMenuOpen(false);
+    setReportOpen(false);
     setFailedPortfolio(new Set());
     fetchPublicProfile(userId)
       .then((loaded) => {
@@ -334,11 +352,14 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </div>
           )}
         </div>
-        {/* Owner-only ⋯ (Rizieq, 2026-12-20): no banner text on
-            the banner itself; "Ubah banner" lives in this menu
-            and leads to the existing settings upload. Menu sits
+        {/* Banner ⋯ (Rizieq, 2026-12-20): no banner text on the
+            banner itself; banner editing lives inside Ubah profil
+            (Pengaturan). Own profile: invite code + delete
+            account. Someone else's profile:
+            "Laporkan profil" files a user report into the staff
+            moderation queue (guests go to login first). Menu sits
             outside the overflow-hidden banner so it never clips. */}
-        {isSelf && (
+        {(
           <div ref={bannerMenuRef} className="absolute right-3 top-3 z-40">
             <button
               type="button"
@@ -360,14 +381,62 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                 aria-label={t.moreActions}
                 className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 text-ink shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface dark:text-white"
               >
-                <Link
-                  href="/pengaturan#profil"
-                  role="menuitem"
-                  onClick={() => setBannerMenuOpen(false)}
-                  className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left text-sm font-medium transition-colors hover:bg-ice-soft dark:hover:bg-white/10"
-                >
-                  {lang === "id" ? "Ubah banner" : "Change banner"}
-                </Link>
+                {isSelf ? (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setBannerMenuOpen(false);
+                        setInviteState("idle");
+                        setInviteOpen(true);
+                      }}
+                      className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left text-sm font-medium transition-colors hover:bg-ice-soft dark:hover:bg-white/10"
+                    >
+                      {t.enterInviteCode}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setBannerMenuOpen(false);
+                        setDeleteState("idle");
+                        setDeleteOpen(true);
+                      }}
+                      className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left text-sm font-semibold text-danger transition-colors hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger-soft0/10"
+                    >
+                      {t.deleteAccount}
+                    </button>
+                  </>
+                ) : (
+                  <ReportButton
+                    targetType="user"
+                    targetId={profile.id}
+                    label={t.reportProfile}
+                    withIcon
+                    menuItem
+                    controlledOpen={reportOpen}
+                    onOpenChange={(v) => {
+                      setReportOpen(v);
+                      if (v) setBannerMenuOpen(false);
+                    }}
+                  />
+                )}
+              </div>
+            )}
+            {/* Report form stays anchored under the ⋯ after the
+                menu closes (same pattern as novel detail). */}
+            {!isSelf && reportOpen && user && (
+              <div className="absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] text-right">
+                <ReportButton
+                  targetType="user"
+                  targetId={profile.id}
+                  label={t.reportProfile}
+                  withIcon
+                  onDark
+                  controlledOpen={reportOpen}
+                  onOpenChange={setReportOpen}
+                />
               </div>
             )}
           </div>
@@ -1025,6 +1094,171 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         )}
       </section>
       </div>
+
+      {isSelf && inviteOpen && (
+        <ModalShell
+          label={t.enterInviteCode}
+          onClose={() => setInviteOpen(false)}
+          closeDisabled={inviteState === "sending"}
+        >
+          <h2 className="text-lg font-extrabold text-ink dark:text-white">
+            {t.enterInviteCode}
+          </h2>
+          {inviteState === "done" ? (
+            <>
+              <p role="status" className="mt-3 text-sm leading-6 text-ink/85 dark:text-white/85">
+                {t.inviteCodeDone}
+              </p>
+              <button
+                type="button"
+                onClick={() => setInviteOpen(false)}
+                className="aks-btn-primary mt-5 w-full"
+              >
+                OK
+              </button>
+            </>
+          ) : (
+            <form
+              className="mt-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setInviteState("sending");
+                try {
+                  await redeemReferralCode(inviteCode.trim());
+                  setInviteState("done");
+                } catch (err) {
+                  setInviteState(
+                    err instanceof ApiError &&
+                      err.code === "referral_already_used"
+                      ? "used"
+                      : "invalid",
+                  );
+                }
+              }}
+            >
+              <p className="text-sm leading-6 text-ink/85 dark:text-white/85">
+                {t.inviteCodeHint}
+              </p>
+              <label htmlFor="invite-code" className="aks-label mt-4">
+                {t.inviteCodePlaceholder}
+              </label>
+              <input
+                id="invite-code"
+                value={inviteCode}
+                onChange={(e) => {
+                  setInviteCode(e.target.value.toUpperCase().slice(0, 32));
+                  if (inviteState !== "sending") setInviteState("idle");
+                }}
+                placeholder={t.inviteCodePlaceholder}
+                autoComplete="off"
+                autoFocus
+                className="aks-input uppercase"
+              />
+              {(inviteState === "invalid" || inviteState === "used") && (
+                <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
+                  {inviteState === "used" ? t.inviteCodeUsed : t.inviteCodeInvalid}
+                </p>
+              )}
+              <div className="mt-5 flex gap-2.5">
+                <button
+                  type="submit"
+                  disabled={inviteState === "sending" || inviteCode.trim().length < 4}
+                  className="aks-btn-primary flex-1"
+                >
+                  {inviteState === "sending" ? t.submitting : t.inviteCodeSubmit}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInviteOpen(false)}
+                  className="aks-btn-secondary flex-1"
+                >
+                  {t.cancel}
+                </button>
+              </div>
+            </form>
+          )}
+        </ModalShell>
+      )}
+
+      {isSelf && deleteOpen && (
+        <ModalShell
+          label={t.deleteAccount}
+          layer="confirm"
+          onClose={() => setDeleteOpen(false)}
+          closeDisabled={deleteState === "sending"}
+        >
+          <h2 className="text-lg font-extrabold text-danger dark:text-danger-bright">
+            {t.deleteAccount}
+          </h2>
+          <form
+            className="mt-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setDeleteState("sending");
+              try {
+                await deleteMyAccount({
+                  password: deletePassword,
+                  confirm: deleteConfirm.trim(),
+                });
+                await logout().catch(() => undefined);
+                router.push("/");
+              } catch {
+                setDeleteState("error");
+              }
+            }}
+          >
+            <p className="text-sm leading-6 text-ink/85 dark:text-white/85">
+              {t.deleteAccountWarning}
+            </p>
+            <label htmlFor="delete-password" className="aks-label mt-4">
+              {t.deleteAccountPassword}
+            </label>
+            <input
+              id="delete-password"
+              type="password"
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              autoComplete="current-password"
+              className="aks-input"
+            />
+            <label htmlFor="delete-confirm" className="aks-label mt-4">
+              {t.deleteAccountType}
+            </label>
+            <input
+              id="delete-confirm"
+              value={deleteConfirm}
+              onChange={(e) => setDeleteConfirm(e.target.value.toUpperCase())}
+              autoComplete="off"
+              placeholder="HAPUS"
+              className="aks-input uppercase"
+            />
+            {deleteState === "error" && (
+              <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
+                {t.deleteAccountError}
+              </p>
+            )}
+            <div className="mt-5 flex gap-2.5">
+              <button
+                type="submit"
+                disabled={
+                  deleteState === "sending" ||
+                  deleteConfirm.trim().toUpperCase() !== "HAPUS"
+                }
+                className="aks-btn-danger flex-1"
+              >
+                {deleteState === "sending" ? t.submitting : t.deleteAccount}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(false)}
+                className="aks-btn-secondary flex-1"
+              >
+                {t.cancel}
+              </button>
+            </div>
+          </form>
+        </ModalShell>
+      )}
     </div>
   );
 }

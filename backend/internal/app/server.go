@@ -236,6 +236,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/me/change-password", s.changePassword)
 			r.Patch("/me/email", s.changeEmail)
 		})
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("account-delete", 5, time.Hour, userKey)).
+			Delete("/me/account", s.deleteMyAccount)
 
 		// Public catalogue reads (metadata only, never chapter bodies).
 		// optionalAuth: anonymous is fine, a token attributes
@@ -785,6 +788,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.rateLimit("event-join", 30, time.Minute, userKey)).
 				Post("/coins/events/{id}/join", s.joinCoinEvent)
 			r.Get("/me/referral", s.myReferral)
+			r.With(s.rateLimit("referral-redeem", 10, time.Hour, userKey)).
+				Post("/me/referral/redeem", s.redeemReferral)
 			r.Get("/me/streak", s.myStreak)
 			r.Post("/me/streak/check-in", s.streakCheckIn)
 			r.With(s.rateLimit("payout-create", 20, time.Hour, userKey)).
@@ -1169,6 +1174,10 @@ var errorMessagesID = map[string]string{
 	"staff_cannot_claim_event":         "Akun staff tidak dapat mengklaim hadiah Event.",
 	"invalid_referral_code":            "Kode undangan tidak valid.",
 	"referral_not_found":               "Kode undangan tidak ditemukan.",
+	"referral_already_used":            "Akun ini sudah pernah memakai kode undangan.",
+	"delete_confirm_required":          "Ketik HAPUS untuk mengonfirmasi penghapusan akun.",
+	"username_locked":                  "Username tidak bisa diganti.",
+	"invalid_phone_number":             "Nomor telepon tidak valid.",
 	"order_not_found":                  "Pesanan tidak ditemukan.",
 	"order_not_payable":                "Pesanan ini tidak dapat dibayar lagi.",
 	"order_not_paid":                   "Pesanan ini belum lunas, sehingga belum dapat dikembalikan dananya.",

@@ -1,7 +1,8 @@
 "use client";
 
 // ReportButton: one quiet text action + inline reason form for
-// comments, novels, and chapters (POST /api/v1/reports). Deliberately
+// comments, novels, chapters, and user profiles
+// (POST /api/v1/reports). Deliberately
 // not a modal — reporting should be low-friction and stay in context.
 // Logged-out readers get a login link with a return path instead of
 // a form that would 401. Mounted on the novel detail page and on
@@ -32,6 +33,7 @@ export function ReportButton({
   withIcon = false,
   onDark = false,
   menuItem = false,
+  label,
   controlledOpen,
   onOpenChange,
 }: {
@@ -41,6 +43,8 @@ export function ReportButton({
   withIcon?: boolean;
   /** Render the trigger as a ⋯ menu row (novel detail header). */
   menuItem?: boolean;
+  /** Trigger text override (e.g. "Laporkan profil" on a profile). */
+  label?: string;
   /** Controlled form visibility (menu closes, form opens). */
   controlledOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -94,7 +98,7 @@ export function ReportButton({
         }
       >
         {withIcon && <ReportIcon />}
-        {t.report}
+        {label ?? t.report}
       </Link>
     );
   }
@@ -126,7 +130,7 @@ export function ReportButton({
         }
       >
         {withIcon && <ReportIcon />}
-        {t.report}
+        {label ?? t.report}
       </button>
     );
   }

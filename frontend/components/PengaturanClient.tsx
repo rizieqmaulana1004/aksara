@@ -157,11 +157,9 @@ export function PengaturanClient() {
 
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
-  const [usernameCheck, setUsernameCheck] = useState<
-    "idle" | "checking" | "available" | "taken" | "invalid"
-  >("idle");
   const [penName, setPenName] = useState("");
   const [bio, setBio] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [socialLinks, setSocialLinks] = useState<Record<string, string>>({});
   const [avatarState, setAvatarState] = useState<FormState>(IDLE);
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -197,42 +195,12 @@ export function PengaturanClient() {
       setUsername(user.username ?? "");
       setPenName(user.penName ?? "");
       setBio(user.bio ?? "");
+      setPhoneNumber(user.phoneNumber ?? "");
       setSocialLinks(user.socialLinks ?? {});
       setEmail(user.email);
       setShowAdult(user.showAdultContent ?? false);
     }
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const candidate = username.trim().toLowerCase().replace(/^@/, "");
-    if (!user || candidate === "" || candidate === (user.username ?? "")) {
-      setUsernameCheck("idle");
-      return;
-    }
-    if (!/^[a-z][a-z0-9_]{2,29}$/.test(candidate)) {
-      setUsernameCheck("invalid");
-      return;
-    }
-    setUsernameCheck("checking");
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      authFetch<{ available: boolean; reason?: string }>(
-        `/api/v1/me/username-available?username=${encodeURIComponent(candidate)}`,
-      )
-        .then((res) => {
-          if (!cancelled) {
-            setUsernameCheck(res.available ? "available" : res.reason === "invalid" ? "invalid" : "taken");
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setUsernameCheck("idle");
-        });
-    }, 450);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [username, user?.id, user?.username]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const errorMessage = (err: unknown): string => {
     if (err instanceof ApiError) {
@@ -250,6 +218,9 @@ export function PengaturanClient() {
         return id
           ? "Username harus 3–30 karakter: huruf kecil, angka, atau garis bawah, diawali huruf."
           : "Username must be 3–30 characters: lowercase letters, numbers, or underscores, starting with a letter.";
+      }
+      if (code === "invalid_phone_number") {
+        return id ? "Nomor telepon tidak valid. Contoh: +6281234567890." : "That phone number is not valid. Example: +6281234567890.";
       }
       if (code === "invalid_social_link") {
         return id ? "Tautan sosial harus alamat https yang valid." : "Social links must be valid https URLs.";
@@ -308,20 +279,6 @@ export function PengaturanClient() {
       });
       return;
     }
-    if (usernameCheck === "taken" || usernameCheck === "invalid") {
-      setProfileState({
-        kind: "error",
-        message:
-          usernameCheck === "taken"
-            ? id
-              ? "Username itu sudah dipakai. Pilih username lain."
-              : "That username is taken. Pick another one."
-            : id
-              ? "Username harus 3–30 karakter: huruf kecil, angka, atau garis bawah, diawali huruf."
-              : "Username must be 3–30 characters: lowercase letters, numbers, or underscores, starting with a letter.",
-      });
-      return;
-    }
     const cleanSocial = Object.fromEntries(
       Object.entries(socialLinks)
         .map(([key, value]) => [key, value.trim()])
@@ -333,16 +290,16 @@ export function PengaturanClient() {
         method: "PATCH",
         body: JSON.stringify({
           display_name: name,
-          username: username.trim().toLowerCase().replace(/^@/, ""),
           pen_name: penName.trim(),
+          phone_number: phoneNumber.trim(),
           bio: bio.trim(),
           social_links: cleanSocial,
         }),
       });
       await syncUser(data, {
         displayName: name,
-        username: username.trim().toLowerCase().replace(/^@/, "") || null,
         penName: penName.trim(),
+        phoneNumber: phoneNumber.trim() || null,
         bio: bio.trim(),
         socialLinks: cleanSocial,
       });
@@ -686,8 +643,8 @@ export function PengaturanClient() {
         title={t.settingsProfile}
         hint={
           id
-            ? "Foto, nama pena, username, bio, dan tautan ini tampil di profil publikmu."
-            : "Your photo, pen name, username, bio, and links appear on your public profile."
+            ? "Banner, foto, nama pena, bio, dan tautan tampil di profil publikmu. Username tidak bisa diganti; nomor telepon hanya untuk akunmu."
+            : "Your banner, photo, pen name, bio, and links appear on your public profile. Username cannot be changed; your phone number stays private."
         }
       >
 
@@ -990,37 +947,22 @@ export function PengaturanClient() {
             <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/45 dark:text-white/45">@</span>
             <input
               id="settings-username"
-              className="aks-input pl-8"
+              className="aks-input pl-8 opacity-60"
               value={username}
-              onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/^@/, ""))}
+              readOnly
+              aria-readonly="true"
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
               maxLength={30}
               aria-describedby="settings-username-status"
-              disabled={profileState.kind === "pending"}
+              disabled
             />
           </div>
-          <p id="settings-username-status" role="status" className="aks-meta mt-1.5">
-            {usernameCheck === "checking"
-              ? id
-                ? "Memeriksa ketersediaan…"
-                : "Checking availability…"
-              : usernameCheck === "available"
-                ? id
-                  ? "Username tersedia."
-                  : "Username is available."
-                : usernameCheck === "taken"
-                  ? id
-                    ? "Username sudah dipakai."
-                    : "Username is taken."
-                  : usernameCheck === "invalid"
-                    ? id
-                      ? "3–30 karakter: huruf kecil, angka, garis bawah; diawali huruf."
-                      : "3–30 characters: lowercase letters, numbers, underscores; start with a letter."
-                    : id
-                      ? "Unik untuk profil publikmu. Boleh dikosongkan."
-                      : "Unique to your public profile. You may leave it empty."}
+          <p id="settings-username-status" className="aks-meta mt-1.5">
+            {id
+              ? "Username tidak bisa diganti."
+              : "Username cannot be changed."}
           </p>
 
           <label htmlFor="settings-bio" className="aks-label mt-4">
@@ -1036,6 +978,27 @@ export function PengaturanClient() {
             disabled={profileState.kind === "pending"}
           />
           <p className="aks-meta mt-1 text-right tabular-nums">{bio.length}/500</p>
+
+          <label htmlFor="settings-phone" className="aks-label mt-4">
+            {id ? "Nomor telepon" : "Phone number"}
+          </label>
+          <input
+            id="settings-phone"
+            type="tel"
+            inputMode="tel"
+            className="aks-input"
+            value={phoneNumber}
+            onChange={(e) => setPhoneNumber(e.target.value)}
+            placeholder="+6281234567890"
+            autoComplete="tel"
+            maxLength={20}
+            disabled={profileState.kind === "pending"}
+          />
+          <p className="aks-meta mt-1.5">
+            {id
+              ? "Hanya untuk akunmu, tidak tampil di profil publik. Boleh dikosongkan."
+              : "Private to your account, never shown on your public profile. You may leave it empty."}
+          </p>
 
           {(
             [
@@ -1069,7 +1032,7 @@ export function PengaturanClient() {
 
           <button
             type="submit"
-            disabled={profileState.kind === "pending" || usernameCheck === "checking"}
+            disabled={profileState.kind === "pending"}
             className="aks-btn-primary mt-5"
           >
             {profileState.kind === "pending"

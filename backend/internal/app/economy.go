@@ -1661,6 +1661,69 @@ func (s *server) myReferral(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type redeemReferralBody struct {
+	Code string `json:"code"`
+}
+
+// redeemReferral: POST /me/referral/redeem {code} — enter an invite
+// code after registration (profile ⋯ menu, Rizieq 2026-12-20).
+// Same pending-referral row + lazy qualification as registering
+// with the code; one invite per account ever (referee_id UNIQUE),
+// never your own code (applyReferralTx excludes self).
+func (s *server) redeemReferral(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if s.rejectIfSuspended(w, r, u) {
+		return
+	}
+	var body redeemReferralBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	code, ok := normalizeReferralCode(body.Code)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_referral_code")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var existing bool
+	if err := tx.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM referrals WHERE referee_id = $1)`,
+		u.ID).Scan(&existing); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if existing {
+		writeError(w, http.StatusConflict, "referral_already_used")
+		return
+	}
+	errCode, err := applyReferralTx(ctx, tx, u.ID, code)
+	if err != nil {
+		if isUniqueViolation(err) {
+			writeError(w, http.StatusConflict, "referral_already_used")
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	if errCode != "" {
+		writeError(w, http.StatusBadRequest, errCode)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Reward may already qualify from past activity.
+	s.qualifyPendingReferrals(ctx, u.ID)
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "status": "pending"})
+}
+
 // --- Streak + timezone ----------------------------------------------------
 
 type streakDay struct {

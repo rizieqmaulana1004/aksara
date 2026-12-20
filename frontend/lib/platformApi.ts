@@ -120,7 +120,7 @@ export async function resetPassword(
 // Content reports
 // ---------------------------------------------------------------------------
 
-export type ReportTargetType = "comment" | "novel" | "chapter";
+export type ReportTargetType = "comment" | "novel" | "chapter" | "user";
 
 export async function submitReport(input: {
   targetType: ReportTargetType;
@@ -508,6 +508,25 @@ export async function adminOverview(): Promise<AdminOverview> {
   return inner && typeof inner === "object"
     ? (inner as Record<string, unknown>)
     : data;
+}
+
+/** POST /me/referral/redeem — enter an invite code after signup. */
+export async function redeemReferralCode(code: string): Promise<void> {
+  await authFetch("/api/v1/me/referral/redeem", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+/** DELETE /me/account — soft-delete + anonymize, sessions die. */
+export async function deleteMyAccount(input: {
+  password: string;
+  confirm: string;
+}): Promise<void> {
+  await authFetch("/api/v1/me/account", {
+    method: "DELETE",
+    body: JSON.stringify(input),
+  });
 }
 
 export interface AdminReport {

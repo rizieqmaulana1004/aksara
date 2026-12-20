@@ -34,7 +34,8 @@ type patchProfileBody struct {
 	PreferredLanguage *string            `json:"preferred_language"`
 	// ShowAdultContent is the "Tampilkan cerita dewasa" opt-in
 	// (000050): nil leaves it untouched.
-	ShowAdultContent *bool `json:"show_adult_content"`
+	ShowAdultContent *bool   `json:"show_adult_content"`
+	PhoneNumber      *string `json:"phone_number"`
 }
 
 // patchProfile: PATCH /me/profile. Every field optional; username
@@ -48,7 +49,8 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.DisplayName == nil && body.Username == nil && body.PenName == nil &&
 		body.Bio == nil && body.SocialLinks == nil &&
-		body.PreferredLanguage == nil && body.ShowAdultContent == nil {
+		body.PreferredLanguage == nil && body.ShowAdultContent == nil &&
+		body.PhoneNumber == nil {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -64,16 +66,32 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Username is locked (Rizieq, 2026-12-20): chosen once, never
+	// changed from Ubah profil. Sending the current value back is
+	// a no-op for older clients; anything else is refused.
 	username := u.Username
 	if body.Username != nil {
 		normalized := normalizeUsername(*body.Username)
-		if normalized == "" {
-			username = nil
-		} else if !validUsername(normalized) {
-			writeError(w, http.StatusBadRequest, "invalid_username")
+		current := ""
+		if u.Username != nil {
+			current = *u.Username
+		}
+		if normalized != current {
+			writeError(w, http.StatusBadRequest, "username_locked")
 			return
+		}
+	}
+	phone := u.PhoneNumber
+	if body.PhoneNumber != nil {
+		cleaned, ok := normalizePhoneNumber(*body.PhoneNumber)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid_phone_number")
+			return
+		}
+		if cleaned == "" {
+			phone = nil
 		} else {
-			username = &normalized
+			phone = &cleaned
 		}
 	}
 	penName := u.PenName
@@ -123,12 +141,13 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 		`UPDATE users SET display_name = $2, username = $3,
 		        pen_name = $4, bio = $5, social_links = $6::jsonb,
 		        preferred_language = $7, show_adult_content = $8,
+		        phone_number = $9,
 		        updated_at = now()
 		  WHERE id = $1
 		  RETURNING id::text, display_name, full_name, account_type,
 		            email::text, role,
 		            preferred_language, show_adult_content`,
-		u.ID, name, username, penName, bio, string(socialJSON), lang, showAdult).
+		u.ID, name, username, penName, bio, string(socialJSON), lang, showAdult, phone).
 		Scan(&updated.ID, &updated.DisplayName, &updated.FullName,
 			&updated.AccountType, &updated.Email,
 			&updated.Role, &updated.PreferredLanguage,
@@ -641,7 +660,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
 		"id": p.ID, "display_name": p.DisplayName, "username": p.Username,
 		"pen_name": p.PenName, "bio": p.Bio, "avatar_url": p.AvatarURL,
-		"banner_url": p.BannerURL,
+		"banner_url":   p.BannerURL,
 		"social_links": socialLinks, "stats": stats,
 		"is_following": isFollowing, "role": p.Role,
 		"roles": roles, "capabilities": caps, "rating": rating,
@@ -649,4 +668,113 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		"voice_profile": voice, "illustrator_profile": illustrator,
 		"novels": novels, "joined_at": p.JoinedAt,
 	}})
+}
+
+type deleteAccountBody struct {
+	Password string `json:"password"`
+	Confirm  string `json:"confirm"`
+}
+
+// deleteMyAccount: DELETE /me/account {password, confirm} —
+// self-service account deletion (profile ⋯ menu, Rizieq
+// 2026-12-20). Strong confirmation: current password when the
+// account has one, plus typing HAPUS (Google-only accounts rely
+// on the typed confirmation). Soft-delete + anonymize following
+// the staff delete pattern: the row stays for ledger/audit
+// integrity, personal fields are wiped, novels unpublish, payout
+// destinations are removed, every session dies, cookies clear.
+func (s *server) deleteMyAccount(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body deleteAccountBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	if !strings.EqualFold(strings.TrimSpace(body.Confirm), "HAPUS") {
+		writeError(w, http.StatusBadRequest, "delete_confirm_required")
+		return
+	}
+	ctx := r.Context()
+	var passwordHash *string
+	err := s.pool.QueryRow(ctx,
+		`SELECT password_hash FROM users
+		  WHERE id = $1 AND deleted_at IS NULL`, u.ID).Scan(&passwordHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if passwordHash != nil &&
+		!s.verifyCurrentPassword(w, r, u, body.Password) {
+		return
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx,
+		`UPDATE users SET
+		   display_name = 'Pengguna Terhapus', full_name = '',
+		   pen_name = '', bio = '', social_links = '{}'::jsonb,
+		   username = NULL, avatar_url = NULL, banner_url = NULL,
+		   phone_number = NULL,
+		   email = 'deleted-' || id::text || '@deleted.novelovia.local',
+		   password_hash = NULL, google_sub = NULL,
+		   referral_code = NULL,
+		   deleted_at = now(), suspended_at = now(),
+		   suspend_reason = 'account deleted by owner',
+		   updated_at = now()
+		 WHERE id = $1 AND deleted_at IS NULL`, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE novels SET is_public = false, updated_at = now()
+		  WHERE author_id = $1 AND is_public`, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM payout_destinations WHERE user_id = $1`, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE refresh_tokens
+		    SET revoked_at = now(), revoked_reason = 'account_deleted'
+		  WHERE user_id = $1 AND revoked_at IS NULL`, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.clearSessionCookies(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// normalizePhoneNumber accepts "" (clear) or an Indonesian/international
+// number: optional leading +, 8-15 digits after stripping spaces,
+// dashes, and parentheses. Stored in that cleaned form.
+func normalizePhoneNumber(raw string) (string, bool) {
+	cleaned := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").
+		Replace(strings.TrimSpace(raw))
+	if cleaned == "" {
+		return "", true
+	}
+	digits := strings.TrimPrefix(cleaned, "+")
+	if len(digits) < 8 || len(digits) > 15 {
+		return "", false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return "", false
+		}
+	}
+	return cleaned, true
 }

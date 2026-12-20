@@ -126,6 +126,8 @@ export interface User {
   bio?: string;
   avatarUrl?: string | null;
   bannerUrl?: string | null;
+  /** Private contact number, own payload only. */
+  phoneNumber?: string | null;
   socialLinks?: Record<string, string>;
   stats?: ProfileStats;
   email: string;
@@ -260,6 +262,7 @@ interface ApiUser {
   bio?: string;
   avatar_url?: string | null;
   banner_url?: string | null;
+  phone_number?: string | null;
   social_links?: Record<string, string>;
   stats?: ProfileStats;
   email: string;
@@ -437,6 +440,7 @@ function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
     bio: api.bio ?? "",
     avatarUrl: api.avatar_url ?? null,
     bannerUrl: api.banner_url ?? null,
+    phoneNumber: api.phone_number ?? null,
     socialLinks: api.social_links ?? {},
     stats: api.stats,
     email: api.email,

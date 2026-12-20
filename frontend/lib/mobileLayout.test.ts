@@ -504,7 +504,7 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   // blurred/darkened, settings upload with preview + size guide.
   const pubProfile = read("components/PublicProfileClient.tsx");
   assert.ok(pubProfile.includes("profile.bannerUrl"), "public profile renders banner");
-  assert.ok(pubProfile.includes('href="/pengaturan#profil"'), "owner banner edit affordance");
+  assert.ok(pubProfile.includes('href="/pengaturan"'), "ubah profil leads to settings incl banner");
   assert.ok(shell.includes("user.bannerUrl"), "dropdown card uses banner ground");
   assert.ok(shell.includes("bg-graphite/60"), "dropdown banner darkened for readability");
   const settings = read("components/PengaturanClient.tsx");
@@ -513,14 +513,25 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(settings.includes("bannerDraft"), "banner preview before save");
   // Public profile variant A: Pesan/Hadiah icon-only on HP
   // (44px, full aria-label), icon+label on desktop; Ikuti labelled.
-  // Own profile aligned to variant A mockup: owner-only ⋯ top-right
-  // of banner (no banner text on the banner; "Ubah banner" inside
-  // the menu), 68px overlapping avatar, stacked identity, self
+  // Own profile aligned to variant A mockup: ⋯ top-right of
+  // banner (banner editing lives inside Ubah profil/Pengaturan,
+  // no separate menu item), 68px overlapping avatar, self
   // actions Ubah profil + Buka Studio even flex-1 row.
   assert.ok(pubProfile.includes("absolute right-3 top-3"), "banner menu top-right");
   assert.ok(pubProfile.includes("bannerMenuOpen"), "banner menu state");
   assert.ok(pubProfile.includes('aria-haspopup="menu"'), "banner menu aria");
-  assert.ok(pubProfile.includes('"Ubah banner"'), "ubah banner inside menu");
+  assert.ok(!pubProfile.includes('"Ubah banner"'), "no ubah banner menu item");
+  assert.ok(settings.includes("settings-phone"), "phone field in ubah profil");
+  assert.ok(settings.includes("phone_number"), "phone saved via profile patch");
+  assert.ok(settings.includes("Username tidak bisa diganti"), "username locked note");
+  // Other people's profile: same banner ⋯, menu holds Laporkan
+  // profil (user report into the moderation queue).
+  assert.ok(pubProfile.includes('targetType="user"'), "profile report target");
+  assert.ok(pubProfile.includes("t.reportProfile"), "laporkan profil label");
+  assert.ok(pubProfile.includes("t.enterInviteCode"), "menu kode undangan");
+  assert.ok(pubProfile.includes("redeemReferralCode"), "redeem referral wired");
+  assert.ok(pubProfile.includes("t.deleteAccount"), "menu hapus akun");
+  assert.ok(pubProfile.includes("deleteMyAccount"), "hapus akun wired");
   assert.ok(!pubProfile.includes('"Ganti banner"'), "no banner text on banner");
   assert.ok(pubProfile.includes("-mt-[34px] ml-1 h-[68px] w-[68px]"), "68px overlapping avatar");
   assert.ok(pubProfile.includes('className="aks-btn-primary min-w-0 flex-1"'), "edit profile even row");
