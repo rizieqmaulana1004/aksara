@@ -1266,6 +1266,31 @@ func (s *server) claimCoinEvent(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"progress": progress, "target": ev.Target})
 		return
 	}
+	// Klaster risiko sedang+: klaim ditahan pending_review
+	// (koin belum cair, tidak hangus) sampai admin melepas.
+	if held, evidence := s.clusterHoldForUser(ctx, u.ID); held {
+		raw, _ := json.Marshal(evidence)
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO coin_event_claims
+			   (event_id, user_id, reward_coins, claim_period, status, hold_evidence)
+			 VALUES ($1, $2, $3, $4, 'pending_review', $5::jsonb)`,
+			ev.ID, u.ID, ev.RewardCoins, claimPeriod, string(raw)); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		ev.Progress = progress
+		ev.Claimed = true
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"event": ev, "status": "pending_review",
+			"reward_coins": ev.RewardCoins,
+			"message":      "Klaim ditahan untuk peninjauan admin dan akan cair bila disetujui.",
+		})
+		return
+	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO coin_event_claims
 		   (event_id, user_id, reward_coins, claim_period)
@@ -1781,6 +1806,12 @@ func (s *server) qualifyReferral(ctx context.Context, referralID string) error {
 		return err
 	}
 	if status != "pending" {
+		return tx.Commit(ctx)
+	}
+	if held, _ := s.clusterHoldForUser(ctx, referrerID); held {
+		return tx.Commit(ctx)
+	}
+	if held, _ := s.clusterHoldForUser(ctx, refereeID); held {
 		return tx.Commit(ctx)
 	}
 	if !s.loadCoinRates(ctx).ReferralEnabled {

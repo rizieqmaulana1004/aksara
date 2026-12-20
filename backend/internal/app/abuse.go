@@ -385,6 +385,7 @@ func (s *server) recordRequestSignals(r *http.Request, u user) {
 	ip := clientIP(r, trustedProxies())
 	ua := r.UserAgent()
 	device := strings.TrimSpace(r.Header.Get("X-Device-Fingerprint"))
+	deviceID := strings.TrimSpace(r.Header.Get("X-Device-Id"))
 	adblock := r.Header.Get("X-Adblock-Suspected") == "1"
 	devtools := r.Header.Get("X-DevTools-Suspected") == "1"
 	country := requestCountry(r)
@@ -412,6 +413,9 @@ func (s *server) recordRequestSignals(r *http.Request, u user) {
 	}
 	if len(device) >= 16 && len(device) <= 128 {
 		s.recordSignal(ctx, u.ID, "device", device, country, vpn, adblock)
+	}
+	if len(deviceID) >= 16 && len(deviceID) <= 128 {
+		s.recordSignal(ctx, u.ID, "device_id", deviceID, country, vpn, adblock)
 	}
 	// DevTools-open deterrent signal (public reading surfaces
 	// only; Studio/admin exempt client-side). Evidence for admin
@@ -499,6 +503,9 @@ func (p poolExec) Exec(ctx context.Context, sql string, args ...any) (pgxCommand
 // IPs are normal: campus, family, carrier NAT).
 func riskScoreForShared(shared map[string]int) int {
 	score := 0
+	if n := shared["device_id"]; n >= 2 {
+		score += 30 + min((n-2)*10, 30)
+	}
 	if n := shared["device"]; n >= 2 {
 		score += 25 + min((n-2)*10, 30)
 	}
@@ -519,6 +526,12 @@ func riskScoreForShared(shared map[string]int) int {
 	}
 	if n := shared["user_agent"]; n >= 5 {
 		score += 5
+	}
+	if shared["device"] < 2 && shared["device_id"] < 2 &&
+		shared["payout_destination"] < 2 &&
+		shared["payment_account"] < 2 && shared["email_alias"] < 2 &&
+		score > 20 {
+		score = 20
 	}
 	if score > 100 {
 		score = 100
@@ -562,7 +575,7 @@ func (s *server) scanAbuseDetectors(ctx context.Context) (int, error) {
 		        array_agg(DISTINCT user_id::text) AS users
 		   FROM user_signals
 		  WHERE last_seen_at > now() - interval '30 days'
-		    AND signal_type IN ('device','payout_destination',
+		    AND signal_type IN ('device','device_id','payout_destination',
 		                        'payment_account','ip','user_agent',
 		                        'ip_ua','email_alias')
 		  GROUP BY signal_type, signal_hash
@@ -623,7 +636,7 @@ func (s *server) scanAbuseDetectors(ctx context.Context) (int, error) {
 			continue
 		}
 		reason := "multi_account"
-		if shared["device"] >= 2 {
+		if shared["device"] >= 2 || shared["device_id"] >= 2 {
 			reason = "device_sharing"
 		}
 		if shared["payout_destination"] >= 2 || shared["payment_account"] >= 2 ||
@@ -677,6 +690,8 @@ func (s *server) scanAbuseDetectors(ctx context.Context) (int, error) {
 
 	// 9. Account-creation bursts sharing one device/IP.
 	created += s.scanAccountClusters(ctx)
+
+	created += s.scanTuyulClusters(ctx)
 
 	// 9b. Anti-tuba: audience/income dominated by other creators
 	// + reciprocal reading pairs (abuse_reciprocal.go). Flag
@@ -757,7 +772,7 @@ func (s *server) scanReferralFarming(ctx context.Context) int {
 		   JOIN user_signals b ON b.user_id = r.referee_id
 		     AND a.signal_type = b.signal_type
 		     AND a.signal_hash = b.signal_hash
-		  WHERE a.signal_type IN ('device','ip')
+		  WHERE a.signal_type IN ('device','device_id')
 		  GROUP BY r.referrer_id
 		 HAVING COUNT(DISTINCT r.referee_id) >= 2`)
 	if err != nil {
@@ -1502,38 +1517,7 @@ func (s *server) scanAccountClusters(ctx context.Context) int {
 		}
 		rows.Close()
 	}
-	// Same burst on a bare IP needs a higher bar (campus NAT
-	// enrolment day is real): >=8 new accounts in 24h.
-	rows, err = s.pool.Query(ctx,
-		`SELECT array_agg(DISTINCT s.user_id::text),
-		        COUNT(DISTINCT s.user_id)
-		   FROM user_signals s
-		   JOIN users u ON u.id = s.user_id
-		  WHERE s.signal_type = 'ip'
-		    AND u.created_at > now() - interval '24 hours'
-		    AND s.first_seen_at > now() - interval '48 hours'
-		  GROUP BY s.signal_hash
-		 HAVING COUNT(DISTINCT s.user_id) >= 8`)
-	if err == nil {
-		for rows.Next() {
-			var users []string
-			var n int
-			if err := rows.Scan(&users, &n); err != nil {
-				continue
-			}
-			for _, uid := range users {
-				if createAbuseFlag(ctx, poolExec{s}, uid, "account_cluster", 50,
-					map[string]any{
-						"detector":             "account_creation_burst_ip",
-						"cluster_accounts_24h": n,
-						"related_user_ids":     users,
-					}) {
-					created++
-				}
-			}
-		}
-		rows.Close()
-	}
+	// Burst di IP polos TIDAK ditandai: wifi kos/kantor wajar.
 	return created
 }
 

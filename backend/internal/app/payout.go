@@ -515,6 +515,14 @@ func (s *server) createMyPayout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var earnedFrozen bool
+	_ = tx.QueryRow(ctx,
+		`SELECT earned_frozen_at IS NOT NULL FROM users WHERE id = $1`,
+		u.ID).Scan(&earnedFrozen)
+	if earnedFrozen {
+		writeError(w, http.StatusForbidden, "earned_frozen")
+		return
+	}
 	var emailVerified bool
 	if err := tx.QueryRow(ctx,
 		`SELECT email_verified_at IS NOT NULL FROM users WHERE id = $1`,

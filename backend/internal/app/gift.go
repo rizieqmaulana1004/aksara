@@ -86,6 +86,14 @@ func (s *server) sendGift(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	if held, _ := s.clusterHoldForUser(ctx, authorID); held {
+		writeError(w, http.StatusConflict, "gift_held_review")
+		return
+	}
+	if held, _ := s.clusterHoldForUser(ctx, u.ID); held {
+		writeError(w, http.StatusConflict, "gift_held_review")
+		return
+	}
 
 	meta, _ := json.Marshal(map[string]any{
 		"from_user_id": u.ID, "to_user_id": authorID,

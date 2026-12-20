@@ -38,6 +38,7 @@ import {
   googleStartUrl,
   isAdminRole,
   resendVerification,
+  submitSuspensionAppeal,
   type AccountType,
   type GooglePending,
 } from "@/lib/api";
@@ -650,10 +651,25 @@ function LoginForm({ next, googleError }: { next: string; googleError: string | 
         : null,
   );
   const [submitting, setSubmitting] = useState(false);
+  const [appealMessage, setAppealMessage] = useState("");
+  const [appealState, setAppealState] = useState<
+    "idle" | "sending" | "sent" | "failed"
+  >("idle");
 
   useEffect(() => {
     document.title = `${t.tabLogin} — Novelovia`;
   }, [t]);
+
+  async function onAppeal() {
+    if (appealMessage.trim().length < 10) return;
+    setAppealState("sending");
+    try {
+      await submitSuspensionAppeal(email.trim(), password, appealMessage.trim());
+      setAppealState("sent");
+    } catch {
+      setAppealState("failed");
+    }
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -758,6 +774,46 @@ function LoginForm({ next, googleError }: { next: string; googleError: string | 
         >
           {submitting ? t.submitting : t.login}
         </button>
+        {error === "authAccountSuspended" && (
+          <div className="space-y-3 rounded-2xl border border-ink/10 p-4 dark:border-white/10">
+            <p className="font-semibold">{t.appealTitle}</p>
+            <p className="text-sm text-ink/70 dark:text-white/70">
+              {t.appealHint}
+            </p>
+            <textarea
+              value={appealMessage}
+              onChange={(e) => setAppealMessage(e.target.value)}
+              placeholder={t.appealPlaceholder}
+              rows={4}
+              maxLength={2000}
+              className="aks-input w-full"
+            />
+            {appealState === "sent" ? (
+              <p className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
+                {t.appealSent}
+              </p>
+            ) : (
+              <>
+                {appealState === "failed" && (
+                  <p className="text-sm text-red-600 dark:text-red-400">
+                    {t.appealFailed}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={onAppeal}
+                  disabled={
+                    appealState === "sending" ||
+                    appealMessage.trim().length < 10
+                  }
+                  className="aks-btn-primary w-full"
+                >
+                  {appealState === "sending" ? t.submitting : t.appealSubmit}
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {/* No account_type from login: a brand-new Google user
             defaults to reader on the backend. */}
         <GoogleButton next={next} />

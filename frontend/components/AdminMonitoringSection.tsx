@@ -23,6 +23,7 @@ import {
   adminErrorMessage,
   formatAdminDate,
 } from "@/components/AdminUi";
+import { AdminClusterPanel } from "@/components/AdminClusterPanel";
 import { useConfirm } from "@/components/ConfirmDialog";
 import {
   ErrorBox,
@@ -723,6 +724,7 @@ export function AdminMonitoringSection({
               )}
             </div>
           </div>
+          {variant === "full" && <AdminClusterPanel />}
         </>
       )}
     </section>

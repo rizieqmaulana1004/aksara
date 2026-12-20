@@ -16,6 +16,7 @@
 // blocked, the headers are simply omitted.
 
 const STORAGE_KEY = "novelovia_device_fingerprint";
+const DEVICE_ID_KEY = "novelovia_device_id";
 const DEVTOOLS_KEY = "novelovia_devtools_suspected";
 
 /**
@@ -134,6 +135,25 @@ export function isBaitHidden(probe: {
   );
 }
 
+/** Persistent random device id per browser (not derived from
+ * hardware signals): the strong same-device hint for tuyul
+ * cluster detection. Only its hash is stored server-side. */
+export function getDeviceId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const stored = window.localStorage.getItem(DEVICE_ID_KEY);
+    if (stored && /^[a-zA-Z0-9-]{16,128}$/.test(stored)) return stored;
+    const id =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+    window.localStorage.setItem(DEVICE_ID_KEY, id);
+    return id;
+  } catch {
+    return null;
+  }
+}
+
 let adblockPromise: Promise<boolean> | null = null;
 
 export function detectAdblockSuspected(): Promise<boolean> {
@@ -209,6 +229,8 @@ export async function getDeviceSignalHeaders(): Promise<
     ]);
     const headers: Record<string, string> = {};
     if (fingerprint) headers["X-Device-Fingerprint"] = fingerprint;
+    const deviceId = getDeviceId();
+    if (deviceId) headers["X-Device-Id"] = deviceId;
     if (adblockSuspected) headers["X-Adblock-Suspected"] = "1";
     if (isDevToolsSuspected()) headers["X-DevTools-Suspected"] = "1";
     return headers;

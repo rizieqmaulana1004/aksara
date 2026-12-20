@@ -508,6 +508,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	// Best-effort: an unconfigured/failing mailer never fails
 	// registration (the account can resend later).
 	sendVerificationEmail(u.Email, verifyToken)
+	go s.recordAuthDeviceEvent(r, u.ID, "register")
 	s.writeAuthResponse(w, r, http.StatusCreated, resp)
 }
 
@@ -722,6 +723,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"ip": ipKey(r), "role": u.Role})
 	}
 	resp.EmailVerified = verifiedAt.Valid
+	go s.recordAuthDeviceEvent(r, u.ID, "login")
 	s.writeAuthResponse(w, r, http.StatusOK, resp)
 }
 

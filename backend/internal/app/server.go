@@ -170,6 +170,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			s.rateLimitEmailFailures("auth-login-email-ip", 10, 15*time.Minute, true),
 			s.rateLimitEmailFailures("auth-login-email", 100, time.Hour, false)).
 			Post("/auth/login", s.login)
+		r.With(s.rateLimit("auth-suspension-appeal", 10, time.Hour, ipKey)).
+			Post("/auth/suspension-appeal", s.suspensionAppeal)
 		r.With(s.rateLimit("auth-forgot-password", 10, time.Minute, ipKey),
 			s.rateLimitEmail("auth-forgot-email", 3, time.Hour, false)).
 			Post("/auth/forgot-password", s.forgotPassword)
@@ -868,6 +870,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/abuse/stats", s.abuseStats)
 			r.Post("/admin/abuse/flags/{id}/action", s.abuseFlagAction)
 			r.Post("/admin/abuse/scan", s.abuseScan)
+			r.Get("/admin/abuse/clusters", s.listAbuseClusters)
+			r.Post("/admin/abuse/clusters/review", s.reviewAbuseCluster)
+			r.Post("/admin/abuse/pending-claims/{id}/decide", s.decidePendingClaim)
+			r.Post("/admin/abuse/appeals/{id}/decide", s.decideSuspensionAppeal)
 			// Plagiarism cases + monitoring (plagiarism.go):
 			// detection queue, verdicts, takedown, earnings
 			// redirect, manual scan, dashboard statistics.

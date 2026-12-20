@@ -505,6 +505,7 @@ async function fetchJsonOnce<T>(
     controller.abort();
   }, timeoutMs);
   try {
+    const signalHeaders = await getDeviceSignalHeaders();
     const res = await fetch(`${API_URL}${path}`, {
       ...init,
       // SSO cookies are cross-origin (root/studio -> api).
@@ -516,6 +517,7 @@ async function fetchJsonOnce<T>(
           ? {}
           : { "Content-Type": "application/json" }),
         ...csrfHeaders(init.method ?? "GET"),
+        ...signalHeaders,
         ...(init.headers ?? {}),
       },
     });
@@ -905,6 +907,17 @@ export async function exchangeGoogleCode(
   const auth = toAuth(data);
   saveSession(auth);
   return auth;
+}
+
+export async function submitSuspensionAppeal(
+  email: string,
+  password: string,
+  message: string,
+): Promise<void> {
+  await fetchJson("/api/v1/auth/suspension-appeal", {
+    method: "POST",
+    body: JSON.stringify({ email, password, message }),
+  });
 }
 
 export async function login(email: string, password: string): Promise<AuthResponse> {

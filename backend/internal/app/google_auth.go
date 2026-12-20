@@ -637,6 +637,7 @@ func (s *server) googleComplete(w http.ResponseWriter, r *http.Request) {
 	resp.EmailVerified = true
 	resp.User.EmailVerified = boolPtr(true)
 	resp.NextPath = p.NextPath
+	go s.recordAuthDeviceEvent(r, u.ID, "google")
 	s.writeAuthResponse(w, r, http.StatusCreated, resp)
 }
 
@@ -734,5 +735,6 @@ func (s *server) googleExchange(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.EmailVerified = verifiedAt.Valid
 	resp.NextPath = sanitizeNextPath(nextPath)
+	go s.recordAuthDeviceEvent(r, u.ID, "google")
 	s.writeAuthResponse(w, r, http.StatusOK, resp)
 }

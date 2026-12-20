@@ -165,7 +165,7 @@ func (s *server) sendPostGift(w http.ResponseWriter, r *http.Request) {
 		   AND a.signal_hash = b.signal_hash
 		 WHERE a.user_id = $1
 		   AND b.user_id IN ($2::uuid, $3::uuid)
-		   AND a.signal_type IN ('device', 'ip')`,
+		   AND a.signal_type IN ('device', 'device_id')`,
 		u.ID, creatorID, novelAuthorID).Scan(&sharedSignals)
 	if sharedSignals > 0 {
 		createAbuseFlag(ctx, poolExec{s}, u.ID,
@@ -176,6 +176,14 @@ func (s *server) sendPostGift(w http.ResponseWriter, r *http.Request) {
 				"amount":          body.Amount})
 	}
 
+	if held, _ := s.clusterHoldForUser(ctx, creatorID); held {
+		writeError(w, http.StatusConflict, "gift_held_review")
+		return
+	}
+	if held, _ := s.clusterHoldForUser(ctx, u.ID); held {
+		writeError(w, http.StatusConflict, "gift_held_review")
+		return
+	}
 	rates := s.loadCoinRates(ctx)
 	shares := fansartGiftSplit(body.Amount, rates.PlatformFeePercent,
 		rates.FansartAuthorSharePercent, creatorID, novelAuthorID)

@@ -1482,3 +1482,109 @@ export async function adminAbuseStats(days = 30): Promise<AbuseStats> {
   );
   return toAbuseStats(data);
 }
+
+// --- Klaster tuyul vs wifi bersama (000080) ---------------------------
+// GET /admin/abuse/clusters -> klaster perangkat/IP + skor + tier,
+// klaim pending_review, banding suspend terbuka. Admin menandai
+// wifi bersama/aman (membatalkan auto-suspend), melepas/menolak
+// klaim tertahan, menerima/menolak banding.
+export interface AbuseClusterAccount {
+  id: string;
+  displayName: string;
+  email: string;
+  suspended: boolean;
+  autoSuspended: boolean;
+  earnedFrozen: boolean;
+}
+export interface AbuseCluster {
+  clusterKey: string;
+  kind: string;
+  riskScore: number;
+  tier: string;
+  reasons: string[];
+  reviewVerdict: string;
+  accounts: AbuseClusterAccount[];
+}
+export interface PendingClaim {
+  id: string;
+  eventTitle: string;
+  displayName: string;
+  rewardCoins: number;
+  claimedAt: string;
+}
+export interface SuspensionAppeal {
+  id: string;
+  displayName: string;
+  email: string;
+  message: string;
+  createdAt: string;
+}
+export async function adminAbuseClusters(): Promise<{
+  clusters: AbuseCluster[];
+  pendingClaims: PendingClaim[];
+  appeals: SuspensionAppeal[];
+}> {
+  const data = asRecord(await authFetch<unknown>("/api/v1/admin/abuse/clusters"));
+  return {
+    clusters: pickRows(data, "clusters").map((row) => ({
+      clusterKey: pickString(row, "cluster_key"),
+      kind: pickString(row, "kind"),
+      riskScore: pickNumber(row, "risk_score"),
+      tier: pickString(row, "tier"),
+      reasons: pickStringList(row, "reasons"),
+      reviewVerdict: pickString(row, "review_verdict"),
+      accounts: pickRows(row, "accounts").map((a) => ({
+        id: pickString(a, "id"),
+        displayName: pickString(a, "display_name"),
+        email: pickString(a, "email"),
+        suspended: pickBool(a, "suspended"),
+        autoSuspended: pickBool(a, "auto_suspended"),
+        earnedFrozen: pickBool(a, "earned_frozen"),
+      })),
+    })),
+    pendingClaims: pickRows(data, "pending_claims").map((row) => ({
+      id: pickString(row, "id"),
+      eventTitle: pickString(row, "event_title"),
+      displayName: pickString(row, "display_name"),
+      rewardCoins: pickNumber(row, "reward_coins"),
+      claimedAt: pickString(row, "claimed_at"),
+    })),
+    appeals: pickRows(data, "appeals").map((row) => ({
+      id: pickString(row, "id"),
+      displayName: pickString(row, "display_name"),
+      email: pickString(row, "email"),
+      message: pickString(row, "message"),
+      createdAt: pickString(row, "created_at"),
+    })),
+  };
+}
+export async function adminReviewCluster(
+  clusterKey: string,
+  verdict: "shared_wifi" | "safe",
+  note: string,
+): Promise<void> {
+  await authFetch<unknown>("/api/v1/admin/abuse/clusters/review", {
+    method: "POST",
+    body: JSON.stringify({ cluster_key: clusterKey, verdict, note }),
+  });
+}
+export async function adminDecidePendingClaim(
+  id: string,
+  decision: "release" | "reject",
+  reason: string,
+): Promise<void> {
+  await authFetch<unknown>(
+    `/api/v1/admin/abuse/pending-claims/${encodeURIComponent(id)}/decide`,
+    { method: "POST", body: JSON.stringify({ decision, reason }) },
+  );
+}
+export async function adminDecideAppeal(
+  id: string,
+  decision: "accept" | "reject",
+  reason: string,
+): Promise<void> {
+  await authFetch<unknown>(
+    `/api/v1/admin/abuse/appeals/${encodeURIComponent(id)}/decide`,
+    { method: "POST", body: JSON.stringify({ decision, reason }) },
+  );
+}
