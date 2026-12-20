@@ -465,7 +465,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		     SELECT stars FROM contract_ratings WHERE ratee_id = $1
 		     UNION ALL
 		     SELECT stars FROM studio_ratings WHERE ratee_id = $1
-		   ) all_ratings`, id).
+		   ) all_ratings`, p.ID).
 		Scan(&rating.Average, &rating.Count)
 	if err != nil {
 		s.serverError(w, err)
@@ -484,7 +484,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		   ) all_ratings
 		   JOIN users rater ON rater.id = all_ratings.rater_id
 		  ORDER BY all_ratings.created_at DESC
-		  LIMIT 20`, id)
+		  LIMIT 20`, p.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -511,11 +511,11 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 			`SELECT EXISTS (SELECT 1 FROM content_moderation
 			                 WHERE content_type = 'profile'
 			                   AND content_id = 'worker:' || $1::text || ':' || $2)`,
-			id, capability).Scan(&takenDown)
+			p.ID, capability).Scan(&takenDown)
 		if takenDown {
 			continue
 		}
-		if profile, err := s.loadWorkerProfile(r, id, capability); err == nil {
+		if profile, err := s.loadWorkerProfile(r, p.ID, capability); err == nil {
 			workerProfiles = append(workerProfiles, profile)
 		}
 	}
@@ -532,7 +532,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 			  FROM voice_profiles WHERE user_id = $1
 			    AND NOT EXISTS (SELECT 1 FROM content_moderation cm
 			                     WHERE cm.content_type = 'profile'
-			                       AND cm.content_id = 'voice:' || $1::text)`, id).
+			                       AND cm.content_id = 'voice:' || $1::text)`, p.ID).
 			Scan(&vp.Languages, &vp.SampleNote, &vp.Bio, &vp.VocalRange,
 				&vp.Accent, &vp.Equipment, &vp.RateNote, &vp.AcceptingJobs,
 				&vp.TurnaroundDays, &vp.HasSample, &packagesRaw,
@@ -564,7 +564,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 			  FROM illustrator_profiles WHERE user_id = $1
 			    AND NOT EXISTS (SELECT 1 FROM content_moderation cm
 			                     WHERE cm.content_type = 'profile'
-			                       AND cm.content_id = 'illustrator:' || $1::text)`, id).
+			                       AND cm.content_id = 'illustrator:' || $1::text)`, p.ID).
 			Scan(&ip.PortfolioURLs, &ip.Styles, &ip.Bio, &ip.RateNote,
 				&ip.AcceptingJobs, &ip.TurnaroundDays, &packagesRaw,
 				&availableFrom, &ip.WeeklyHours)
@@ -584,7 +584,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 			if prows, perr := s.pool.Query(r.Context(), `
 				SELECT id::text, title, image_url, description, created_at
 				  FROM illustrator_portfolio WHERE user_id = $1
-				 ORDER BY created_at DESC LIMIT 24`, id); perr == nil {
+				 ORDER BY created_at DESC LIMIT 24`, p.ID); perr == nil {
 				for prows.Next() {
 					var entry portfolioEntry
 					if prows.Scan(&entry.ID, &entry.Title, &entry.ImageURL,
@@ -617,7 +617,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		   AND `+publicNovelPredicate+`
 		   AND ($2 OR NOT `+adultNovelPredicate+`)
 		 ORDER BY n.updated_at DESC
-		 LIMIT 60`, id, viewerShowsAdult(r))
+		 LIMIT 60`, p.ID, viewerShowsAdult(r))
 	if err != nil {
 		s.serverError(w, err)
 		return

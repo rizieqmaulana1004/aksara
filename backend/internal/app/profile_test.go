@@ -369,3 +369,21 @@ func TestCompleteProfileUsernameSocialAvatarAndFollowStats(t *testing.T) {
 		t.Fatalf("remove avatar: %d %s", res.status, res.raw)
 	}
 }
+
+func TestPublicProfileByUsername(t *testing.T) {
+	setup(t)
+	token, _, user := register(t, "author", "id")
+	username := "lookup_" + strings.ReplaceAll(user["id"].(string)[:8], "-", "")
+	if res := do(t, "PATCH", "/api/v1/me/profile", token, map[string]any{"username": username}); res.status != 200 {
+		t.Fatalf("set username: %d %s", res.status, res.raw)
+	}
+	// /@username path: profile API resolves username, downstream
+	// UUID queries must use the resolved id (regression: 500).
+	profile := getProfile(t, "", strings.ToUpper(username))
+	if profile["id"] != user["id"] || profile["username"] != username {
+		t.Fatalf("profile by username mismatch: %v", profile)
+	}
+	if res := do(t, "GET", "/api/v1/users/tidak_ada_user_ini/profile", "", nil); res.status != 404 {
+		t.Fatalf("unknown username: %d %s", res.status, res.raw)
+	}
+}
