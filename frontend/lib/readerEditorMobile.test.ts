@@ -87,7 +87,7 @@ test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating contr
     "structure heading block removed (compact floating title instead)",
   );
   assert.ok(
-    editor.includes("{!isStructureDoc && (\n      <div className=\"z-20 flex shrink-0"),
+    editor.includes("{!isStructureDoc && !focusMode && (\n      <div className=\"z-20 flex shrink-0"),
     "0-kata word bar hidden on Struktur Konflik",
   );
   // Canvas edge-to-edge; tools in one bottom-center floating bar.
@@ -335,7 +335,7 @@ test("publish button compact in editor top bar", () => {
   const btn = editor.slice(at, at + 1600);
   assert.ok(btn.includes("min-h-[36px]"), "compact height, still tappable");
   assert.ok(btn.includes("px-3 text-[13px]"), "slimmer padding and label");
-  assert.ok(!btn.includes("rounded-full"), "no bulky pill");
+  assert.ok(btn.includes("rounded-full"), "pill publish (editor polish A 2026-12-20)");
   assert.ok(btn.includes("t.wrPublish"), "Terbitkan label stays");
   assert.ok(btn.includes("t.wrUnpublish"), "Jadikan Draf label stays");
   assert.ok(btn.includes('"Terjadwal"'), "Terjadwal label stays");
@@ -371,4 +371,22 @@ test("drawer novel title not cramped against logo", () => {
     editor.includes('truncate px-4 pt-4 text-[15px] font-semibold leading-snug'),
     "16px gap between logo row and novel title",
   );
+});
+
+test("editor polish A+B+C: pill blur toolbar, drawer, focus chrome", () => {
+  const editor = read("components/WriteEditorClient.tsx");
+  // A floating pill blur: desktop rail + mobile symbol bar + header.
+  assert.ok(editor.includes("rounded-full border border-ice-deep/10 bg-white/85"), "desktop rail floating pill");
+  assert.ok(editor.includes("inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"), "mobile bar floating inset");
+  assert.ok(editor.includes("rounded-[28px] border border-ice-deep/15 bg-white/85"), "mobile bar pill blur");
+  assert.ok(editor.includes("bg-white/85 px-2 backdrop-blur"), "header blur");
+  // B drawer: blur backdrop, rounded on phone, attached desktop.
+  assert.ok(editor.includes("bg-navy-deeper/50 backdrop-blur-sm"), "drawer backdrop blur");
+  assert.ok(editor.includes("rounded-r-[24px]"), "drawer rounded phone");
+  assert.ok(editor.includes("lg:w-[340px] lg:rounded-none lg:shadow-none"), "drawer attached desktop");
+  // C focus: tap/mouse reveals floating chrome, auto-hides.
+  assert.ok(editor.includes('window.addEventListener("mousemove", reveal)'), "focus mouse reveal");
+  assert.ok(editor.includes('window.addEventListener("touchstart", reveal'), "focus tap reveal");
+  assert.ok(editor.includes("{focusMode && focusChrome && ("), "focus floating pill");
+  assert.ok(editor.includes("setFocusMode(false)"), "focus exit in pill");
 });

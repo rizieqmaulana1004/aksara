@@ -1101,6 +1101,26 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   }, [sidebarOpen]);
   const [rightPanel, setRightPanel] = useState<RightPanel>(null);
   const [focusMode, setFocusMode] = useState(false);
+  // Focus mode chrome (2026-12-20): UI hides, a tap or mouse
+  // move brings a floating pill back for a few seconds.
+  const [focusChrome, setFocusChrome] = useState(false);
+  useEffect(() => {
+    if (!focusMode) { setFocusChrome(false); return; }
+    setFocusChrome(true);
+    let timer = window.setTimeout(() => setFocusChrome(false), 2600);
+    const reveal = () => {
+      setFocusChrome(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setFocusChrome(false), 2600);
+    };
+    window.addEventListener("mousemove", reveal);
+    window.addEventListener("touchstart", reveal, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("mousemove", reveal);
+      window.removeEventListener("touchstart", reveal);
+    };
+  }, [focusMode]);
   const keyboardInset = useKeyboardInset();
   // Smart quotes default ON (Rizieq); a saved preference —
   // including turning it off — always wins.
@@ -7735,7 +7755,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           className={
             isStructureDoc
               ? "pointer-events-none absolute inset-x-0 top-0 z-[45] flex items-start gap-1.5 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:gap-2 sm:px-3"
-              : "relative z-[45] flex h-12 shrink-0 items-center gap-1.5 border-b border-ice-deep/10 bg-white px-2 dark:border-white/10 dark:bg-graphite sm:gap-2 sm:px-3"
+              : "relative z-[45] flex h-12 shrink-0 items-center gap-1.5 border-b border-ice-deep/10 bg-white/85 px-2 backdrop-blur dark:border-white/10 dark:bg-graphite/85 sm:gap-2 sm:px-3"
           }
         >
           {/* Labeled chapter-list opener (discoverable, not just a logo) */}
@@ -7744,7 +7764,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             onClick={() => setSidebarOpen(true)}
             aria-label={t.wrOpenChapterList}
             title={t.wrOpenChapterList}
-            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-2.5 ${floatPill}`}
+            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-2.5 ${floatPill}`}
           >
             <RailIcon path={ICON.list} />
             <span className="max-[420px]:hidden">{t.wrOpenChapterList}</span>
@@ -7866,7 +7886,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <summary
               aria-label={lang === "id" ? "Menu lainnya" : "More actions"}
               title={lang === "id" ? "Menu lainnya" : "More actions"}
-              className={`flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-xl font-semibold leading-none text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright [&::-webkit-details-marker]:hidden ${floatPill}`}
+              className={`flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full text-xl font-semibold leading-none text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright [&::-webkit-details-marker]:hidden ${floatPill}`}
             >
               <span aria-hidden="true">⋯</span>
               {pendingSuggestions !== null && pendingSuggestions > 0 && (
@@ -7968,10 +7988,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             }
             className={
               settings.isPublished && !isScheduled
-                ? "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-ice-soft px-3 text-[13px] font-semibold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+                ? "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-soft px-3 text-[13px] font-semibold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
                 : missingChapterWords(wordCount) > 0
-                  ? "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-ice-soft px-3 text-[13px] font-semibold leading-none text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
-                  : "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-ice-calm px-3 text-[13px] font-semibold leading-none text-white transition hover:bg-ice-deep active:scale-[0.98]"
+                  ? "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-soft px-3 text-[13px] font-semibold leading-none text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
+                  : "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-calm px-3 text-[13px] font-semibold leading-none text-white transition hover:bg-ice-deep active:scale-[0.98]"
             }
           >
             {isScheduled
@@ -7984,14 +8004,30 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </header>
       )}
 
+      {focusMode && focusChrome && (
+        <div className="aks-fade-in fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full border border-ice-deep/15 bg-white/85 py-1.5 pl-4 pr-1.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/85">
+          <span className="whitespace-nowrap text-xs font-semibold text-ink/65 dark:text-white/65">
+            {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words}
+          </span>
+          {pageKind === "chapter" && (
+            <button type="button" onClick={() => void publishToggle()} className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full bg-ice-calm px-3.5 text-[13px] font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]">
+              {isScheduled ? s2("scheduledBadge", "Terjadwal", "Scheduled") : settings.isPublished ? `✓ ${t.wrUnpublish}` : t.wrPublish}
+            </button>
+          )}
+          <button type="button" onClick={() => setFocusMode(false)} aria-label={s2("exitFocus", "Keluar mode fokus", "Exit focus mode")} className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-white/10">
+            {s2("exitFocus", "Keluar fokus", "Exit focus")}
+          </button>
+        </div>
+      )}
+
       {/* Word count + 700-word publish floor: ALWAYS visible
           (Batch D), not buried in the ⋯ menu. Chapter pages show
           the floor status; documents just show their count.
           Exception: Struktur Konflik — a "0 kata" bar over a
           full-screen canvas is pure waste (Maulana 2026-12-16);
           its count stays in the ⋯ menu footer. */}
-      {!isStructureDoc && (
-      <div className="z-20 flex shrink-0 items-center gap-3 border-b border-ice-deep/10 bg-white px-3 py-1.5 text-xs font-semibold text-ink/65 dark:border-white/10 dark:bg-graphite dark:text-white/65 sm:px-4">
+      {!isStructureDoc && !focusMode && (
+      <div className="z-20 flex shrink-0 items-center gap-3 bg-white/70 px-3 py-1 backdrop-blur dark:bg-graphite/70 text-xs font-semibold text-ink/65 dark:text-white/65 sm:px-4">
         <span role="status" className="min-w-0 truncate tabular-nums">
           {pageKind === "chapter"
             ? missingChapterWords(wordCount) > 0
@@ -8057,7 +8093,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && !isStructureDoc && (
           <nav
             aria-label={selectedBox ? t.wrBoxToolbar : t.wrShortcuts}
-            className="z-30 flex min-h-0 w-11 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1 py-1.5 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:py-1 [&::-webkit-scrollbar]:hidden"
+            className="z-30 my-auto ml-2 flex max-h-[calc(100%-1rem)] min-h-0 w-11 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain rounded-full border border-ice-deep/10 bg-white/85 px-1 py-2 shadow-lift backdrop-blur [scrollbar-width:none] dark:border-white/10 dark:bg-graphite/85 max-sm:hidden [@media(max-height:640px)]:py-1 [&::-webkit-scrollbar]:hidden"
           >
             {selectedBox ? (
               <>
@@ -8099,7 +8135,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             role="tooltip"
             aria-hidden="true"
             style={{ top: railTip.top }}
-            className="pointer-events-none fixed left-12 z-[70] -translate-y-1/2 whitespace-nowrap rounded-md bg-graphite px-2.5 py-1.5 text-xs font-semibold text-white shadow-lift dark:bg-white dark:text-graphite max-sm:hidden"
+            className="pointer-events-none fixed left-[4.25rem] z-[70] -translate-y-1/2 whitespace-nowrap rounded-md bg-graphite px-2.5 py-1.5 text-xs font-semibold text-white shadow-lift dark:bg-white dark:text-graphite max-sm:hidden"
           >
             {railTip.label}
           </span>
@@ -8118,7 +8154,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 toolbarVisible || selectedBox ? "0%" : "110%"
               }))`,
             }}
-            className={`fixed inset-x-0 bottom-0 z-30 border-t border-ice-deep/15 bg-white px-2 pt-1.5 transition-[transform,opacity] duration-300 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:hidden ${
+            className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 rounded-[28px] border border-ice-deep/15 bg-white/85 px-2 py-1.5 shadow-lift backdrop-blur transition-[transform,opacity] duration-300 dark:border-white/10 dark:bg-graphite/85 sm:hidden ${
               toolbarVisible || selectedBox
                 ? "opacity-100"
                 : "pointer-events-none opacity-0"
@@ -8273,7 +8309,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? { transform: `translateY(-${keyboardInset}px)` }
                 : undefined
             }
-            className="aks-fade-in aks-menu-panel fixed bottom-[4.75rem] left-2 right-2 z-40 rounded-[10px] border border-ice-deep/15 bg-white p-3 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
+            className="aks-fade-in aks-menu-panel fixed bottom-[9rem] left-2 right-2 z-40 rounded-[10px] border border-ice-deep/15 bg-white p-3 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
           >
             {boxPanel === "color" && (
               <div className="space-y-3">
@@ -9207,7 +9243,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           tabIndex={sidebarOpen ? 0 : -1}
           onClick={() => setSidebarOpen(false)}
           data-open={sidebarOpen}
-          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 dark:bg-black/60"
+          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-sm dark:bg-black/60"
         />
         <div
           role="dialog"
@@ -9215,7 +9251,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           aria-label={t.wrOpenChapterList}
           inert={!sidebarOpen}
           data-open={sidebarOpen}
-          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[320px] max-w-[88vw] flex-col overflow-hidden border-r border-ink/10 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[320px] max-w-[88vw] flex-col overflow-hidden rounded-r-[24px] border-r border-ink/10 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white lg:w-[340px] lg:rounded-none lg:shadow-none"
         >
           {/* Logo headline stays (Rizieq corrected 2026-12-18:
               the "Bab & Dokumen" header goes, not the logo). */}
