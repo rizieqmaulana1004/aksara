@@ -157,6 +157,8 @@ export interface StudioChapterMeta {
   updatedAt: string;
   /** Display order (drag reorder); lists sort by this, then number. */
   sortOrder: number;
+  /** Live chapter with unpublished changes (draf perubahan, 000082). */
+  hasPendingEdit: boolean;
 }
 
 export interface StudioChapter extends StudioChapterMeta {
@@ -388,6 +390,7 @@ interface ApiChapterMeta {
   scheduled_at?: string | null;
   updated_at?: string | null;
   sort_order?: number | null;
+  has_pending_edit?: boolean | null;
 }
 
 interface ApiAudiobookJob {
@@ -533,6 +536,7 @@ function toChapterMeta(api: ApiChapterMeta): StudioChapterMeta {
     scheduledAt: api.scheduled_at ?? null,
     updatedAt: api.updated_at ?? "",
     sortOrder: api.sort_order ?? api.number,
+    hasPendingEdit: Boolean(api.has_pending_edit),
   };
 }
 
@@ -803,6 +807,34 @@ export async function patchChapter(
     // editor can offer a choice instead of clobbering the newer edit.
     throw toChapterConflictError(err, Boolean(input.baseUpdatedAt)) ?? err;
   }
+}
+
+/**
+ * Terbitkan Perubahan (000082): publish the pending draft of a live
+ * chapter. Server validates title/body + 700-word floor; readers
+ * keep the old live version until this succeeds.
+ */
+export async function publishPendingEdit(
+  slug: string,
+  number: number,
+): Promise<StudioChapterMeta> {
+  const data = await authFetch<{ chapter: ApiChapterMeta }>(
+    `${chaptersPath(slug, number)}/pending-edit/publish`,
+    { method: "POST" },
+  );
+  return toChapterMeta(data.chapter);
+}
+
+/** Buang Perubahan (000082): discard the pending draft of a live chapter. */
+export async function discardPendingEdit(
+  slug: string,
+  number: number,
+): Promise<StudioChapterMeta> {
+  const data = await authFetch<{ chapter: ApiChapterMeta }>(
+    `${chaptersPath(slug, number)}/pending-edit`,
+    { method: "DELETE" },
+  );
+  return toChapterMeta(data.chapter);
 }
 
 /** Throws ApiError 409 {error:"chapter_has_unlocks"} when readers paid for it. */

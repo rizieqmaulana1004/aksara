@@ -345,7 +345,7 @@ test("floating editor toolbar sinks on scroll, rises on empty tap", () => {
 
 test("publish button invisible text-only in editor top bar", () => {
   const editor = read("components/WriteEditorClient.tsx");
-  const at = editor.indexOf("if (!(settings.isPublished && !isScheduled)) void publishToggle();");
+  const at = editor.indexOf("void publishChanges();");
   assert.ok(at > -1, "publish toggle present");
   const btn = editor.slice(at, at + 2600);
   assert.ok(btn.includes("min-h-[44px]"), "easy tap target despite invisible chrome");
@@ -476,4 +476,20 @@ test("sidebar elegan + animasi halus ala iPhone", () => {
   assert.ok(editor.includes("aks-editor-toolbar"), "toolbar sink/rise smooth");
   // Reduced motion mematikan semuanya.
   assert.ok(css.includes(".aks-accordion,\n    .aks-editor-toolbar,"), "reduced motion accordion+toolbar");
+});
+
+test("draf perubahan bab terbit: badge + Terbitkan/Buang Perubahan (000082)", () => {
+  // Rizieq 2026-12-20: edit bab terbit tidak langsung berubah.
+  assert.ok(editor.includes('"Ada perubahan belum diterbitkan"'));
+  assert.ok(editor.includes('"Pembaca masih membaca versi terbit."'));
+  assert.ok(editor.includes('"Terbitkan Perubahan"'));
+  assert.ok(editor.includes('"Buang Perubahan"'));
+  assert.ok(editor.includes("publishPendingEdit(slug, number)"));
+  assert.ok(editor.includes("discardPendingEdit(slug, number)"));
+  assert.ok(editor.includes("setHasPendingEdit(saved.hasPendingEdit)"));
+  assert.ok(editor.includes("chapter.hasPendingEdit"));
+  const studio = read("lib/studio.ts");
+  assert.ok(studio.includes("has_pending_edit"));
+  assert.ok(studio.includes("/pending-edit/publish"));
+  assert.ok(studio.includes('method: "DELETE"'));
 });

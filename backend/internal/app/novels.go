@@ -566,13 +566,29 @@ type chapterMeta struct {
 	SortOrder int `json:"sort_order"`
 	// Last save time; the editor echoes it back as base_updated_at
 	// on PATCH so a stale autosave gets a 409 instead of clobbering.
+	// With a pending edit (000082) studio surfaces report the
+	// pending edit's updated_at here (the effective editing base).
 	UpdatedAt time.Time `json:"updated_at"`
+	// HasPendingEdit (000082): a live chapter with unpublished
+	// changes waiting in chapter_pending_edits. Studio surfaces
+	// only; readers always see the live version.
+	HasPendingEdit bool `json:"has_pending_edit,omitempty"`
 }
 
 const chapterMetaCols = `id::text, novel_id::text, number, title, is_locked,
 	unlock_cost_coins, is_published, published_at, word_count,
 	author_note, word_target, scheduled_at, chapter_label,
 	sort_order, updated_at`
+
+// chapterMetaColsQualified is chapterMetaCols with the chapters
+// table prefix, for studio queries that LEFT JOIN
+// chapter_pending_edits (which shares title/author_note/updated_at).
+const chapterMetaColsQualified = `chapters.id::text, chapters.novel_id::text,
+	chapters.number, chapters.title, chapters.is_locked,
+	chapters.unlock_cost_coins, chapters.is_published,
+	chapters.published_at, chapters.word_count, chapters.author_note,
+	chapters.word_target, chapters.scheduled_at, chapters.chapter_label,
+	chapters.sort_order, chapters.updated_at`
 
 func scanChapterMeta(row pgx.Row) (chapterMeta, error) {
 	var c chapterMeta

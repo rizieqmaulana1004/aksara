@@ -452,6 +452,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// Editor chapter editing (author/admin/active editor checked
 			// inside the handler, so no role middleware here).
 			r.Patch("/author/novels/{slug}/chapters/{number}", s.editChapter)
+			// Draf perubahan bab terbit (000082): publish/discard
+			// the pending edit of a live chapter (author/staff
+			// only, checked inside the handlers).
+			r.Post("/author/novels/{slug}/chapters/{number}/pending-edit/publish", s.publishPendingEdit)
+			r.Delete("/author/novels/{slug}/chapters/{number}/pending-edit", s.discardPendingEdit)
 		})
 		// Posting a job: own novel checked inside the handler.
 		r.With(s.requireAuth, rejectStaff,
@@ -1067,6 +1072,8 @@ var errorMessagesID = map[string]string{
 	"title_required":                   "Judul Bab wajib diisi sebelum diterbitkan.",
 	"body_required":                    "Isi Bab masih kosong. Tulis isi Bab sebelum diterbitkan.",
 	"chapter_too_short":                "Bab belum mencapai 700 kata. Perubahan belum disimpan.",
+	"no_pending_edit":                  "Tidak ada perubahan yang belum diterbitkan.",
+	"chapter_not_live":                 "Bab ini tidak sedang terbit, jadi perubahannya tidak bisa diterbitkan.",
 	"title_too_long":                   "Judul Novel maksimal 15 kata.",
 	"synopsis_too_long":                "Sinopsis maksimal 200 kata.",
 	"invalid_title":                    "Judul Koleksi Baca wajib diisi, maksimal 80 karakter.",

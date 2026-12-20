@@ -236,6 +236,8 @@ import {
   fetchStudioChapters,
   patchBibleEntry,
   patchChapter,
+  publishPendingEdit,
+  discardPendingEdit,
   patchDocument,
   type BibleEntry,
   type BibleKind,
@@ -1093,6 +1095,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     left: number;
   } | null>(null);
   const [chapterMenuBusy, setChapterMenuBusy] = useState(false);
+  // Draf perubahan bab terbit (000082): live chapter edited into a
+  // pending draft; readers keep the live version until published.
+  const [hasPendingEdit, setHasPendingEdit] = useState(false);
+  const hasPendingEditRef = useRef(false);
+  const [pendingBusy, setPendingBusy] = useState(false);
   const [chapterActionNotice, setChapterActionNotice] = useState<{
     kind: "ok" | "error";
     message: string;
@@ -1802,6 +1809,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     let loadedLabel = DEFAULT_CHAPTER_LABEL;
     let loadedTitle = "";
     let loadedSettings = DEFAULT_SETTINGS;
+    let loadedHasPendingEdit = false;
     let loadedNumber: number;
     let loadedPageKind: PageKind = isNew
       ? pendingNewChapterRef.current
@@ -1868,6 +1876,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         wordTarget: chapter.wordTarget,
       };
       loadedNumber = chapter.number;
+      loadedHasPendingEdit = chapter.hasPendingEdit;
     } else {
       chapterIdRef.current = null;
       baseUpdatedAtRef.current = null;
@@ -1896,6 +1905,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setNumberInput(String(loadedNumber));
     setTitle(loadedTitle);
     setSettings(loadedSettings);
+    hasPendingEditRef.current = loadedHasPendingEdit;
+    setHasPendingEdit(loadedHasPendingEdit);
     snapshotRef.current = {
       label: loadedLabel,
       numberInput: String(loadedNumber),
@@ -2641,6 +2652,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         if (userIdRef.current !== saveUserId) return true;
         clearQueuedSaveRetry();
         chapterIdRef.current = saved.id;
+        hasPendingEditRef.current = saved.hasPendingEdit;
+        setHasPendingEdit(saved.hasPendingEdit);
         baseUpdatedAtRef.current = saved.updatedAt || baseUpdatedAtRef.current;
         lastSavedRef.current = { body: bodyToSave, title: titleToSave };
         if (opts?.force) {
@@ -3542,6 +3555,75 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setShowPublish(true);
     }
   }, [isScheduled, saveNow, settings.isPublished]);
+
+  // Terbitkan Perubahan (000082): flush autosave into the pending
+  // draft first, then publish it over the live version.
+  const publishChanges = useCallback(async () => {
+    const number = chapterNumberRef.current;
+    if (number === null || pendingBusy) return;
+    setPendingBusy(true);
+    try {
+      const saved = await saveNow({ manual: true });
+      if (!saved) return;
+      const chapter = await publishPendingEdit(slug, number);
+      hasPendingEditRef.current = false;
+      setHasPendingEdit(false);
+      baseUpdatedAtRef.current = chapter.updatedAt || baseUpdatedAtRef.current;
+      setChapters((prev) =>
+        prev.map((c) => (c.number === chapter.number ? chapter : c)),
+      );
+      setChapterActionNotice({
+        kind: "ok",
+        message: s2(
+          "pendingPublished",
+          "Perubahan diterbitkan. Pembaca sekarang membaca versi terbaru.",
+          "Changes published. Readers now see the latest version.",
+        ),
+      });
+    } catch (err) {
+      setChapterActionNotice({
+        kind: "error",
+        message:
+          studioErrorMessage(t, err) ||
+          s2(
+            "pendingPublishError",
+            "Perubahan belum bisa diterbitkan. Pembaca masih membaca versi terbit.",
+            "Changes could not be published yet. Readers still see the published version.",
+          ),
+      });
+    } finally {
+      setPendingBusy(false);
+    }
+  }, [pendingBusy, s2, saveNow, slug, t]);
+
+  // Buang Perubahan (000082): drop the pending draft and reload
+  // the live version into the editor.
+  const discardChanges = useCallback(async () => {
+    const number = chapterNumberRef.current;
+    if (number === null || pendingBusy) return;
+    const ok = await confirm(
+      s2(
+        "pendingDiscardConfirm",
+        "Buang perubahan yang belum diterbitkan? Editor akan kembali ke versi terbit yang dibaca pembaca.",
+        "Discard the unpublished changes? The editor will return to the published version readers see.",
+      ),
+      { destructive: true },
+    );
+    if (!ok) return;
+    setPendingBusy(true);
+    try {
+      await discardPendingEdit(slug, number);
+      clearBackup(number);
+      dirtyRef.current = false;
+      window.location.reload();
+    } catch (err) {
+      setPendingBusy(false);
+      setChapterActionNotice({
+        kind: "error",
+        message: studioErrorMessage(t, err),
+      });
+    }
+  }, [clearBackup, confirm, pendingBusy, s2, slug]);
 
   const confirmPublish = useCallback(
     (locked: boolean, price: number, scheduledAt: string | null) => {
@@ -5849,6 +5931,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           isLocked: snap.settings.isLocked,
           unlockCostCoins: snap.settings.unlockCostCoins,
           scheduledAt: snap.settings.scheduledAt,
+          hasPendingEdit: hasPendingEditRef.current,
         }),
       );
     } catch {
@@ -7398,6 +7481,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             >
               {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
             </span>
+            {chapter.hasPendingEdit && (
+              <span
+                className="aks-badge shrink-0 !rounded-full !px-2 !py-[3px] !text-[10px] bg-amber-500/15 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200"
+                title={s2("pendingBadge", "Ada perubahan belum diterbitkan", "Unpublished changes")}
+              >
+                {s2("pendingShort", "Perubahan", "Edited")}
+              </span>
+            )}
             {chapter.isLocked && (
               <span className="shrink-0 text-ice-deep [&_svg]:h-4 [&_svg]:w-4 dark:text-ice-bright" title={t.locked}>
                 <RailIcon path={ICON.lock} />
@@ -7997,7 +8088,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           <button
             type="button"
             onClick={() => {
-              if (!(settings.isPublished && !isScheduled)) void publishToggle();
+              if (settings.isPublished && !isScheduled && hasPendingEdit) {
+                void publishChanges();
+              } else if (!(settings.isPublished && !isScheduled)) {
+                void publishToggle();
+              }
             }}
             aria-label={
               settings.isPublished && !isScheduled
@@ -8018,9 +8113,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           >
             {isScheduled
               ? s2("scheduledBadge", "Terjadwal", "Scheduled")
-              : settings.isPublished
-                ? `✓ ${t.wrPublishedBtn}`
-                : t.wrPublish}
+              : settings.isPublished && hasPendingEdit
+                ? s2("pendingPublish", "Terbitkan Perubahan", "Publish Changes")
+                : settings.isPublished
+                  ? `✓ ${t.wrPublishedBtn}`
+                  : t.wrPublish}
           </button>
           )}
         </header>
@@ -8032,12 +8129,51 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words}
           </span>
           {pageKind === "chapter" && (
-            <button type="button" onClick={() => void publishToggle()} className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright">
-              {isScheduled ? s2("scheduledBadge", "Terjadwal", "Scheduled") : settings.isPublished ? `✓ ${t.wrPublishedBtn}` : t.wrPublish}
+            <button type="button" onClick={() => void (settings.isPublished && !isScheduled && hasPendingEdit ? publishChanges() : publishToggle())} className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright">
+              {isScheduled ? s2("scheduledBadge", "Terjadwal", "Scheduled") : settings.isPublished && hasPendingEdit ? s2("pendingPublish", "Terbitkan Perubahan", "Publish Changes") : settings.isPublished ? `✓ ${t.wrPublishedBtn}` : t.wrPublish}
             </button>
           )}
           <button type="button" onClick={() => setFocusMode(false)} aria-label={s2("exitFocus", "Keluar mode fokus", "Exit focus mode")} className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-white/10">
             {s2("exitFocus", "Keluar fokus", "Exit focus")}
+          </button>
+        </div>
+      )}
+
+      {/* Draf perubahan bab terbit (000082): badge + publish/discard.
+          Readers keep the live version until Terbitkan Perubahan. */}
+      {pageKind === "chapter" && hasPendingEdit && settings.isPublished && !isScheduled && !focusMode && (
+        <div
+          role="status"
+          className="aks-fade-in z-20 mx-3 mt-1.5 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-[20px] border border-amber-500/25 bg-amber-500/10 px-4 py-2 backdrop-blur dark:border-amber-400/20 dark:bg-amber-400/10"
+        >
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-200">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />
+            {s2("pendingBadge", "Ada perubahan belum diterbitkan", "Unpublished changes")}
+          </span>
+          <span className="min-w-0 flex-1 text-xs font-medium text-ink/60 dark:text-white/60">
+            {s2(
+              "pendingHint",
+              "Pembaca masih membaca versi terbit.",
+              "Readers still see the published version.",
+            )}
+          </span>
+          <button
+            type="button"
+            disabled={pendingBusy}
+            onClick={() => void discardChanges()}
+            className="inline-flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-semibold text-ink/70 transition hover:bg-white/60 active:scale-[0.98] disabled:opacity-50 dark:text-white/70 dark:hover:bg-white/10"
+          >
+            {s2("pendingDiscard", "Buang Perubahan", "Discard Changes")}
+          </button>
+          <button
+            type="button"
+            disabled={pendingBusy}
+            onClick={() => void publishChanges()}
+            className="inline-flex min-h-[36px] items-center rounded-full bg-ice-deep px-3.5 text-[13px] font-bold text-white transition hover:bg-ice-calm active:scale-[0.98] disabled:opacity-50"
+          >
+            {pendingBusy
+              ? s2("pendingPublishing", "Menerbitkan…", "Publishing…")
+              : s2("pendingPublish", "Terbitkan Perubahan", "Publish Changes")}
           </button>
         </div>
       )}

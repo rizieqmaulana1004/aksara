@@ -238,9 +238,16 @@ func (s *server) myAuthorChapters(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Studio shows the pending draft's title/note/word count when
+	// one exists (000082) plus has_pending_edit; readers never
+	// see this list.
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT `+chapterMetaCols+` FROM chapters
-		  WHERE novel_id = $1 ORDER BY sort_order ASC, number ASC`, novelID)
+		`SELECT `+chapterMetaColsQualified+`,
+		        p.title, p.body, p.author_note, p.updated_at
+		   FROM chapters
+		   LEFT JOIN chapter_pending_edits p ON p.chapter_id = chapters.id
+		  WHERE chapters.novel_id = $1
+		  ORDER BY chapters.sort_order ASC, chapters.number ASC`, novelID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -248,10 +255,26 @@ func (s *server) myAuthorChapters(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	chapters := []chapterMeta{}
 	for rows.Next() {
-		c, err := scanChapterMeta(rows)
+		var c chapterMeta
+		var pTitle, pBody, pNote *string
+		var pUpdatedAt *time.Time
+		err := rows.Scan(&c.ID, &c.NovelID, &c.Number, &c.Title, &c.IsLocked,
+			&c.UnlockCostCoins, &c.IsPublished, &c.PublishedAt,
+			&c.WordCount, &c.AuthorNote, &c.WordTarget, &c.ScheduledAt,
+			&c.ChapterLabel, &c.SortOrder, &c.UpdatedAt,
+			&pTitle, &pBody, &pNote, &pUpdatedAt)
 		if err != nil {
 			s.serverError(w, err)
 			return
+		}
+		if pUpdatedAt != nil {
+			c.HasPendingEdit = true
+			c.Title = *pTitle
+			c.AuthorNote = *pNote
+			c.WordCount = countChapterWords(*pBody)
+			if pUpdatedAt.After(c.UpdatedAt) {
+				c.UpdatedAt = *pUpdatedAt
+			}
 		}
 		chapters = append(chapters, c)
 	}
@@ -281,13 +304,21 @@ func (s *server) myAuthorChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ch studioChapter
+	var pTitle, pBody, pNote *string
+	var pUpdatedAt *time.Time
+	// The editor opens the pending draft when one exists (000082);
+	// the live version stays what readers see until published.
 	err = s.pool.QueryRow(r.Context(),
-		`SELECT `+chapterMetaCols+`, body FROM chapters
-		  WHERE novel_id = $1 AND number = $2`, novelID, number).
+		`SELECT `+chapterMetaColsQualified+`, chapters.body,
+		        p.title, p.body, p.author_note, p.updated_at
+		   FROM chapters
+		   LEFT JOIN chapter_pending_edits p ON p.chapter_id = chapters.id
+		  WHERE chapters.novel_id = $1 AND chapters.number = $2`, novelID, number).
 		Scan(&ch.ID, &ch.NovelID, &ch.Number, &ch.Title, &ch.IsLocked,
 			&ch.UnlockCostCoins, &ch.IsPublished, &ch.PublishedAt,
 			&ch.WordCount, &ch.AuthorNote, &ch.WordTarget, &ch.ScheduledAt,
-			&ch.ChapterLabel, &ch.SortOrder, &ch.UpdatedAt, &ch.Body)
+			&ch.ChapterLabel, &ch.SortOrder, &ch.UpdatedAt, &ch.Body,
+			&pTitle, &pBody, &pNote, &pUpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -295,6 +326,16 @@ func (s *server) myAuthorChapter(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	if pUpdatedAt != nil {
+		ch.HasPendingEdit = true
+		ch.Title = *pTitle
+		ch.Body = *pBody
+		ch.AuthorNote = *pNote
+		ch.WordCount = countChapterWords(*pBody)
+		if pUpdatedAt.After(ch.UpdatedAt) {
+			ch.UpdatedAt = *pUpdatedAt
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chapter": ch})
 }

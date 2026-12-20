@@ -169,23 +169,51 @@ func TestLiveChapterWordFloorAllPaths(t *testing.T) {
 			authorToken, payload)
 	}
 
-	// Direct edit: shrinking the live chapter is rejected with
-	// counts and nothing is stored; the draft edits short freely.
-	expectTooShort(t, "patch live short",
-		patch(1, map[string]any{"body": strings.Repeat("baru ", 100)}), 100)
+	// Direct edit (000082): shrinking the live chapter now saves
+	// into the pending draft — live body untouched, has_pending_edit
+	// set — and the 700-word floor bites at Terbitkan Perubahan.
+	res = patch(1, map[string]any{"body": strings.Repeat("baru ", 100)})
+	chapter, _ := res.body["chapter"].(map[string]any)
+	if res.status != 200 || chapter["has_pending_edit"] != true {
+		t.Fatalf("patch live short -> pending: %d %s", res.status, res.raw)
+	}
 	if got := chapterBodyOf(t, ch1); got != liveBody {
-		t.Fatalf("live body changed after rejected edit")
+		t.Fatalf("live body changed after pending edit")
+	}
+	expectTooShort(t, "publish pending short",
+		doFloor(t, base, "POST",
+			"/api/v1/author/novels/"+slug+"/chapters/1/pending-edit/publish",
+			authorToken, map[string]any{}), 100)
+	if got := chapterBodyOf(t, ch1); got != liveBody {
+		t.Fatalf("live body changed after rejected pending publish")
+	}
+	// Discard the short pending draft so later paths see a clean
+	// live chapter.
+	if res := doFloor(t, base, "DELETE",
+		"/api/v1/author/novels/"+slug+"/chapters/1/pending-edit",
+		authorToken, nil); res.status != 200 {
+		t.Fatalf("discard pending: %d %s", res.status, res.raw)
 	}
 	if res := patch(2, map[string]any{"body": "halo draf lain"}); res.status != 200 {
 		t.Fatalf("patch draft short: %d %s", res.status, res.raw)
 	}
-	// Legacy live short: non-body edits stay open, body edits and
-	// pushing it into a future schedule are gated.
+	// Legacy live short: title/body edits go to the pending draft
+	// (live untouched); pushing it into a future schedule is gated.
 	if res := patch(3, map[string]any{"title": "Bab Legacy Baru"}); res.status != 200 {
 		t.Fatalf("patch legacy title: %d %s", res.status, res.raw)
 	}
-	expectTooShort(t, "patch legacy body short",
-		patch(3, map[string]any{"body": strings.Repeat("baru ", 60)}), 60)
+	if res := patch(3, map[string]any{"body": strings.Repeat("baru ", 60)}); res.status != 200 {
+		t.Fatalf("patch legacy body short -> pending: %d %s", res.status, res.raw)
+	}
+	expectTooShort(t, "publish legacy pending short",
+		doFloor(t, base, "POST",
+			"/api/v1/author/novels/"+slug+"/chapters/3/pending-edit/publish",
+			authorToken, map[string]any{}), 60)
+	if res := doFloor(t, base, "DELETE",
+		"/api/v1/author/novels/"+slug+"/chapters/3/pending-edit",
+		authorToken, nil); res.status != 200 {
+		t.Fatalf("discard legacy pending: %d %s", res.status, res.raw)
+	}
 	future := time.Now().Add(48 * time.Hour).UTC().Format(time.RFC3339)
 	expectTooShort(t, "schedule legacy live short",
 		patch(3, map[string]any{"scheduled_at": future}), 50)

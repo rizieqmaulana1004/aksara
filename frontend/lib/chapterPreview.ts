@@ -16,6 +16,8 @@ export interface ChapterPreviewPayload {
   unlockCostCoins: number;
   /** Future schedule when the chapter is scheduled, else null/absent. */
   scheduledAt?: string | null;
+  /** Live chapter previewing its unpublished pending draft (000082). */
+  hasPendingEdit?: boolean;
 }
 
 export function chapterPreviewKey(slug: string, chapter: string): string {

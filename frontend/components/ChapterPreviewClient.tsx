@@ -21,7 +21,12 @@ import {
   chapterPreviewKey,
   type ChapterPreviewPayload,
 } from "@/lib/chapterPreview";
-import { fetchMyNovels, fetchStudioChapter, patchChapter } from "@/lib/studio";
+import {
+  fetchMyNovels,
+  fetchStudioChapter,
+  patchChapter,
+  publishPendingEdit,
+} from "@/lib/studio";
 
 export function ChapterPreviewClient({
   slug,
@@ -85,6 +90,7 @@ export function ChapterPreviewClient({
           isLocked: chapter.isLocked,
           unlockCostCoins: chapter.unlockCostCoins,
           scheduledAt: chapter.scheduledAt,
+          hasPendingEdit: chapter.hasPendingEdit,
         });
       } catch {
         if (!cancelled) setLoadError(true);
@@ -130,6 +136,22 @@ export function ChapterPreviewClient({
     [chapterNumber, slug, t],
   );
 
+  // Terbitkan Perubahan (000082): preview shows the pending draft;
+  // publishing swaps it over the live version readers see.
+  const publishChanges = useCallback(async () => {
+    if (!Number.isFinite(chapterNumber)) return;
+    setPublishing(true);
+    setPublishError(null);
+    try {
+      await publishPendingEdit(slug, chapterNumber);
+      setPayload((prev) => (prev ? { ...prev, hasPendingEdit: false } : prev));
+    } catch {
+      setPublishError(t.wrSaveError);
+    } finally {
+      setPublishing(false);
+    }
+  }, [chapterNumber, slug, t]);
+
   const lines = (payload?.body ?? "")
     .split("\n")
     .filter((line) => line.trim().length > 0);
@@ -150,7 +172,27 @@ export function ChapterPreviewClient({
           </span>
           <span className="flex-1 sm:hidden" />
           {!isDocument && payload?.isChapter &&
-            (payload.isPublished &&
+            (payload.isPublished && payload.hasPendingEdit ? (
+              <span className="flex shrink-0 items-center gap-2">
+                <span className="aks-badge !rounded-full !px-2.5 !py-1 bg-amber-500/15 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200">
+                  {lang === "id"
+                    ? "Perubahan belum diterbitkan"
+                    : "Unpublished changes"}
+                </span>
+                <button
+                  type="button"
+                  disabled={publishing || !Number.isFinite(chapterNumber)}
+                  onClick={() => void publishChanges()}
+                  className="aks-btn-primary !min-h-[40px] shrink-0 !rounded-full !px-4 text-[13px]"
+                >
+                  {publishing
+                    ? t.wrSaving
+                    : lang === "id"
+                      ? "Terbitkan Perubahan"
+                      : "Publish Changes"}
+                </button>
+              </span>
+            ) : payload.isPublished &&
             !(
               payload.scheduledAt &&
               new Date(payload.scheduledAt).getTime() > Date.now()

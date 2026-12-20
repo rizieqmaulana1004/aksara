@@ -2667,17 +2667,17 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	var wasPublished, curLocked, curQuarantined, hasUnlocks bool
 	var curModerationHidden bool
 	var curCost int
-	var chapterID, curTitle, curBody string
+	var chapterID, curTitle, curBody, curAuthorNote string
 	var curUpdatedAt time.Time
 	var curScheduledAt, curPublishedAt *time.Time
 	err = s.pool.QueryRow(r.Context(),
-		`SELECT id::text, title, body, is_published, is_locked,
+		`SELECT id::text, title, body, author_note, is_published, is_locked,
 		        unlock_cost_coins, updated_at, scheduled_at, published_at,
 		        is_quarantined, moderation_hidden_at IS NOT NULL,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.chapter_id = chapters.id)
 		   FROM chapters WHERE novel_id=$1 AND number=$2`,
-		novelID, number).Scan(&chapterID, &curTitle, &curBody,
+		novelID, number).Scan(&chapterID, &curTitle, &curBody, &curAuthorNote,
 		&wasPublished, &curLocked, &curCost, &curUpdatedAt,
 		&curScheduledAt, &curPublishedAt, &curQuarantined,
 		&curModerationHidden, &hasUnlocks)
@@ -2688,6 +2688,19 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Draf perubahan (000082): a live chapter may carry an
+	// unpublished pending edit. The editor edits THAT copy, so
+	// the effective base for conflict detection is the newer of
+	// the live row and the pending draft.
+	pending, err := loadPendingEdit(r.Context(), s.pool, chapterID, false)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	effectiveUpdatedAt := curUpdatedAt
+	if pending != nil && pending.UpdatedAt.After(effectiveUpdatedAt) {
+		effectiveUpdatedAt = pending.UpdatedAt
 	}
 	// Autosave conflict: the editor based this save on a stale
 	// updated_at, so someone (another tab, the contracted editor)
@@ -2700,9 +2713,9 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// and the rejected save silently lost the newest text.
 	if body.BaseUpdatedAt != nil &&
 		!body.BaseUpdatedAt.Truncate(time.Millisecond).
-			Equal(curUpdatedAt.Truncate(time.Millisecond)) {
+			Equal(effectiveUpdatedAt.Truncate(time.Millisecond)) {
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "conflict", "message": errorMessagesID["conflict"], "server_updated_at": curUpdatedAt,
+			"error": "conflict", "message": errorMessagesID["conflict"], "server_updated_at": effectiveUpdatedAt,
 		})
 		return
 	}
@@ -2721,13 +2734,34 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	resultSched := normalizeChapterSchedule(curSched, body.IsPublished,
 		body.ScheduledAt.Set, body.ScheduledAt.Value, now)
-	resultTitle, resultBody := curTitle, curBody
+	// Editing base: the pending draft when one exists, else live.
+	resultTitle, resultBody, resultAuthorNote := curTitle, curBody, curAuthorNote
+	if pending != nil {
+		resultTitle, resultBody, resultAuthorNote =
+			pending.Title, pending.Body, pending.AuthorNote
+	}
 	if body.Title != nil {
 		resultTitle = *body.Title
 	}
 	if body.Body != nil {
 		resultBody = *body.Body
 	}
+	if body.AuthorNote != nil {
+		resultAuthorNote = *body.AuthorNote
+	}
+	contentTouched := body.Title != nil || body.Body != nil || body.AuthorNote != nil
+	contentDiffersFromLive := resultTitle != curTitle ||
+		resultBody != curBody || resultAuthorNote != curAuthorNote
+	// Pending mode (000082): the chapter is live and stays live,
+	// and the content change differs from the live version — it
+	// goes to the pending draft, readers keep the live version.
+	// Reverting the content back to exactly the live version
+	// clears the pending draft instead. Unpublishing/scheduling
+	// applies directly (readers no longer see it), as before.
+	pendingMode := curSched.liveVisible(now) && resultSched.liveVisible(now) &&
+		contentTouched && contentDiffersFromLive
+	clearPending := pending != nil && contentTouched && !contentDiffersFromLive &&
+		curSched.liveVisible(now) && resultSched.liveVisible(now)
 	emptying := strings.TrimSpace(resultTitle) == "" ||
 		strings.TrimSpace(resultBody) == "" ||
 		chapterBodyEmptied(curBody, resultBody)
@@ -2759,14 +2793,14 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	purchasedHarm := (curSched.liveVisible(now) && !resultSched.liveVisible(now)) ||
 		resultLocked != curPaywalled ||
 		(resultLocked && explicitPrice && resultCost != curCost) ||
-		(emptying && resultSched.published)
+		(emptying && resultSched.published && !pendingMode)
 	if hasUnlocks && purchasedHarm {
 		writeError(w, http.StatusConflict, "chapter_has_unlocks")
 		return
 	}
 	// A live (or going-live) chapter may not be emptied: readers
 	// would be served a blank chapter. Draft autosaves may be empty.
-	if resultSched.published &&
+	if resultSched.published && !pendingMode &&
 		(strings.TrimSpace(resultTitle) == "" ||
 			strings.TrimSpace(resultBody) == "") {
 		if strings.TrimSpace(resultTitle) == "" {
@@ -2783,22 +2817,24 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// Non-body edits on an already-live chapter and unpublishing
 	// to draft stay open (see chapterEditWordsOK). Re-checked
 	// against the locked row inside the tx below.
-	if words, min, ok := s.chapterEditWordsOK(curSched, resultSched,
-		curBody, resultBody, now); !ok {
-		writeChapterTooShort(w, words, min)
-		return
+	if !pendingMode {
+		if words, min, ok := s.chapterEditWordsOK(curSched, resultSched,
+			curBody, resultBody, now); !ok {
+			writeChapterTooShort(w, words, min)
+			return
+		}
 	}
 	// Quarantined translation drafts publish only via milestone
 	// acceptance (which clears the flag); manual publish/schedule
 	// here would take the translator's work unpaid.
-	if curQuarantined && resultSched.published {
+	if curQuarantined && resultSched.published && !pendingMode {
 		writeError(w, http.StatusConflict, "chapter_quarantined")
 		return
 	}
 	// Moderation takedown: only staff restore brings the chapter
 	// back. The author may keep editing it as a draft, but any
 	// publish/schedule transition is refused (staff exempt).
-	if curModerationHidden && resultSched.published && !isAdmin(u) {
+	if curModerationHidden && resultSched.published && !pendingMode && !isAdmin(u) {
 		writeError(w, http.StatusForbidden, "chapter_taken_down")
 		return
 	}
@@ -2859,15 +2895,16 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// + original at 20 published chapters).
 	var lockPublished, lockLocked, lockQuarantined, lockUnlocks bool
 	var lockCost int
-	var lockBody string
+	var lockBody, lockTitle, lockAuthorNote string
+	var lockUpdatedAt time.Time
 	var lockScheduledAt, lockPublishedAt *time.Time
 	if err := tx.QueryRow(r.Context(),
-		`SELECT body, is_published, is_locked, unlock_cost_coins,
+		`SELECT body, title, author_note, updated_at, is_published, is_locked, unlock_cost_coins,
 		        scheduled_at, published_at, is_quarantined,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.chapter_id = chapters.id)
 		   FROM chapters WHERE id = $1 FOR UPDATE`, chapterID).
-		Scan(&lockBody, &lockPublished, &lockLocked, &lockCost,
+		Scan(&lockBody, &lockTitle, &lockAuthorNote, &lockUpdatedAt, &lockPublished, &lockLocked, &lockCost,
 			&lockScheduledAt, &lockPublishedAt, &lockQuarantined,
 			&lockUnlocks); err != nil {
 		s.serverError(w, err)
@@ -2881,14 +2918,44 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// publish/unpublish is not silently reverted by stale input.
 	resultSched = normalizeChapterSchedule(lockSched, body.IsPublished,
 		body.ScheduledAt.Set, body.ScheduledAt.Value, now)
+	// Lock the pending draft row too and re-check the autosave
+	// conflict against the locked effective base (live row vs
+	// pending draft, whichever is newer). This replaces the old
+	// UPDATE ... WHERE base_updated_at guard, which cannot see
+	// the pending draft's timestamp.
+	lockPending, err := loadPendingEdit(r.Context(), tx, chapterID, true)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	lockEffectiveUpdatedAt := lockUpdatedAt
+	if lockPending != nil && lockPending.UpdatedAt.After(lockEffectiveUpdatedAt) {
+		lockEffectiveUpdatedAt = lockPending.UpdatedAt
+	}
+	if body.BaseUpdatedAt != nil &&
+		!body.BaseUpdatedAt.Truncate(time.Millisecond).
+			Equal(lockEffectiveUpdatedAt.Truncate(time.Millisecond)) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "conflict", "message": errorMessagesID["conflict"], "server_updated_at": lockEffectiveUpdatedAt,
+		})
+		return
+	}
+	if pendingMode && !(lockSched.liveVisible(now) && resultSched.liveVisible(now)) {
+		// Chapter left live state concurrently; refuse rather
+		// than guess whether this edit is pending or direct.
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "conflict", "message": errorMessagesID["conflict"], "server_updated_at": lockEffectiveUpdatedAt,
+		})
+		return
+	}
 	if lockUnlocks && ((lockSched.liveVisible(now) && !resultSched.liveVisible(now)) ||
 		resultLocked != (lockLocked || lockCost > 0) ||
 		(resultLocked && explicitPrice && resultCost != lockCost) ||
-		(emptying && resultSched.published)) {
+		(emptying && resultSched.published && !pendingMode)) {
 		writeError(w, http.StatusConflict, "chapter_has_unlocks")
 		return
 	}
-	if lockQuarantined && resultSched.published {
+	if lockQuarantined && resultSched.published && !pendingMode {
 		writeError(w, http.StatusConflict, "chapter_quarantined")
 		return
 	}
@@ -2901,10 +2968,12 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	if body.Body != nil {
 		lockResultBody = *body.Body
 	}
-	if words, min, ok := s.chapterEditWordsOK(lockSched, resultSched,
-		lockBody, lockResultBody, now); !ok {
-		writeChapterTooShort(w, words, min)
-		return
+	if !pendingMode {
+		if words, min, ok := s.chapterEditWordsOK(lockSched, resultSched,
+			lockBody, lockResultBody, now); !ok {
+			writeChapterTooShort(w, words, min)
+			return
+		}
 	}
 	if resultSched.published && !lockPublished {
 		gate, err := fanficPublishGateTx(r.Context(), tx, novelID)
@@ -2916,6 +2985,13 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			writeFanficGateError(w, gate)
 			return
 		}
+	}
+	// In pending mode the live title/body/author_note/word_count
+	// stay untouched (nil = COALESCE keeps live); only commercial
+	// /settings fields in the same request apply immediately.
+	updTitle, updBody, updAuthorNote, updWordCount := body.Title, body.Body, body.AuthorNote, wordCount
+	if pendingMode {
+		updTitle, updBody, updAuthorNote, updWordCount = nil, nil, nil, nil
 	}
 	chapter, err := scanChapterMeta(tx.QueryRow(r.Context(),
 		`UPDATE chapters SET
@@ -2937,11 +3013,11 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		         OR date_trunc('milliseconds', updated_at) =
 		            date_trunc('milliseconds', $15::timestamptz))
 		  RETURNING `+chapterMetaCols,
-		novelID, number, body.Title, body.Body, wordCount,
+		novelID, number, updTitle, updBody, updWordCount,
 		body.IsLocked, resultSched.published, body.UnlockCostCoins,
-		body.AuthorNote, body.WordTarget,
+		updAuthorNote, body.WordTarget,
 		resultSched.scheduledAt, resultSched.publishedAt,
-		body.ChapterLabel, body.Number, body.BaseUpdatedAt))
+		body.ChapterLabel, body.Number, nil))
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Either the chapter vanished or the atomic conflict guard
 		// lost a race against a save that landed after the pre-check.
@@ -2967,6 +3043,38 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Persist/clear the pending draft in the same tx (000082).
+	var pendingUpdatedAt *time.Time
+	switch {
+	case pendingMode:
+		var ts time.Time
+		if err := tx.QueryRow(r.Context(),
+			`INSERT INTO chapter_pending_edits
+			   (chapter_id, title, body, author_note, updated_by)
+			 VALUES ($1, $2, $3, $4, $5)
+			 ON CONFLICT (chapter_id) DO UPDATE SET
+			   title = EXCLUDED.title, body = EXCLUDED.body,
+			   author_note = EXCLUDED.author_note,
+			   updated_by = EXCLUDED.updated_by, updated_at = now()
+			 RETURNING updated_at`,
+			chapterID, resultTitle, resultBody, resultAuthorNote, u.ID).
+			Scan(&ts); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		pendingUpdatedAt = &ts
+	case clearPending || (contentTouched && !resultSched.liveVisible(now)) ||
+		(contentTouched && !lockSched.liveVisible(now)):
+		// Content applied directly (draft/scheduled/unpublish) or
+		// reverted to exactly the live version: any pending draft
+		// is superseded.
+		if _, err := tx.Exec(r.Context(),
+			`DELETE FROM chapter_pending_edits WHERE chapter_id = $1`,
+			chapterID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
 	// Version history (000017): going live snapshots unconditionally;
 	// a text/title save snapshots at most every 10 minutes.
 	newTitle, newBody := curTitle, curBody
@@ -2978,6 +3086,10 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	publishing := resultSched.published && !wasPublished
 	switch {
+	case pendingMode:
+		// Pending draft: no version snapshot until the author
+		// publishes the change (publishPendingEdit snapshots).
+		_ = newTitle
 	case publishing:
 		if err := snapshotChapterVersion(r.Context(), tx, chapterID,
 			newTitle, newBody, "publish", u.ID); err != nil {
@@ -2992,8 +3104,12 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if body.Body != nil {
+		prevBody := curBody
+		if pending != nil {
+			prevBody = pending.Body
+		}
 		if err := recordWritingWords(r.Context(), tx, u.ID,
-			countChapterWords(newBody)-countChapterWords(curBody)); err != nil {
+			countChapterWords(newBody)-countChapterWords(prevBody)); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -3016,6 +3132,20 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	if wentLive {
 		s.notifyChapterPublished(r.Context(), chapter.ID, u.ID, u.DisplayName)
+	}
+	if pendingMode && pendingUpdatedAt != nil {
+		// Studio response shows the pending copy the author is
+		// editing; the live row (and readers) are unchanged.
+		chapter.Title = resultTitle
+		chapter.AuthorNote = resultAuthorNote
+		chapter.WordCount = countChapterWords(resultBody)
+		chapter.HasPendingEdit = true
+		if pendingUpdatedAt.After(chapter.UpdatedAt) {
+			chapter.UpdatedAt = *pendingUpdatedAt
+		}
+	} else if pending != nil && !clearPending && contentTouched == false &&
+		resultSched.liveVisible(now) {
+		chapter.HasPendingEdit = true
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chapter": chapter})
 }
