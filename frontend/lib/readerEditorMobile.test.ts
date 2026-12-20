@@ -296,10 +296,10 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   assert.ok(drawerHead.includes("{novelTitle}"), "novel title stays");
 });
 
-test("phone toolbar bottom row: Urung left, format+Rata centre, Ulang right", () => {
+test("phone toolbar one row of eight: Dialog Cmd Tokoh Kotak Urung format Rata Ulang", () => {
   const editor = read("components/WriteEditorClient.tsx");
-  const rowAt = editor.indexOf("Bottom row spread full width");
-  assert.ok(rowAt > -1, "bottom row marker");
+  const rowAt = editor.indexOf("One row of eight");
+  assert.ok(rowAt > -1, "one-row marker");
   const row = editor.slice(rowAt, rowAt + 4000);
   const undoAt = row.indexOf("aria-label={t.wrUndo}");
   const fmtAt = row.indexOf("onClick={cycleInlineFormat}");
@@ -309,9 +309,11 @@ test("phone toolbar bottom row: Urung left, format+Rata centre, Ulang right", ()
   assert.ok(fmtAt < alignAt, "format then Rata in centre");
   assert.ok(alignAt < redoAt, "Ulang rightmost");
   assert.ok(
-    editor.includes('"grid grid-cols-4 gap-1"'),
-    "toolbar rows four equal columns, full width",
+    editor.includes('"grid grid-cols-8 gap-0.5"'),
+    "toolbar one row, eight equal columns, fits 320px",
   );
+  assert.ok(editor.includes('short: "Cmd"'), "short Cmd label, no clipped Perintah");
+  assert.ok(!editor.includes('"grid grid-cols-4 gap-1"'), "two-row toolbar gone");
   assert.ok(
     !editor.includes('short: "Format"'),
     "no duplicate Format button in top row",
@@ -330,14 +332,15 @@ test("floating editor toolbar sinks on scroll, rises on empty tap", () => {
 
 test("publish button compact in editor top bar", () => {
   const editor = read("components/WriteEditorClient.tsx");
-  const at = editor.indexOf("onClick={() => void publishToggle()}");
+  const at = editor.indexOf("if (!(settings.isPublished && !isScheduled)) void publishToggle();");
   assert.ok(at > -1, "publish toggle present");
-  const btn = editor.slice(at, at + 1600);
-  assert.ok(btn.includes("min-h-[36px]"), "compact height, still tappable");
-  assert.ok(btn.includes("px-3 text-[13px]"), "slimmer padding and label");
+  const btn = editor.slice(at, at + 2600);
+  assert.ok(btn.includes("min-h-[32px]"), "compact pill height");
+  assert.ok(btn.includes("px-2.5 text-xs"), "slimmer padding and label");
   assert.ok(btn.includes("rounded-full"), "pill publish (editor polish A 2026-12-20)");
   assert.ok(btn.includes("t.wrPublish"), "Terbitkan label stays");
-  assert.ok(btn.includes("t.wrUnpublish"), "Jadikan Draf label stays");
+  assert.ok(btn.includes("t.wrPublishedBtn"), "published pill reads Terbit, not Jadikan Draf");
+  assert.ok(editor.includes("{t.wrUnpublish}</span>"), "Jadikan Draf lives in overflow menu");
   assert.ok(btn.includes('"Terjadwal"'), "Terjadwal label stays");
 });
 
@@ -377,8 +380,8 @@ test("editor polish A+B+C: pill blur toolbar, drawer, focus chrome", () => {
   const editor = read("components/WriteEditorClient.tsx");
   // A floating pill blur: desktop rail + mobile symbol bar + header.
   assert.ok(editor.includes("rounded-full border border-ice-deep/10 bg-white/85"), "desktop rail floating pill");
-  assert.ok(editor.includes("inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"), "mobile bar floating inset");
-  assert.ok(editor.includes("rounded-[28px] border border-ice-deep/15 bg-white/85"), "mobile bar pill blur");
+  assert.ok(editor.includes("inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"), "mobile bar floating inset");
+  assert.ok(editor.includes("rounded-[24px] border border-ice-deep/15 bg-white/85"), "mobile bar pill blur");
   assert.ok(editor.includes("bg-white/85 px-2 backdrop-blur"), "header blur");
   // B drawer: blur backdrop, rounded on phone, attached desktop.
   assert.ok(editor.includes("bg-navy-deeper/50 backdrop-blur-sm"), "drawer backdrop blur");
@@ -389,4 +392,16 @@ test("editor polish A+B+C: pill blur toolbar, drawer, focus chrome", () => {
   assert.ok(editor.includes('window.addEventListener("touchstart", reveal'), "focus tap reveal");
   assert.ok(editor.includes("{focusMode && focusChrome && ("), "focus floating pill");
   assert.ok(editor.includes("setFocusMode(false)"), "focus exit in pill");
+});
+
+test("editor header one line on phones: icon, truncated title, status, compact pill", () => {
+  const editor = read("components/WriteEditorClient.tsx");
+  assert.ok(editor.includes('<span className="max-sm:hidden">{t.wrOpenChapterList}</span>'), "Daftar bab label hidden on phones, icon only");
+  assert.ok(editor.includes('className="flex min-w-0 flex-1 items-center gap-1.5"'), "title + status share one line");
+  assert.ok(editor.includes("max-[360px]:hidden"), "status pill drops on narrowest phones");
+  assert.ok(editor.includes("`✓ ${t.wrPublishedBtn}`"), "published state is a short Terbit pill");
+  assert.ok(editor.includes("settings.isPublished && !isScheduled && ("), "unpublish menu item only when live");
+  // Word bar compact: count/minimum, no long sentence.
+  assert.ok(editor.includes("/${MIN_CHAPTER_WORDS} ${t.words}"), "compact count/minimum");
+  assert.ok(!editor.includes("t.pubMinWords\n"), "long minimum sentence gone from word bar");
 });

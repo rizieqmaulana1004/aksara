@@ -7764,10 +7764,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             onClick={() => setSidebarOpen(true)}
             aria-label={t.wrOpenChapterList}
             title={t.wrOpenChapterList}
-            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-2.5 ${floatPill}`}
+            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-2 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-2.5 ${floatPill}`}
           >
             <RailIcon path={ICON.list} />
-            <span className="max-[420px]:hidden">{t.wrOpenChapterList}</span>
+            <span className="max-sm:hidden">{t.wrOpenChapterList}</span>
           </button>
           {isStructureDoc ? (
             /* Compact floating document title (the big title +
@@ -7795,7 +7795,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             />
           ) : (
           /* Novel switcher / title — proper case, never the slug */
-          <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
             {myNovels.length > 1 ? (
               <>
                 <label className="sr-only" htmlFor="wr-novel-switcher-top">
@@ -7809,7 +7809,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     const next = myNovels.find((n) => n.slug === e.target.value);
                     if (next) void goToNovel(next);
                   }}
-                  className="min-h-[36px] w-full max-w-[260px] truncate rounded-lg bg-transparent px-1.5 text-sm font-semibold text-navy outline-none transition hover:bg-ice-soft focus:bg-ice-soft dark:text-white dark:hover:bg-white/10"
+                  className="min-h-[36px] min-w-0 flex-1 truncate rounded-lg bg-transparent px-1 text-sm font-semibold text-navy outline-none transition hover:bg-ice-soft focus:bg-ice-soft dark:text-white dark:hover:bg-white/10 sm:max-w-[260px]"
                 >
                   {myNovels.map((n) => (
                     <option key={n.id} value={n.slug}>
@@ -7820,26 +7820,32 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </>
             ) : (
               <p
-                className="truncate px-1.5 text-sm font-semibold leading-tight text-navy dark:text-white"
+                className="min-w-0 flex-1 truncate px-1 text-sm font-semibold leading-tight text-navy dark:text-white"
                 title={novelTitle}
               >
                 {novelTitle}
               </p>
             )}
-            <p className="truncate px-1.5 text-[11px] font-medium leading-tight text-ink/55 dark:text-white/55">
+            <span
+              title={
+                pageKind === "chapter" && settings.scheduledAt
+                  ? t.wrScheduledAt.replace("{date}", new Date(settings.scheduledAt).toLocaleString(lang === "id" ? "id-ID" : "en-US"))
+                  : undefined
+              }
+              className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-semibold leading-tight text-ice-deep dark:bg-ice/15 dark:text-ice-bright max-[360px]:hidden"
+            >
               {pageKind === "document"
-                ? `${documentKindLabel(t, documentKind)} · ${t.wrDocPrivate}`
+                ? documentKindLabel(t, documentKind)
                 : pageKind === "blank"
                   ? t.wrNewPageTitle
-                  : settings.isPublished
-                    ? t.studioPublished
-                    : lang === "id"
-                      ? "Draf"
-                      : "Draft"}
-              {pageKind === "chapter" &&
-                settings.scheduledAt &&
-                ` · ${t.wrScheduledAt.replace("{date}", new Date(settings.scheduledAt).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}`}
-            </p>
+                  : isScheduled
+                    ? s2("scheduledBadge", "Terjadwal", "Scheduled")
+                    : settings.isPublished
+                      ? t.wrPublishedBtn
+                      : lang === "id"
+                        ? "Draf"
+                        : "Draft"}
+            </span>
           </div>
           )}
           {isStructureDoc && (
@@ -7905,6 +7911,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   : "top-[52px] max-h-[calc(100dvh-64px)]"
               }`}
             >
+              {pageKind === "chapter" && settings.isPublished && !isScheduled && (
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void publishToggle(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">↩</span>
+                <span className="min-w-0 flex-1">{t.wrUnpublish}</span>
+              </button>
+              )}
               {pageKind === "chapter" && (
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); openPreview(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">◉</span>
@@ -7975,7 +7987,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {pageKind === "chapter" && (
           <button
             type="button"
-            onClick={() => void publishToggle()}
+            onClick={() => {
+              if (!(settings.isPublished && !isScheduled)) void publishToggle();
+            }}
+            aria-label={
+              settings.isPublished && !isScheduled
+                ? `${t.wrPublishedBtn} — ${t.wrUnpublish}: ⋯`
+                : undefined
+            }
             title={
               !settings.isPublished && missingChapterWords(wordCount) > 0
                 ? t.pubMinWordsShort.replace(
@@ -7988,16 +8007,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             }
             className={
               settings.isPublished && !isScheduled
-                ? "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-soft px-3 text-[13px] font-semibold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+                ? "inline-flex min-h-[32px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-soft px-2.5 text-xs font-semibold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
                 : missingChapterWords(wordCount) > 0
-                  ? "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-soft px-3 text-[13px] font-semibold leading-none text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
-                  : "inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-calm px-3 text-[13px] font-semibold leading-none text-white transition hover:bg-ice-deep active:scale-[0.98]"
+                  ? "inline-flex min-h-[32px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-soft px-2.5 text-xs font-semibold leading-none text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
+                  : "inline-flex min-h-[32px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-ice-calm px-2.5 text-xs font-semibold leading-none text-white transition hover:bg-ice-deep active:scale-[0.98]"
             }
           >
             {isScheduled
               ? s2("scheduledBadge", "Terjadwal", "Scheduled")
               : settings.isPublished
-                ? `✓ ${t.wrUnpublish}`
+                ? `✓ ${t.wrPublishedBtn}`
                 : t.wrPublish}
           </button>
           )}
@@ -8010,8 +8029,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words}
           </span>
           {pageKind === "chapter" && (
-            <button type="button" onClick={() => void publishToggle()} className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full bg-ice-calm px-3.5 text-[13px] font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]">
-              {isScheduled ? s2("scheduledBadge", "Terjadwal", "Scheduled") : settings.isPublished ? `✓ ${t.wrUnpublish}` : t.wrPublish}
+            <button type="button" onClick={() => void publishToggle()} className="inline-flex min-h-[32px] items-center whitespace-nowrap rounded-full bg-ice-calm px-2.5 text-xs font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]">
+              {isScheduled ? s2("scheduledBadge", "Terjadwal", "Scheduled") : settings.isPublished ? `✓ ${t.wrPublishedBtn}` : t.wrPublish}
             </button>
           )}
           <button type="button" onClick={() => setFocusMode(false)} aria-label={s2("exitFocus", "Keluar mode fokus", "Exit focus mode")} className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-white/10">
@@ -8031,29 +8050,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         <span role="status" className="min-w-0 truncate tabular-nums">
           {pageKind === "chapter"
             ? missingChapterWords(wordCount) > 0
-              ? t.pubMinWords
-                  .replace(
-                    "{count}",
-                    wordCount.toLocaleString(
-                      lang === "id" ? "id-ID" : "en-US",
-                    ),
-                  )
-                  .replace(
-                    "{missing}",
-                    missingChapterWords(wordCount).toLocaleString(
-                      lang === "id" ? "id-ID" : "en-US",
-                    ),
-                  )
-              : t.pubMinWordsReady.replace(
-                  "{count}",
-                  wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US"),
-                )
+              ? `${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")}/${MIN_CHAPTER_WORDS} ${t.words} · ${t.pubMinWordsShort.replace("{missing}", missingChapterWords(wordCount).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}`
+              : `${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words} · ✓ ${MIN_CHAPTER_WORDS}`
             : `${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
         </span>
         {pageKind === "chapter" && (
           <span
             aria-hidden="true"
-            className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-ice-deep/15 dark:bg-white/15 sm:w-36"
+            className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-ice-deep/15 dark:bg-white/15 sm:w-28"
           >
             <span
               className={`block h-full rounded-full transition-[width] duration-300 ${
@@ -8154,14 +8158,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 toolbarVisible || selectedBox ? "0%" : "110%"
               }))`,
             }}
-            className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 rounded-[28px] border border-ice-deep/15 bg-white/85 px-2 py-1.5 shadow-lift backdrop-blur transition-[transform,opacity] duration-300 dark:border-white/10 dark:bg-graphite/85 sm:hidden ${
+            className={`fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 rounded-[24px] border border-ice-deep/15 bg-white/85 px-1.5 py-1 shadow-lift backdrop-blur transition-[transform,opacity] duration-300 dark:border-white/10 dark:bg-graphite/85 sm:hidden ${
               toolbarVisible || selectedBox
                 ? "opacity-100"
                 : "pointer-events-none opacity-0"
             } ${
               selectedBox
                 ? "flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                : "grid grid-cols-4 gap-1"
+                : "grid grid-cols-8 gap-0.5"
             }`}
           >
             {selectedBox ? (
@@ -8173,7 +8177,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   aria-pressed={tool.active}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={tool.onClick}
-                  className={`flex min-h-[48px] min-w-[56px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 transition active:scale-95 ${
+                  className={`flex min-h-[44px] min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 [&_svg]:h-[18px] [&_svg]:w-[18px] transition active:scale-95 ${
                     tool.active
                       ? tool.danger
                         ? "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300"
@@ -8184,7 +8188,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   }`}
                 >
                   {tool.icon}
-                  <span aria-hidden="true" className="whitespace-nowrap text-[11px] font-semibold leading-none">
+                  <span aria-hidden="true" className="whitespace-nowrap text-[9px] font-semibold leading-none tracking-[-0.02em]">
                     {tool.short}
                   </span>
                 </button>
@@ -8200,14 +8204,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               title={`${t.wrDialogButton} — ${t.dialogAtParagraphStart}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={openDialogueHelper}
-              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-calm px-1 text-[11px] font-semibold text-white transition active:scale-95 dark:bg-ice-calmDark"
+              className="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] bg-ice-calm px-1 text-[11px] font-semibold text-white transition active:scale-95 dark:bg-ice-calmDark"
             >
               <RailIcon path={ICON.dialogue} />
-              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{t.wrDialogButton}</span>
+              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{t.wrDialogButton}</span>
             </button>
             {(
               [
-                { char: "/" as const, label: t.wrSymbolSlashDesc, short: lang === "id" ? "Perintah" : "Command" },
+                { char: "/" as const, label: t.wrSymbolSlashDesc, short: "Cmd" },
                 { char: "@" as const, label: t.wrMentionDesc, short: lang === "id" ? "Tokoh" : "Mention" },
               ]
             ).map((item) => (
@@ -8218,10 +8222,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 title={`${item.char} — ${item.label}`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insertTrigger(item.char)}
-                className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-soft text-ice-deep transition active:scale-95 dark:bg-ice/15 dark:text-ice-bright"
+                className="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] bg-ice-soft text-ice-deep transition active:scale-95 dark:bg-ice/15 dark:text-ice-bright"
               >
                 <span aria-hidden="true" className="font-mono text-lg font-semibold leading-none">{item.char}</span>
-                <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{item.short}</span>
+                <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{item.short}</span>
               </button>
             ))}
             <button
@@ -8231,26 +8235,24 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               aria-pressed={boxMenuOpen}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setBoxMenuOpen((open) => !open)}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${boxMenuOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] transition active:scale-95 ${boxMenuOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <RailIcon path={ICON.box} />
-              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Kotak" : "Box"}</span>
+              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Kotak" : "Box"}</span>
             </button>
-            {/* Bottom row spread full width (Rizieq): Urung left,
-                format + Rata centre, Ulang right. Four equal columns,
-                same as the Dialog/Perintah/Tokoh/Kotak row above —
-                no Format button there, it duplicated the cycling
-                format button here (backtick menu still works). */}
+            {/* One row of eight (Rizieq 2026-12-20): Dialog, Cmd,
+                Tokoh, Kotak, Urung, format, Rata, Ulang — short
+                labels, icon+label fit 320px in a single bar. */}
             <button
               type="button"
               aria-label={t.wrUndo}
               disabled={!historyState.canUndo}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("undo")}
-              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
+              className="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.undo} />
-              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Urung" : "Undo"}</span>
+              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Urung" : "Undo"}</span>
             </button>
             <button
               type="button"
@@ -8259,10 +8261,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               aria-pressed={formatMode !== "none"}
               onMouseDown={(e) => e.preventDefault()}
               onClick={cycleInlineFormat}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${formatMode !== "none" ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] transition active:scale-95 ${formatMode !== "none" ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               {formatModeIcon}
-              <span aria-hidden="true" className="whitespace-nowrap text-[11px] font-semibold leading-none">{formatModeLabel}</span>
+              <span aria-hidden="true" className="whitespace-nowrap text-[9px] font-semibold leading-none tracking-[-0.02em]">{formatMode === "underline" ? (lang === "id" ? "Garis" : "Under") : formatModeLabel}</span>
             </button>
             <button
               type="button"
@@ -8270,10 +8272,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               title={`${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={cycleAlign}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <AlignIcon align={marks.align} />
-              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Rata" : "Align"}</span>
+              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Rata" : "Align"}</span>
             </button>
             <button
               type="button"
@@ -8281,10 +8283,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               disabled={!historyState.canRedo}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("redo")}
-              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
+              className="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 [&_svg]:h-[18px] [&_svg]:w-[18px] text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.redo} />
-              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Ulang" : "Redo"}</span>
+              <span aria-hidden="true" className="text-[9px] font-semibold leading-none tracking-[-0.02em]">{lang === "id" ? "Ulang" : "Redo"}</span>
             </button>
               </>
             )}
@@ -8309,7 +8311,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? { transform: `translateY(-${keyboardInset}px)` }
                 : undefined
             }
-            className="aks-fade-in aks-menu-panel fixed bottom-[9rem] left-2 right-2 z-40 rounded-[10px] border border-ice-deep/15 bg-white p-3 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
+            className="aks-fade-in aks-menu-panel fixed bottom-[5.75rem] left-2 right-2 z-40 rounded-[10px] border border-ice-deep/15 bg-white p-3 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
           >
             {boxPanel === "color" && (
               <div className="space-y-3">
@@ -8411,7 +8413,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? { transform: `translateY(-${keyboardInset}px)` }
                 : undefined
             }
-            className="aks-fade-in aks-menu-panel fixed bottom-[7.75rem] left-2 right-2 z-40 rounded-[10px] border border-ice-deep/15 bg-white p-2 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
+            className="aks-fade-in aks-menu-panel fixed bottom-[5.25rem] left-2 right-2 z-40 rounded-[10px] border border-ice-deep/15 bg-white p-2 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
           >
             <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
               {t.wrBox}
