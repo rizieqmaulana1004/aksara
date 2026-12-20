@@ -153,27 +153,9 @@ func (s *server) sendPostGift(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Anti-farming: gift antar akun terkait (sinyal device/IP
-	// sama dengan pembuat/penulis asal) dicatat sebagai bukti
-	// antrean anti-abuse; admin yang memutuskan, gift tidak
-	// diblokir otomatis (keluarga/teman sekamar itu wajar).
-	var sharedSignals int
-	_ = s.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM user_signals a
-		  JOIN user_signals b
-		    ON a.signal_type = b.signal_type
-		   AND a.signal_hash = b.signal_hash
-		 WHERE a.user_id = $1
-		   AND b.user_id IN ($2::uuid, $3::uuid)
-		   AND a.signal_type IN ('device', 'device_id')`,
-		u.ID, creatorID, novelAuthorID).Scan(&sharedSignals)
-	if sharedSignals > 0 {
-		createAbuseFlag(ctx, poolExec{s}, u.ID,
-			"fansart_gift_related_accounts", 50,
-			map[string]any{"post_id": id, "creator_id": creatorID,
-				"novel_author_id": novelAuthorID,
-				"shared_signals":  sharedSignals,
-				"amount":          body.Amount})
+	laundering, launderingReason := s.giftLaunderingRisk(ctx, u.ID, []string{creatorID, novelAuthorID}, body.Amount)
+	if laundering {
+		s.flagGiftLaundering(ctx, u.ID, []string{creatorID, novelAuthorID}, body.Amount, launderingReason)
 	}
 
 	if held, _ := s.clusterHoldForUser(ctx, creatorID); held {
@@ -234,6 +216,9 @@ func (s *server) sendPostGift(w http.ResponseWriter, r *http.Request) {
 			kindLedger := coins.KindGiftReceive
 			if share.role == "platform" {
 				kindLedger = coins.KindPlatformFee
+				comp.Earned = 0
+			}
+			if laundering {
 				comp.Earned = 0
 			}
 			shareMeta, _ := json.Marshal(map[string]any{

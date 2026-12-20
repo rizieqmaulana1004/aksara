@@ -56,6 +56,7 @@ import {
 } from "@/lib/coinEvents";
 import { DailyCheckIn } from "@/components/DailyCheckIn";
 import { PayoutPanel } from "@/components/PayoutPanel";
+import { fetchMyPayouts } from "@/lib/payoutApi";
 import {
   ErrorBox,
   StatusBadge,
@@ -309,6 +310,16 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   const [ordersError, setOrdersError] = useState(false);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [withdrawable, setWithdrawable] = useState<number | null>(null);
+  const [held, setHeld] = useState<{ holding: number; review: number; frozen: boolean; nextMatureAt: string; holdDays: number } | null>(null);
+  useEffect(() => {
+    if (!user || isEvents) return;
+    let alive = true;
+    fetchMyPayouts()
+      .then((d) => { if (alive) { setWithdrawable(d.summary.availableCoins); setHeld({ holding: d.summary.holdingCoins, review: d.summary.pendingReviewCoins, frozen: d.summary.earnedFrozen, nextMatureAt: d.summary.nextMatureAt, holdDays: d.summary.settings.holdDays }); } })
+      .catch(() => { if (alive) setWithdrawable(null); });
+    return () => { alive = false; };
+  }, [user, isEvents]);
 
   // Events load separately from loadAll, one server-filtered page
   // at a time (category/genre/status/sort/search + offset), so a
@@ -790,24 +801,39 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
           )}
         </p>
       ) : (
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-y border-ink/10 py-5 dark:border-white/10">
-        <div>
-          <p className="aks-stat-label">
+      <div className="relative mt-6 overflow-hidden rounded-[20px] bg-navy p-5 text-white shadow-card sm:p-6">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(95,180,225,0.5),transparent_55%)]" />
+        <div className="relative">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ice-bright">
             {t["cn.balance"]}
           </p>
-          <p className="mt-1 text-4xl font-semibold tabular-nums tracking-[-0.01em] text-ice-deep dark:text-ice-bright">
+          <p className="mt-1 text-4xl font-bold tabular-nums tracking-[-0.01em]">
             {balance === null ? (
               <span aria-hidden="true" className="aks-skeleton inline-block h-9 w-24" />
             ) : (
               <>
                 {`${formatCount(balance, lang)} `}
-                <span className="text-lg font-semibold">{t.coins}</span>
+                <span className="text-base font-semibold text-ice-soft">{t.coins}</span>
               </>
             )}
           </p>
-          {balanceSplit && (
-            <p className="aks-meta mt-1 font-semibold tabular-nums">
-              {`${t["cn.balancePaid"]}: ${formatCount(balanceSplit.paid, lang)} · ${t["cn.balanceFree"]}: ${formatCount(balanceSplit.free, lang)}`}
+          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ice-soft tabular-nums">
+            {balanceSplit && (
+              <>
+                <span>{`${t["cn.balancePaid"]} `}<strong className="text-white">{formatCount(balanceSplit.paid, lang)}</strong></span>
+                <span>{`${t["cn.balanceFree"]} `}<strong className="text-white">{formatCount(balanceSplit.free, lang)}</strong></span>
+              </>
+            )}
+            {withdrawable !== null && (
+              <span>{`${t["payout.available"]} `}<strong className="text-white">{formatCount(withdrawable, lang)}</strong></span>
+            )}
+          </p>
+          {held && (held.holding > 0 || held.review > 0 || held.frozen) && (
+            <p className="mt-2 text-[13px] leading-5 text-ice-soft">
+              <strong className="text-white">{`${t["cn.heldCoins"]}: ${formatCount(held.holding + held.review, lang)}`}</strong>
+              {held.holding > 0 && ` · ${t["payout.holdingHint"].replace("{days}", String(held.holdDays))}${held.nextMatureAt ? ` ${t["payout.nextMature"].replace("{date}", formatDate(held.nextMatureAt, lang))}` : ""}`}
+              {held.review > 0 && ` · ${t["payout.heldReview"]}: ${formatCount(held.review, lang)}`}
+              {held.frozen && ` · ${t["payout.heldFrozen"]}`}
             </p>
           )}
         </div>
@@ -826,11 +852,11 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
 
       {/* Sticky section tabs: one row, scrollable on phones,
           pinned under the top bar. No second drawer. */}
-      <div className="sticky top-[72px] z-30 -mx-4 mt-5 lg:top-[76px] border-b border-ink/10 bg-white px-4 dark:border-white/10 dark:bg-graphite sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div className={isEvents ? "sticky top-[72px] z-30 -mx-4 mt-5 lg:top-[76px] border-b border-ink/10 bg-white px-4 dark:border-white/10 dark:bg-graphite sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8" : "mt-5"}>
         <nav
           aria-label={t["cn.panelLabel"]}
           role="tablist"
-          className="aks-no-scrollbar -mb-px flex gap-1 overflow-x-auto"
+          className={isEvents ? "aks-no-scrollbar -mb-px flex gap-1 overflow-x-auto" : "flex gap-1 rounded-full border border-ink/10 bg-white p-1 shadow-card dark:border-white/10 dark:bg-graphite-surface sm:w-fit"}
         >
           {tabs.map(({ key, label }, index) => {
             const isActive = tab === key;
@@ -846,16 +872,20 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => selectSection(key)}
                 onKeyDown={(event) => onNavKeyDown(event, index)}
-                className={`flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-3.5 min-[480px]:text-[15px] ${
+                className={isEvents ? `flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-3.5 min-[480px]:text-[15px] ${
                   isActive
                     ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
                     : "border-transparent font-semibold text-ink/65 hover:text-ice-deep dark:text-white/65 dark:hover:text-ice-bright"
+                }` : `flex min-h-[44px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-[13px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-5 min-[480px]:text-sm sm:flex-none ${
+                  isActive
+                    ? "bg-ice-calm font-bold text-white"
+                    : "font-semibold text-ink/65 hover:text-ice-deep dark:text-white/65 dark:hover:text-ice-bright"
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`hidden h-5 w-5 shrink-0 place-items-center min-[480px]:grid ${
-                    isActive ? "text-ice-deep dark:text-ice-bright" : "text-ink/45 dark:text-white/45"
+                    isActive ? (isEvents ? "text-ice-deep dark:text-ice-bright" : "text-white") : "text-ink/45 dark:text-white/45"
                   }`}
                 >
                   <svg
@@ -906,7 +936,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                   in; then the best-value package takes it. Every
                   other package is secondary (best value keeps its
                   badge + ice border so it still stands out). */}
-              <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <ul className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
                 {packages.map((pkg) => {
                   const perCoin = (p: CoinPackage) =>
                     p.priceIdr / Math.max(1, p.coins + p.bonusCoins);
@@ -916,14 +946,14 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                   return (
                   <li
                     key={pkg.id}
-                    className={`aks-card flex flex-col p-3.5 sm:p-4 ${
+                    className={`flex flex-col rounded-2xl border bg-white p-4 shadow-card dark:bg-graphite-surface ${
                       bestValue
-                        ? "border-ice-calm dark:border-ice"
-                        : ""
+                        ? "border-2 border-ice-calm dark:border-ice"
+                        : "border-ink/10 dark:border-white/10"
                     }`}
                   >
                     {bestValue && (
-                      <span className="aks-badge mb-2 w-fit bg-ice text-navy-deeper">
+                      <span className="mb-2 w-fit rounded-full bg-ice-calm px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
                         {t["cn.bestValue"]}
                       </span>
                     )}
@@ -953,7 +983,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                           bestValue
                             ? primaryButtonClass
                             : secondaryButtonClass
-                        } w-full`}
+                        } w-full !rounded-full`}
                       >
                         {buyingId === pkg.id ? t.submitting : t["cn.buy"]}
                       </button>
@@ -1600,57 +1630,46 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
             ) : orders.length === 0 ? (
               <EmptyNote text={t["cn.ordersEmpty"]} />
             ) : (
-              <div className="mt-5 overflow-x-auto">
-              <table className="aks-table">
-                <caption className="sr-only">{t["cn.ordersTitle"]}</caption>
-                <tbody>
-                {orders.map((order) => (
-                  <tr key={order.id}>
-                    <td className="min-w-0 !pl-0">
-                    <span className="block min-w-0">
-                      <span className="block font-semibold tabular-nums text-ink dark:text-white">
-                        {`${formatCount(order.coins, lang)} ${t.coins} · ${formatIdr(order.priceIdr, lang)}`}
+              <ul className="mt-5 divide-y divide-ink/10 dark:divide-white/10">
+                {orders.map((order) => {
+                  const paid = order.status === "paid" || order.status === "success" || order.status === "settlement";
+                  return (
+                  <li key={order.id} className="flex items-center gap-3 py-3.5">
+                    <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${paid ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"}`}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M12 5v14M5 12h14" /></svg>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                        {`${t["cn.tabBuy"]} ${formatCount(order.coins, lang)} ${t.coins}`}
                       </span>
-                      <span className="block break-all aks-meta">
-                        {`${t["cn.orderId"].replace("{id}", order.id)}${order.provider ? ` · ${order.provider === "midtrans" ? "Midtrans" : order.provider === "sandbox" ? "Sandbox" : order.provider}` : ""} · ${formatDate(order.createdAt, lang)}`}
+                      <span className="block truncate text-xs text-ink/55 dark:text-white/55">
+                        {`${formatDate(order.createdAt, lang)} · ${formatIdr(order.priceIdr, lang)} · ${coinStatusLabel(t, order.status)}`}
+                      </span>
+                      <span className="block truncate text-xs text-ink/40 dark:text-white/40">
+                        {`${t["cn.orderId"].replace("{id}", order.id)}${order.provider ? ` · ${order.provider === "midtrans" ? "Midtrans" : order.provider === "sandbox" ? "Sandbox" : order.provider}` : ""}`}
                       </span>
                     </span>
-                    </td>
-                    <td className="!pr-0">
-                    <span className="flex flex-wrap items-center justify-end gap-2">
-                      <StatusBadge
-                        label={coinStatusLabel(t, order.status)}
-                        tone={statusTone(order.status)}
-                      />
+                    <span className="flex shrink-0 flex-col items-end gap-1.5">
+                      <strong className={`text-sm tabular-nums ${paid ? "text-ice-deep dark:text-ice-bright" : "text-ink/50 dark:text-white/50"}`}>
+                        {`+${formatCount(order.coins, lang)}`}
+                      </strong>
                       {(order.status === "pending" || order.status === "unpaid") && (
-                        <>
+                        <span className="flex flex-wrap justify-end gap-1.5">
                           {order.provider === "midtrans" && (
-                            <button
-                              type="button"
-                              disabled={syncingId === order.id}
-                              onClick={() => void onCheckStatus(order)}
-                              className={`${ghostButtonClass} aks-btn-sm`}
-                            >
-                              {syncingId === order.id
-                                ? t["cn.checkingStatus"]
-                                : t["cn.checkStatus"]}
+                            <button type="button" disabled={syncingId === order.id} onClick={() => void onCheckStatus(order)} className={`${ghostButtonClass} aks-btn-sm !rounded-full`}>
+                              {syncingId === order.id ? t["cn.checkingStatus"] : t["cn.checkStatus"]}
                             </button>
                           )}
-                          <Link
-                            href={`/coins/checkout/${encodeURIComponent(order.id)}`}
-                            className={`${secondaryButtonClass} aks-btn-sm`}
-                          >
+                          <Link href={`/coins/checkout/${encodeURIComponent(order.id)}`} className={`${secondaryButtonClass} aks-btn-sm !rounded-full`}>
                             {t["cn.continuePay"]}
                           </Link>
-                        </>
+                        </span>
                       )}
                     </span>
-                    </td>
-                  </tr>
-                ))}
-                </tbody>
-              </table>
-              </div>
+                  </li>
+                  );
+                })}
+              </ul>
             )}
           </section>
         )}

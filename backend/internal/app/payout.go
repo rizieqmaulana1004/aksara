@@ -92,6 +92,11 @@ type payoutSummary struct {
 	HeldInPayouts  int64          `json:"held_in_payouts_coins"`
 	AvailableIDR   int64          `json:"available_idr"`
 	NextMatureAt   *time.Time     `json:"next_mature_at,omitempty"`
+	// Held beyond the hold period: event claims pending admin
+	// review (not yet credited) and a frozen earned balance
+	// (auto-suspend). Shown separately from available coins.
+	PendingReviewCoins int64 `json:"pending_review_coins"`
+	EarnedFrozen       bool  `json:"earned_frozen"`
 }
 
 // computePayoutSummary derives the summary from the ledger (FIFO
@@ -153,7 +158,40 @@ func computePayoutSummary(ctx context.Context, q querier,
 		`SELECT COALESCE(SUM(coins), 0) FROM payout_requests
 		  WHERE user_id = $1 AND status IN ('pending', 'approved')`,
 		userID).Scan(&sum.HeldInPayouts)
+	// Reciprocal-gift taint: earned from a gift whose sender
+	// received a similar gift back within 30 days is held for
+	// admin review, never withdrawable (gift-exchange laundering).
+	var tainted int64
+	_ = q.QueryRow(ctx, `
+		SELECT COALESCE(SUM(a.earned_amount), 0) FROM coin_ledger a
+		 WHERE a.kind = 'gift_receive' AND a.user_id = $1::uuid
+		   AND a.earned_amount > 0
+		   AND EXISTS (SELECT 1 FROM coin_ledger b
+		                WHERE b.kind = 'gift_receive'
+		                  AND b.user_id::text = a.ref_id
+		                  AND b.ref_id = $1::text
+		                  AND b.amount >= a.amount / 2
+		                  AND b.amount <= a.amount * 2
+		                  AND b.created_at BETWEEN a.created_at - interval '30 days'
+		                                       AND a.created_at + interval '30 days')`,
+		userID).Scan(&tainted)
+	if tainted > 0 {
+		sum.PendingReviewCoins += tainted
+		sum.AvailableCoins -= tainted
+		if sum.AvailableCoins < 0 {
+			sum.AvailableCoins = 0
+		}
+	}
 	sum.AvailableIDR = sum.AvailableCoins * st.RateIDRPerCoin
+	var pendingReview int64
+	_ = q.QueryRow(ctx,
+		`SELECT COALESCE(SUM(reward_coins), 0) FROM coin_event_claims
+		  WHERE user_id = $1 AND status = 'pending_review'`,
+		userID).Scan(&pendingReview)
+	sum.PendingReviewCoins += pendingReview
+	_ = q.QueryRow(ctx,
+		`SELECT earned_frozen_at IS NOT NULL FROM users WHERE id = $1`,
+		userID).Scan(&sum.EarnedFrozen)
 	return sum, nil
 }
 

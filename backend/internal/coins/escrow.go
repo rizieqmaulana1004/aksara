@@ -143,6 +143,15 @@ func EscrowReleaseTx(ctx context.Context, tx *sql.Tx, r EscrowRelease) error {
 		[]int64{r.WorkerAmt, r.FeeAmt}, gross, earnedPart)
 	if r.WorkerAmt > 0 {
 		comp := comps[0]
+		// Same-device employer -> worker: not cashable earned.
+		var employerID string
+		_ = tx.QueryRowContext(ctx,
+			`SELECT user_id::text FROM coin_ledger
+			  WHERE kind = 'escrow_hold' AND ref_type = $1 AND ref_id = $2
+			  ORDER BY created_at LIMIT 1`, r.RefType, r.RefID).Scan(&employerID)
+		if employerID != "" && SharedDeviceTx(ctx, tx, employerID, r.WorkerID) {
+			comp.Earned = 0
+		}
 		if _, _, err := grantCoinsTx(ctx, tx, Grant{
 			UserID:         r.WorkerID,
 			Amount:         r.WorkerAmt,

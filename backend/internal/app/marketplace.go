@@ -2191,6 +2191,9 @@ func (s *server) chargeRetainer(ctx context.Context, c contract) (charged, alrea
 		[]int64{editorAmt, feeAmt}, amount, -spendDelta.Paid)
 	if editorAmt > 0 {
 		comp := comps[0]
+		if coins.SharedDeviceTx(ctx, tx, c.Writer.ID, c.Worker.ID) {
+			comp.Earned = 0
+		}
 		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
 			UserID: c.Worker.ID, Amount: editorAmt, Kind: coins.KindRetainer,
 			IdempotencyKey: "retainer-pay:" + c.ID + ":" + periodKey,

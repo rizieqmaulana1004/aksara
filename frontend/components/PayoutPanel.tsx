@@ -243,23 +243,37 @@ export function PayoutPanel({
       label: t["payout.earnedBalance"],
       value: `${formatCount(summary.earnedBalance, lang)} ${t.coins}`,
     },
-    {
+  ];
+  if (summary.holdingCoins > 0) {
+    stats.push({
       label: t["payout.holding"],
       value: `${formatCount(summary.holdingCoins, lang)} ${t.coins}`,
       hint:
-        summary.holdingCoins > 0
-          ? t["payout.holdingHint"].replace("{days}", String(st.holdDays)) +
-            (summary.nextMatureAt
-              ? ` ${t["payout.nextMature"].replace(
-                  "{date}",
-                  new Date(summary.nextMatureAt).toLocaleDateString(
-                    lang === "en" ? "en-GB" : "id-ID",
-                  ),
-                )}`
-              : "")
-          : undefined,
-    },
-  ];
+        t["payout.holdingHint"].replace("{days}", String(st.holdDays)) +
+        (summary.nextMatureAt
+          ? ` ${t["payout.nextMature"].replace(
+              "{date}",
+              new Date(summary.nextMatureAt).toLocaleDateString(
+                lang === "en" ? "en-GB" : "id-ID",
+              ),
+            )}`
+          : ""),
+    });
+  }
+  if (summary.pendingReviewCoins > 0) {
+    stats.push({
+      label: t["payout.heldReview"],
+      value: `${formatCount(summary.pendingReviewCoins, lang)} ${t.coins}`,
+      hint: t["payout.heldReviewHint"],
+    });
+  }
+  if (summary.earnedFrozen) {
+    stats.push({
+      label: t["payout.heldFrozen"],
+      value: `${formatCount(summary.earnedBalance, lang)} ${t.coins}`,
+      hint: t["payout.heldFrozenHint"],
+    });
+  }
   if (summary.heldInPayoutsCoins > 0) {
     stats.push({
       label: t["payout.heldInPayouts"],
@@ -298,13 +312,13 @@ export function PayoutPanel({
         {t["payout.min"].replace("{coins}", formatCount(st.minCoins, lang))}
       </p>
 
-      <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
+      <dl className="mt-4 grid max-w-2xl gap-2.5 rounded-2xl border border-ink/10 bg-white p-4 shadow-card dark:border-white/10 dark:bg-graphite-surface sm:p-5">
         {stats.map((stat) => (
-          <div key={stat.label}>
-            <dt className="aks-stat-label">{stat.label}</dt>
-            <dd className="aks-stat-num mt-1 break-words">{stat.value}</dd>
+          <div key={stat.label} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+            <dt className="text-sm text-ink/60 dark:text-white/60">{stat.label}</dt>
+            <dd className="text-sm font-bold tabular-nums text-ink dark:text-white">{stat.value}</dd>
             {stat.hint && (
-              <dd className="aks-meta mt-0.5 max-w-xs leading-5">
+              <dd className="aks-meta w-full leading-5">
                 {stat.hint}
               </dd>
             )}
@@ -363,7 +377,7 @@ export function PayoutPanel({
       {!st.enabled ? (
         <p className="aks-meta mt-4">{t["payout.disabled"]}</p>
       ) : (
-        <form onSubmit={onSubmit} className="mt-5 grid max-w-2xl gap-4">
+        <form onSubmit={onSubmit} className="mt-4 grid max-w-2xl gap-4 rounded-2xl border border-ink/10 bg-white p-4 shadow-card dark:border-white/10 dark:bg-graphite-surface sm:p-5">
           <div>
             <label className="aks-stat-label" htmlFor="payout-coins">
               {t["payout.coinsLabel"]}
@@ -389,7 +403,7 @@ export function PayoutPanel({
           </div>
 
           {destination && !editingDest ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-ink/10 px-3.5 py-3 dark:border-white/10">
               <p className="text-sm font-semibold text-ink dark:text-white">
                 {t["payout.savedDestination"]
                   .replace("{masked}", destination.masked)
@@ -480,7 +494,7 @@ export function PayoutPanel({
           <button
             type="submit"
             disabled={busy || summary.availableCoins < st.minCoins}
-            className="aks-btn-primary justify-self-start disabled:opacity-50"
+            className="aks-btn-primary w-full !rounded-full disabled:opacity-50 sm:w-auto sm:justify-self-start sm:px-8"
           >
             {busy ? t["payout.submitting"] : t["payout.submit"]}
           </button>
@@ -493,7 +507,7 @@ export function PayoutPanel({
               })}
             </p>
           )}
-          <p className="aks-meta leading-5">{t["payout.manualNote"]}</p>
+          <p className="aks-meta text-center leading-5 sm:text-left">{t["payout.manualNote"]}</p>
         </form>
       )}
 
@@ -508,11 +522,15 @@ export function PayoutPanel({
           {payouts.slice(0, historyVisible).map((payout) => (
             <li
               key={payout.id}
-              className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3"
             >
+              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M7 17 17 7M9 7h8v8" /></svg>
+              </span>
               <span className="font-semibold tabular-nums text-ink dark:text-white">
                 {`${formatIdr(payout.amountIdr, lang)} · ${formatCount(payout.coins, lang)} ${t.coins}`}
               </span>
+              <strong className="tabular-nums text-ink dark:text-white">{`-${formatCount(payout.coins, lang)}`}</strong>
               <span className="aks-meta min-w-0 break-words">
                 {payout.destination}
                 {payout.accountName ? ` · ${payout.accountName}` : ""}

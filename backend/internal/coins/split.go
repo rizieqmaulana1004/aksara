@@ -311,7 +311,9 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 			contractID = c.contractID
 		}
 		comp := compositions[i]
-		if share.Role == "platform" {
+		if share.Role == "platform" || SharedDeviceTx(ctx, tx, readerID, share.UserID) {
+			// Platform revenue, and income from a same-device
+			// reader (alt account), is never cashable earned.
 			comp.Earned = 0
 		}
 		meta := map[string]any{

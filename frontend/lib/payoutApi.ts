@@ -40,6 +40,8 @@ export interface PayoutSummary {
   heldInPayoutsCoins: number;
   availableIdr: number;
   nextMatureAt: string;
+  pendingReviewCoins: number;
+  earnedFrozen: boolean;
 }
 
 export interface PayoutDestination {
@@ -119,6 +121,8 @@ export async function fetchMyPayouts(): Promise<{
         "held_in_payouts_coins",
       ),
       availableIdr: pickNumber(summaryRow, "available_idr"),
+      pendingReviewCoins: pickNumber(summaryRow, "pending_review_coins"),
+      earnedFrozen: pickBool(summaryRow, "earned_frozen"),
       nextMatureAt: pickString(summaryRow, "next_mature_at"),
     },
     destination:

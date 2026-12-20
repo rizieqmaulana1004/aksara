@@ -86,6 +86,10 @@ func (s *server) sendGift(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	laundering, launderingReason := s.giftLaunderingRisk(ctx, u.ID, []string{authorID}, body.Amount)
+	if laundering {
+		s.flagGiftLaundering(ctx, u.ID, []string{authorID}, body.Amount, launderingReason)
+	}
 	if held, _ := s.clusterHoldForUser(ctx, authorID); held {
 		writeError(w, http.StatusConflict, "gift_held_review")
 		return
@@ -135,6 +139,10 @@ func (s *server) sendGift(w http.ResponseWriter, r *http.Request) {
 			Paid:   paidShare,
 			Free:   body.Amount - paidShare,
 			Earned: paidShare,
+		}
+		if laundering {
+			// Same-device gift: spendable, never cashable earned.
+			bucket.Earned = 0
 		}
 		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
 			UserID:         authorID,
