@@ -81,19 +81,20 @@ func (s *server) loadProfileStats(ctx context.Context, userID string) (profileSt
 // a user payload. Used by /me and profile mutations; ordinary auth
 // context stays lean.
 func (s *server) enrichProfileUser(ctx context.Context, u *user) error {
-	var username, avatar *string
+	var username, avatar, banner *string
 	var socialRaw []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT username::text, pen_name, bio, avatar_url, social_links,
-		       full_name, account_type
+		SELECT username::text, pen_name, bio, avatar_url, banner_url,
+		       social_links, full_name, account_type
 		  FROM users WHERE id = $1`, u.ID).
-		Scan(&username, &u.PenName, &u.Bio, &avatar, &socialRaw,
+		Scan(&username, &u.PenName, &u.Bio, &avatar, &banner, &socialRaw,
 			&u.FullName, &u.AccountType)
 	if err != nil {
 		return err
 	}
 	u.Username = username
 	u.AvatarURL = avatar
+	u.BannerURL = banner
 	u.SocialLinks = map[string]string{}
 	if len(socialRaw) > 0 {
 		if err := json.Unmarshal(socialRaw, &u.SocialLinks); err != nil {
@@ -269,4 +270,44 @@ func (s *server) removeAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": decorateUser(u), "avatar_url": nil})
+}
+
+// uploadBanner: POST /me/banner (multipart field "banner").
+// Same sniffed-raster guard as avatar/cover (jpg/png/webp, 5MB);
+// replaces banner_url. File lands in uploads/banners, already
+// served read-only by serveBanner.
+func (s *server) uploadBanner(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	path, ok := s.saveImageUpload(w, r, "banner", "banners")
+	if !ok {
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(),
+		`UPDATE users SET banner_url = $2, updated_at = now() WHERE id = $1`,
+		u.ID, path); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := s.enrichProfileUser(r.Context(), &u); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": decorateUser(u), "banner_url": path})
+}
+
+// removeBanner: DELETE /me/banner — clears banner_url (file stays
+// on disk; orphan cleanup is a later job, same as avatar).
+func (s *server) removeBanner(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if _, err := s.pool.Exec(r.Context(),
+		`UPDATE users SET banner_url = NULL, updated_at = now() WHERE id = $1`,
+		u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := s.enrichProfileUser(r.Context(), &u); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": decorateUser(u), "banner_url": nil})
 }

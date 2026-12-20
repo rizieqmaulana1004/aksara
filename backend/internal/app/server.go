@@ -220,6 +220,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.rateLimit("avatar-upload", 30, time.Hour, userKey))
 			r.Post("/me/avatar", s.uploadAvatar)
 			r.Delete("/me/avatar", s.removeAvatar)
+			r.Post("/me/banner", s.uploadBanner)
+			r.Delete("/me/banner", s.removeBanner)
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)

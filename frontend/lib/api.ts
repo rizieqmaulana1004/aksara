@@ -125,6 +125,7 @@ export interface User {
   penName?: string;
   bio?: string;
   avatarUrl?: string | null;
+  bannerUrl?: string | null;
   socialLinks?: Record<string, string>;
   stats?: ProfileStats;
   email: string;
@@ -258,6 +259,7 @@ interface ApiUser {
   pen_name?: string;
   bio?: string;
   avatar_url?: string | null;
+  banner_url?: string | null;
   social_links?: Record<string, string>;
   stats?: ProfileStats;
   email: string;
@@ -434,6 +436,7 @@ function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
     penName: api.pen_name ?? "",
     bio: api.bio ?? "",
     avatarUrl: api.avatar_url ?? null,
+    bannerUrl: api.banner_url ?? null,
     socialLinks: api.social_links ?? {},
     stats: api.stats,
     email: api.email,

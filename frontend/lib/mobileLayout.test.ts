@@ -380,14 +380,22 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
     "label renders only for the active menu",
   );
   // Profile card variant B (Rizieq, 2026-12-20): dark
-  // ice-blurred header, framed avatar, white name; no invented
-  // stats bar (shell user carries no Karya/Pembaca/Pengikut).
+  // ice-blurred header, framed avatar, white name, and the
+  // real Karya/Suka/Pengikut stats bar from user.stats (/me
+  // enriches it; never invented numbers).
   assert.ok(
     shell.includes("rounded-xl bg-ice-calmHover") &&
       shell.includes("bg-ice/40 blur-2xl") &&
       shell.includes("h-14 w-14") &&
       shell.includes("ring-white/70"),
     "profile card blur header missing",
+  );
+  assert.ok(
+    shell.includes("user.stats.novels") &&
+      shell.includes("user.stats.likes") &&
+      shell.includes("user.stats.followers") &&
+      shell.includes("grid-cols-3"),
+    "profile card real stats bar missing",
   );
   assert.ok(
     shell.includes("flex min-h-[44px] w-full items-center gap-2.5"),
@@ -491,6 +499,18 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(shell.includes("motion-safe:transition-transform"), "header transition respects reduced motion");
   const heroSrc = read("components/HeroCarousel.tsx");
   assert.ok(heroSrc.includes("heroCoverUrl(coverUrl)"), "hero excludes typographic cover text");
+  // Profile banner (Rizieq, 2026-12-20): public profile header
+  // banner + owner edit affordance, dropdown card banner ground
+  // blurred/darkened, settings upload with preview + size guide.
+  const pubProfile = read("components/PublicProfileClient.tsx");
+  assert.ok(pubProfile.includes("profile.bannerUrl"), "public profile renders banner");
+  assert.ok(pubProfile.includes('href="/pengaturan#profil"'), "owner banner edit affordance");
+  assert.ok(shell.includes("user.bannerUrl"), "dropdown card uses banner ground");
+  assert.ok(shell.includes("bg-graphite/60"), "dropdown banner darkened for readability");
+  const settings = read("components/PengaturanClient.tsx");
+  assert.ok(settings.includes('"/api/v1/me/banner"'), "settings uploads banner");
+  assert.ok(settings.includes("1920x480"), "banner size guide shown");
+  assert.ok(settings.includes("bannerDraft"), "banner preview before save");
   const chat = read("components/ChatBadgeLink.tsx");
   assert.ok(chat.includes("min-[380px]:inline-flex"), "chat icon waits for room");
 });

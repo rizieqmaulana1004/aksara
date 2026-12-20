@@ -52,6 +52,7 @@ type user struct {
 	PenName           string            `json:"pen_name"`
 	Bio               string            `json:"bio"`
 	AvatarURL         *string           `json:"avatar_url"`
+	BannerURL         *string           `json:"banner_url"`
 	SocialLinks       map[string]string `json:"social_links"`
 	Stats             *profileStats     `json:"stats,omitempty"`
 	Email             string            `json:"email"`
@@ -1019,7 +1020,8 @@ func bodyLimitForPath(method, path string) int64 {
 		case strings.HasSuffix(path, "/cover-upload"),
 			strings.HasSuffix(path, "/banner-upload"),
 			strings.HasSuffix(path, "/cover"),
-			strings.HasSuffix(path, "/avatar"):
+			strings.HasSuffix(path, "/avatar"),
+			strings.HasSuffix(path, "/banner"):
 			return 6 << 20 // cover/avatar, handler cap 5MiB
 		}
 	}

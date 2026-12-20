@@ -390,6 +390,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		PenName     string
 		Bio         string
 		AvatarURL   *string
+		BannerURL   *string
 		SocialRaw   []byte
 		Role        string
 		JoinedAt    time.Time
@@ -397,10 +398,10 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT id::text, display_name, username::text, pen_name, bio,
-		        avatar_url, social_links, role, created_at, suspended_at
+		        avatar_url, banner_url, social_links, role, created_at, suspended_at
 		   FROM users WHERE id = $1 AND deleted_at IS NULL`, id).
 		Scan(&p.ID, &p.DisplayName, &p.Username, &p.PenName, &p.Bio,
-			&p.AvatarURL, &p.SocialRaw, &p.Role, &p.JoinedAt, &p.SuspendedAt)
+			&p.AvatarURL, &p.BannerURL, &p.SocialRaw, &p.Role, &p.JoinedAt, &p.SuspendedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		// No such user, or an id that is not a UUID at all: 404.
@@ -640,6 +641,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
 		"id": p.ID, "display_name": p.DisplayName, "username": p.Username,
 		"pen_name": p.PenName, "bio": p.Bio, "avatar_url": p.AvatarURL,
+		"banner_url": p.BannerURL,
 		"social_links": socialLinks, "stats": stats,
 		"is_following": isFollowing, "role": p.Role,
 		"roles": roles, "capabilities": caps, "rating": rating,

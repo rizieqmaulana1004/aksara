@@ -293,6 +293,7 @@ export interface PublicProfile {
   penName: string;
   bio: string;
   avatarUrl: string | null;
+  bannerUrl: string | null;
   socialLinks: Record<string, string>;
   stats: ProfileStats;
   isFollowing: boolean;
@@ -316,6 +317,7 @@ interface ApiPublicProfile {
   pen_name?: string;
   bio?: string;
   avatar_url?: string | null;
+  banner_url?: string | null;
   social_links?: Record<string, string>;
   stats?: ProfileStats;
   is_following?: boolean;
@@ -399,6 +401,7 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
     penName: p.pen_name ?? "",
     bio: p.bio ?? "",
     avatarUrl: resolveCoverUrl(p.avatar_url),
+    bannerUrl: resolveCoverUrl(p.banner_url),
     socialLinks: p.social_links ?? {},
     stats: p.stats ?? { followers: 0, following: 0, likes: 0, novels: 0 },
     isFollowing: Boolean(p.is_following),

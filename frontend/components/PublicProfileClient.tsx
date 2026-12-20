@@ -183,6 +183,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     () => new Set(),
   );
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [bannerFailed, setBannerFailed] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -192,6 +193,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     setState("loading");
     setVoiceSampleFailed(false);
     setAvatarFailed(false);
+    setBannerFailed(false);
     setFailedPortfolio(new Set());
     fetchPublicProfile(userId)
       .then((loaded) => {
@@ -290,25 +292,56 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   );
 
   return (
-    <div className="pb-6 pt-6 sm:pt-10">
+    <div className="pb-6 pt-4 sm:pt-6">
+      {/* Profile banner (Rizieq, 2026-12-20): user-uploaded
+          landscape banner across the header top; without one (or
+          on a broken image) the flat ice-blur ground shows, same
+          language as detail/hero. Avatar overlaps its bottom
+          edge. Owner gets a direct edit affordance. */}
+      <div className="relative overflow-hidden rounded-2xl bg-ice-calmHover">
+        {profile.bannerUrl && !bannerFailed ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={profile.bannerUrl}
+            alt=""
+            onError={() => setBannerFailed(true)}
+            className="aspect-[3/1] w-full object-cover sm:aspect-[4/1]"
+          />
+        ) : (
+          <div aria-hidden="true" className="relative aspect-[3/1] w-full sm:aspect-[4/1]">
+            <span className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-ice/40 blur-2xl" />
+            <span className="absolute -bottom-16 left-16 h-36 w-36 rounded-full bg-ice-bright/25 blur-2xl" />
+          </div>
+        )}
+        {isSelf && (
+          <Link
+            href="/pengaturan#profil"
+            className="absolute bottom-3 right-3 rounded-full bg-graphite/70 px-3.5 py-2 text-[13px] font-semibold text-white backdrop-blur transition-colors hover:bg-graphite/85"
+          >
+            {profile.bannerUrl && !bannerFailed
+              ? lang === "id" ? "Ganti banner" : "Change banner"
+              : lang === "id" ? "Tambah banner" : "Add banner"}
+          </Link>
+        )}
+      </div>
       <header className="border-b border-ink/15 pb-6 dark:border-white/15 sm:pb-8">
         {/* HP: avatar + name own the first row (name keeps a real
             basis so it can never be squeezed into one letter per
             line) and the action buttons take a full-width row
             below instead of floating beside a crushed name. */}
-        <div className="flex flex-wrap items-start gap-4 sm:gap-5">
+        <div className="relative flex flex-wrap items-start gap-4 sm:gap-5">
           {profile.avatarUrl && !avatarFailed ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
               src={profile.avatarUrl}
               alt=""
               onError={() => setAvatarFailed(true)}
-              className="h-16 w-16 shrink-0 rounded-full border border-ink/10 object-cover dark:border-white/10 sm:h-20 sm:w-20"
+              className="-mt-8 h-16 w-16 shrink-0 rounded-full border-4 border-white object-cover dark:border-graphite sm:-mt-10 sm:h-20 sm:w-20"
             />
           ) : (
             <span
               aria-hidden="true"
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ice-soft font-reader text-2xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-20 sm:w-20 sm:text-3xl"
+              className="-mt-8 flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-4 border-white bg-ice-soft font-reader text-2xl font-semibold text-ice-deep dark:border-graphite dark:bg-ice/15 dark:text-ice-bright sm:-mt-10 sm:h-20 sm:w-20 sm:text-3xl"
             >
               {((profile.penName || profile.displayName).trim()[0] ?? "?").toUpperCase()}
             </span>

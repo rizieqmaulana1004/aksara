@@ -42,7 +42,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { ChatBadgeLink } from "@/components/ChatBadgeLink";
 import { LegalLinks } from "@/components/LegalPage";
 import { PendingLink } from "@/components/PendingLink";
-import { API_URL, isAdminRole } from "@/lib/api";
+import { API_URL, isAdminRole, resolveCoverUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { shouldShowMobileBottomNav } from "@/lib/mobileNav";
 import { routeGuardAction } from "@/lib/staffGuard";
@@ -939,11 +939,31 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {/* Identity — variant B blur header (Rizieq,
                         2026-12-20): dark ice-blurred ground like
                         detail/hero, framed avatar, white name.
-                        No Karya/Pembaca/Pengikut stats bar: the
-                        shell user carries none, never invent. */}
+                        Stats bar below is real: /me enriches
+                        user.stats (novels/likes/followers). */}
                     <div className="relative overflow-hidden rounded-xl bg-ice-calmHover px-4 py-4">
-                      <span aria-hidden="true" className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-ice/40 blur-2xl" />
-                      <span aria-hidden="true" className="absolute -bottom-12 left-10 h-24 w-24 rounded-full bg-ice-bright/25 blur-2xl" />
+                      {resolveCoverUrl(user.bannerUrl) ? (
+                        <>
+                          {/* User banner as header ground, blurred +
+                              darkened flat so the name stays readable;
+                              broken image hides itself, fallback ground
+                              stays. */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={resolveCoverUrl(user.bannerUrl) ?? ""}
+                            alt=""
+                            aria-hidden="true"
+                            onError={(e) => { e.currentTarget.style.display = "none"; }}
+                            className="absolute inset-0 h-full w-full scale-110 object-cover blur-md"
+                          />
+                          <span aria-hidden="true" className="absolute inset-0 bg-graphite/60" />
+                        </>
+                      ) : (
+                        <>
+                          <span aria-hidden="true" className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-ice/40 blur-2xl" />
+                          <span aria-hidden="true" className="absolute -bottom-12 left-10 h-24 w-24 rounded-full bg-ice-bright/25 blur-2xl" />
+                        </>
+                      )}
                       <div className="relative flex items-center gap-3.5">
                       <span
                         aria-hidden="true"
@@ -974,6 +994,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </span>
                       </span>
                       </div>
+                      {!isAdminRole(user.role) && user.stats && (
+                        <dl className="relative mt-3.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 text-center">
+                          {([
+                            [user.stats.novels, lang === "id" ? "Karya" : "Works"],
+                            [user.stats.likes, lang === "id" ? "Suka" : "Likes"],
+                            [user.stats.followers, lang === "id" ? "Pengikut" : "Followers"],
+                          ] as const).map(([value, label]) => (
+                            <div key={label} className="min-w-0">
+                              <dd className="text-[15px] font-bold leading-tight text-white">
+                                {formatCompactCount(value, lang)}
+                              </dd>
+                              <dt className="mt-0.5 truncate text-[11px] text-ice-bright">{label}</dt>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
                     </div>
 
                     {/* Account: profile, settings, Koin. No coin

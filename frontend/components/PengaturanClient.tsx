@@ -75,6 +75,10 @@ function userFromResponse(data: unknown, fallback: User): User | null {
       typeof raw.avatar_url === "string" || raw.avatar_url === null
         ? (raw.avatar_url as string | null)
         : fallback.avatarUrl,
+    bannerUrl:
+      typeof raw.banner_url === "string" || raw.banner_url === null
+        ? (raw.banner_url as string | null)
+        : fallback.bannerUrl,
     socialLinks:
       raw.social_links && typeof raw.social_links === "object"
         ? (raw.social_links as Record<string, string>)
@@ -161,6 +165,14 @@ export function PengaturanClient() {
   const [socialLinks, setSocialLinks] = useState<Record<string, string>>({});
   const [avatarState, setAvatarState] = useState<FormState>(IDLE);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [bannerState, setBannerState] = useState<FormState>(IDLE);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+  // Selected-but-unsaved banner: file + object-URL preview, so the
+  // user sees exactly the crop before saving (Rizieq, 2026-12-20).
+  const [bannerDraft, setBannerDraft] = useState<{ file: File; preview: string } | null>(null);
+  useEffect(() => () => {
+    if (bannerDraft) URL.revokeObjectURL(bannerDraft.preview);
+  }, [bannerDraft]);
   const [profileState, setProfileState] = useState<FormState>(IDLE);
 
   const [email, setEmail] = useState("");
@@ -678,6 +690,154 @@ export function PengaturanClient() {
             : "Your photo, pen name, username, bio, and links appear on your public profile."
         }
       >
+
+        {/* Profile banner: landscape header image on the public
+            profile + dropdown card. Preview before save; ideal
+            1920x480, minimum 960x240, centre safe area. */}
+        <div className="mb-6">
+          <div className="relative overflow-hidden rounded-2xl bg-ice-calmHover">
+            {bannerDraft || resolveCoverUrl(user.bannerUrl) ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={bannerDraft?.preview ?? resolveCoverUrl(user.bannerUrl) ?? ""}
+                alt={id ? "Banner profil" : "Profile banner"}
+                className="aspect-[4/1] w-full object-cover"
+              />
+            ) : (
+              <div aria-hidden="true" className="relative aspect-[4/1] w-full">
+                <span className="absolute -right-8 -top-12 h-36 w-36 rounded-full bg-ice/40 blur-2xl" />
+                <span className="absolute -bottom-12 left-12 h-28 w-28 rounded-full bg-ice-bright/25 blur-2xl" />
+              </div>
+            )}
+          </div>
+          <input
+            ref={bannerInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            aria-label={id ? "Unggah banner profil" : "Upload profile banner"}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+                setBannerState({ kind: "error", message: id ? "Banner harus JPG, PNG, atau WebP." : "Banner must be JPG, PNG, or WebP." });
+                return;
+              }
+              if (file.size > 5 * 1024 * 1024) {
+                setBannerState({ kind: "error", message: id ? "Banner maksimal 5 MB." : "Banner must be at most 5 MB." });
+                return;
+              }
+              const preview = URL.createObjectURL(file);
+              const probe = new Image();
+              probe.onload = () => {
+                if (probe.naturalWidth < 960 || probe.naturalHeight < 240) {
+                  URL.revokeObjectURL(preview);
+                  setBannerState({
+                    kind: "error",
+                    message: id
+                      ? `Banner terlalu kecil (${probe.naturalWidth}x${probe.naturalHeight}). Minimum 960x240, ideal 1920x480.`
+                      : `Banner is too small (${probe.naturalWidth}x${probe.naturalHeight}). Minimum 960x240, ideally 1920x480.`,
+                  });
+                  return;
+                }
+                setBannerState(IDLE);
+                setBannerDraft({ file, preview });
+              };
+              probe.onerror = () => {
+                URL.revokeObjectURL(preview);
+                setBannerState({ kind: "error", message: id ? "File gambar tidak terbaca." : "That image file could not be read." });
+              };
+              probe.src = preview;
+            }}
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            {bannerDraft ? (
+              <>
+                <button
+                  type="button"
+                  disabled={bannerState.kind === "pending"}
+                  className="aks-btn-primary"
+                  onClick={async () => {
+                    const form = new FormData();
+                    form.append("banner", bannerDraft.file);
+                    setBannerState({ kind: "pending" });
+                    try {
+                      const data = await authFetch<unknown>("/api/v1/me/banner", {
+                        method: "POST",
+                        body: form,
+                      });
+                      await syncUser(data, {});
+                      setBannerDraft(null);
+                      setBannerState({
+                        kind: "success",
+                        message: id ? "Banner profil tersimpan." : "Profile banner saved.",
+                      });
+                    } catch (err) {
+                      setBannerState({ kind: "error", message: errorMessage(err) });
+                    }
+                  }}
+                >
+                  {bannerState.kind === "pending"
+                    ? id ? "Menyimpan…" : "Saving…"
+                    : id ? "Simpan Banner" : "Save Banner"}
+                </button>
+                <button
+                  type="button"
+                  disabled={bannerState.kind === "pending"}
+                  className="aks-btn-ghost"
+                  onClick={() => setBannerDraft(null)}
+                >
+                  {id ? "Batal" : "Cancel"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={bannerState.kind === "pending"}
+                  onClick={() => bannerInputRef.current?.click()}
+                  className="aks-btn-secondary"
+                >
+                  {user.bannerUrl
+                    ? id ? "Ganti Banner" : "Change Banner"
+                    : id ? "Unggah Banner" : "Upload Banner"}
+                </button>
+                {user.bannerUrl && (
+                  <button
+                    type="button"
+                    disabled={bannerState.kind === "pending"}
+                    className="aks-btn-ghost"
+                    onClick={async () => {
+                      setBannerState({ kind: "pending" });
+                      try {
+                        const data = await authFetch<unknown>("/api/v1/me/banner", {
+                          method: "DELETE",
+                        });
+                        await syncUser(data, { bannerUrl: null });
+                        setBannerState({
+                          kind: "success",
+                          message: id ? "Banner profil dihapus." : "Profile banner removed.",
+                        });
+                      } catch (err) {
+                        setBannerState({ kind: "error", message: errorMessage(err) });
+                      }
+                    }}
+                  >
+                    {id ? "Hapus Banner" : "Remove Banner"}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          <p className="aks-meta mt-2">
+            {id
+              ? "JPG, PNG, WebP · maks. 5 MB · ideal 1920x480, minimum 960x240 · subjek utama di tengah, tepi bisa terpotong di HP."
+              : "JPG, PNG, WebP · max 5 MB · ideally 1920x480, minimum 960x240 · keep the subject centred, edges may crop on phones."}
+          </p>
+          <StateNote state={bannerState} />
+        </div>
+
         {/* HP: avatar keeps its size, upload/remove buttons keep a
             real basis beside it (or wrap as one full row below)
             instead of squeezing/floating. */}
