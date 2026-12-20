@@ -37,14 +37,8 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
   const { href: creatorHref } = useStudioHost();
   const L = (id: string, en: string) => (lang === "id" ? id : en);
   const { user } = useAuth();
-  const [open, setOpenState] = useState(false);
-  const setOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
-    setOpenState((prev) => {
-      const value = typeof next === "function" ? (next as (p: boolean) => boolean)(prev) : next;
-      onOpenChange?.(value);
-      return value;
-    });
-  }, [onOpenChange]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [showPrefs, setShowPrefs] = useState(false);
