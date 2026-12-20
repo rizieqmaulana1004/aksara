@@ -32,6 +32,14 @@
     --z-modal: 80;
     --z-toast: 90;
     --z-confirm: 100;
+    /* Motion tokens (Rizieq, 2026-12-20: full animasi halus ala
+       iPhone). One spring curve for anything that moves into
+       place, one ease-out for fades/rises. Transform/opacity
+       only — never width/height/top, so nothing reflows or lags.
+       Everything using these is stilled under
+       prefers-reduced-motion at the end of the motion system. */
+    --aks-spring: cubic-bezier(0.32, 0.72, 0, 1);
+    --aks-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   }
   html {
     overflow-x: clip;
@@ -1507,6 +1515,330 @@
       max-height: 100dvh;
     }
   }
+  /* ---- Full motion pass (Rizieq, 2026-12-20): every dropdown,
+     menu, popover, dialog, sheet, tab, accordion, toast and card
+     moves with the same iOS spring. Enter animations above cover
+     the named surfaces; the rules below cover the rest of the
+     web by role/element so a new menu or dialog is animated by
+     construction, not by remembering a class. ---- */
+
+  /* Press feedback everywhere: independent `scale`/`translate`
+     properties compose with Tailwind transform utilities
+     (translate-x, sink/rise bars) instead of replacing them, so
+     a centred toast button never jumps when tapped. Backdrop
+     dismiss layers are excluded — scaling the dim layer would
+     show the page edge. */
+  button:not(:disabled),
+  [role="button"],
+  summary,
+  a.aks-btn-primary,
+  a.aks-btn-secondary,
+  a.aks-btn-ghost,
+  a.aks-btn-danger,
+  a.aks-pill,
+  a.aks-icon-btn {
+    transition:
+      scale 0.18s var(--aks-spring),
+      translate 0.22s var(--aks-spring),
+      background-color 0.2s ease-out,
+      border-color 0.2s ease-out,
+      color 0.2s ease-out,
+      opacity 0.2s ease-out,
+      box-shadow 0.25s ease-out;
+  }
+  button:not(:disabled):not(.fixed):not(.absolute):active,
+  [role="button"]:active,
+  summary:active,
+  a.aks-btn-primary:active,
+  a.aks-btn-secondary:active,
+  a.aks-btn-ghost:active,
+  a.aks-btn-danger:active,
+  a.aks-pill:active,
+  a.aks-icon-btn:active {
+    scale: 0.97;
+  }
+  /* Hover lift only where hover is real (mouse/trackpad); touch
+     gets the press scale above and no sticky hover state. */
+  @media (hover: hover) and (pointer: fine) {
+    .aks-btn-primary:not(:disabled):hover,
+    .aks-btn-secondary:not(:disabled):hover,
+    .aks-btn-danger-solid:not(:disabled):hover,
+    a.aks-btn-primary:hover {
+      translate: 0 -1px;
+    }
+    .aks-icon-btn:not(:disabled):hover {
+      scale: 1.06;
+    }
+    /* Novel cards lift as one framed piece; the cover inside
+       zooms a hair. Transform only, the grid never reflows. */
+    .aks-novel-card {
+      transition:
+        translate 0.3s var(--aks-spring),
+        box-shadow 0.3s ease-out,
+        border-color 0.3s ease-out;
+    }
+    .aks-novel-card:hover {
+      translate: 0 -3px;
+    }
+    .aks-novel-card .aks-novel-cover {
+      transition: scale 0.45s var(--aks-spring);
+    }
+    .aks-novel-card:hover .aks-novel-cover {
+      scale: 1.04;
+    }
+  }
+  .aks-novel-card:active {
+    scale: 0.985;
+  }
+
+  /* Menus/listboxes that never got an aks-* class still pop from
+     their trigger corner; items cascade a few ms apart like iOS
+     context menus. Panels already carrying .aks-dropdown /
+     .aks-popover keep their own (identical) animation. */
+  [role="menu"]:not(.aks-dropdown):not(.aks-popover),
+  [role="listbox"] {
+    transform-origin: top right;
+    animation: aks-dropdown-in 0.26s var(--aks-spring) backwards;
+  }
+  [role="menu"] > *,
+  [role="listbox"] > * {
+    animation: aks-menu-item-in 0.3s var(--aks-ease-out) backwards;
+  }
+  [role="menu"] > *:nth-child(2),
+  [role="listbox"] > *:nth-child(2) { animation-delay: 0.025s; }
+  [role="menu"] > *:nth-child(3),
+  [role="listbox"] > *:nth-child(3) { animation-delay: 0.05s; }
+  [role="menu"] > *:nth-child(4),
+  [role="listbox"] > *:nth-child(4) { animation-delay: 0.075s; }
+  [role="menu"] > *:nth-child(5),
+  [role="listbox"] > *:nth-child(5) { animation-delay: 0.1s; }
+  [role="menu"] > *:nth-child(n + 6),
+  [role="listbox"] > *:nth-child(n + 6) { animation-delay: 0.125s; }
+  @keyframes aks-menu-item-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* Exit counterpart for state-driven menus/popovers that keep
+     themselves mounted for the close (Popover primitive). */
+  .aks-menu-out {
+    animation: aks-menu-out 0.16s ease-in backwards;
+    pointer-events: none;
+  }
+  @keyframes aks-menu-out {
+    from {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(3px) scale(0.97);
+    }
+  }
+
+  /* Bottom sheets (HP) rise the full sheet height with the
+     spring; side drawers slide from their edge. Used by the
+     Drawer primitive, admin sheet and reader sheets. */
+  .aks-sheet-in {
+    animation: aks-sheet-in 0.42s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-sheet-in {
+    from {
+      opacity: 0.4;
+      transform: translateY(56px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-slide-left-in {
+    animation: aks-slide-left-in 0.4s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-slide-left-in {
+    from {
+      opacity: 0.5;
+      transform: translateX(-104%);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-slide-right-in {
+    animation: aks-slide-right-in 0.4s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-slide-right-in {
+    from {
+      opacity: 0.5;
+      transform: translateX(104%);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* Dialog exit (ConfirmProvider keeps the shell mounted for
+     this): panel settles down + fades, backdrop fades with it. */
+  .aks-modal-out {
+    animation: aks-fade-out 0.18s ease-in backwards;
+    pointer-events: none;
+  }
+  .aks-modal-out .aks-modal-panel {
+    animation: aks-modal-out 0.18s ease-in backwards;
+  }
+  @keyframes aks-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes aks-modal-out {
+    from {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(10px) scale(0.97);
+    }
+  }
+
+  /* Toasts rise + settle; the centred variant keeps its -50%
+     anchor inside the keyframes so it never jumps sideways. */
+  .aks-toast {
+    animation: aks-toast-in 0.38s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-toast-centered {
+    animation: aks-toast-centered-in 0.38s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-toast-centered-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 14px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+  }
+
+  /* Sliding tab indicator (UnderlineTabs pill/underline + Koin
+     tabs): one pill/bar measured to the active tab and sprung
+     across. Width/height are set inline from measurement; the
+     transition is what the eye sees. */
+  .aks-slide-indicator {
+    transition:
+      transform 0.38s var(--aks-spring),
+      width 0.38s var(--aks-spring),
+      height 0.38s var(--aks-spring),
+      opacity 0.2s ease-out;
+    will-change: transform, width;
+  }
+  /* Tab labels/icons cross-fade colour as the pill passes under
+     them; the selected tab itself never scales (layout stays). */
+  [role="tab"] {
+    transition:
+      color 0.25s ease-out,
+      background-color 0.25s ease-out,
+      border-color 0.25s ease-out,
+      opacity 0.25s ease-out;
+  }
+
+  /* Accordion (AccordionPanel primitive): grid-rows spring, the
+     same trick the editor sidebar uses. Scoped to [data-open]
+     so the editor's tailwind-driven .aks-accordion is untouched.
+     Content stays mounted (inert while shut) so closing animates
+     too, not just opening. */
+  .aks-accordion[data-open] {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      grid-template-rows 0.38s var(--aks-spring),
+      opacity 0.28s ease-out,
+      visibility 0s linear 0.38s;
+  }
+  .aks-accordion[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      grid-template-rows 0.38s var(--aks-spring),
+      opacity 0.3s ease-out;
+  }
+  .aks-accordion[data-open] > * {
+    overflow: hidden;
+    min-height: 0;
+  }
+  /* Native <details> disclosures (Payout, Studio earnings):
+     content fades/rises in; the summary chevron is handled by
+     group-open utilities at the call site. */
+  details[open] > *:not(summary) {
+    animation: aks-menu-item-in 0.32s var(--aks-ease-out) backwards;
+  }
+  details > summary {
+    cursor: pointer;
+  }
+
+  /* Cards in any stagger container cascade on mount/filter, not
+     only inside a scroll Reveal — browse grids and tab panels
+     get the same gentle rise. Delay caps at the 9th child so a
+     long grid never feels queued. */
+  .aks-stagger > * {
+    animation: aks-page-in 0.5s var(--aks-ease-out) backwards;
+  }
+  /* Tab panels / swapped sections fade-rise on change when the
+     caller keys them by the active tab. */
+  .aks-panel-in {
+    animation: aks-page-in 0.34s var(--aks-ease-out) backwards;
+  }
+  /* Inline alerts/status lines appear instead of snapping in. */
+  .aks-alert,
+  [role="alert"].aks-alert,
+  .aks-state {
+    animation: aks-menu-item-in 0.32s var(--aks-ease-out) backwards;
+  }
+  /* Switches/toggles: knob already transitions at call sites;
+     the track colour springs with the same timing everywhere. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    transition:
+      background-color 0.25s ease-out,
+      border-color 0.25s ease-out,
+      scale 0.18s var(--aks-spring);
+  }
+  input[type="checkbox"]:active,
+  input[type="radio"]:active {
+    scale: 0.9;
+  }
+  /* Progress bars glide to their new width instead of jumping
+     (event/campaign/reading progress). Width is the value being
+     communicated, so this is the one sanctioned non-transform
+     transition; bars are small and composited cheaply. */
+  .aks-progress-fill {
+    transition: width 0.55s var(--aks-spring);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -1516,7 +1848,17 @@
     .aks-drawer-backdrop,
     .aks-accordion,
     .aks-editor-toolbar,
-    .aks-reveal {
+    .aks-reveal,
+    .aks-slide-indicator,
+    .aks-progress-fill,
+    .aks-novel-card,
+    .aks-novel-card .aks-novel-cover,
+    [role="tab"],
+    button,
+    [role="button"],
+    summary,
+    input[type="checkbox"],
+    input[type="radio"] {
       transition: none;
     }
     .aks-nav-item,
@@ -1528,15 +1870,41 @@
     .aks-shake,
     .aks-coin-pop,
     .aks-skeleton::after,
+    .aks-sheet-in,
+    .aks-slide-left-in,
+    .aks-slide-right-in,
+    .aks-toast,
+    .aks-toast-centered,
+    .aks-menu-out,
+    .aks-modal-out,
+    .aks-modal-out .aks-modal-panel,
+    .aks-panel-in,
+    .aks-alert,
+    .aks-state,
+    [role="menu"],
+    [role="menu"] > *,
+    [role="listbox"],
+    [role="listbox"] > *,
+    details[open] > *:not(summary),
+    .aks-stagger > *,
     .aks-reveal.aks-revealed .aks-stagger > *,
     .aks-stagger.aks-stagger-in > * {
       animation: none;
     }
     .aks-reveal,
     .aks-reveal .aks-stagger > *,
+    .aks-stagger > *,
     .aks-stagger.aks-stagger-in > * {
       opacity: 1;
       transform: none;
+    }
+    button:active,
+    [role="button"]:active,
+    summary:active,
+    .aks-novel-card:active,
+    input[type="checkbox"]:active,
+    input[type="radio"]:active {
+      scale: none;
     }
   }
 }

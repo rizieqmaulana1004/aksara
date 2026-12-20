@@ -22,6 +22,7 @@ import {
 } from "@/lib/tags";
 import { humanizeKey } from "@/lib/apiShape";
 import { CoverUpload } from "./CoverUpload";
+import { AccordionPanel } from "./UiPrimitives";
 import { PublishDialog } from "./PublishDialog";
 import {
   chapterTooShortDetail,
@@ -447,13 +448,12 @@ export function TagPicker({
                 )}
                 <span
                   aria-hidden="true"
-                  className={`ml-auto shrink-0 text-[13px] text-ink/45 transition dark:text-white/45 ${isOpen ? "rotate-180" : ""}`}
+                  className={`ml-auto shrink-0 text-[13px] text-ink/45 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] dark:text-white/45 ${isOpen ? "rotate-180" : ""}`}
                 >
                   ▾
                 </span>
               </button>
-              {isOpen && (
-                <div className="flex flex-wrap gap-1.5 px-3 pb-3">
+              <AccordionPanel open={isOpen} className="flex flex-wrap gap-1.5 px-3 pb-3">
                   {facet.tags.map((tag) => {
                     const active = selectedSet.has(tag.slug);
                     return (
@@ -472,8 +472,7 @@ export function TagPicker({
                       </button>
                     );
                   })}
-                </div>
-              )}
+              </AccordionPanel>
             </div>
           );
         })}

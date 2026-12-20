@@ -1352,13 +1352,13 @@ export function AdminShell({
             type="button"
             aria-label={t.menuClose}
             onClick={() => setSheetOpen(false)}
-            className="absolute inset-0 h-full w-full cursor-default bg-ink/45 dark:bg-black/60"
+            className="aks-fade-in absolute inset-0 h-full w-full cursor-default bg-ink/45 dark:bg-black/60"
           />
           <div
             role="dialog"
             aria-modal="true"
             aria-label={t.navAdmin}
-            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-ink/10 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-white/10 dark:bg-graphite"
+            className="aks-sheet-in absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-ink/10 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-white/10 dark:bg-graphite"
           >
             <div className="flex items-center justify-between gap-3">
               <p className="aks-h3">{t.navAdmin}</p>

@@ -168,7 +168,7 @@ export function Drawer({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`aks-modal-panel absolute ${placement} overflow-y-auto overscroll-contain border-ink/10 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 dark:bg-graphite-surface ${panelClassName}`}
+        className={`${side === "bottom" ? "aks-sheet-in" : side === "left" ? "aks-slide-left-in" : "aks-slide-right-in"} absolute ${placement} overflow-y-auto overscroll-contain border-ink/10 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 dark:bg-graphite-surface ${panelClassName}`}
       >
         <div className="flex items-start justify-between gap-4">
           <h2 className="aks-dialog-title min-w-0">{title}</h2>
@@ -217,18 +217,46 @@ export function Popover({
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [open, setOpen] = useState(false);
+  // Closing keeps the panel mounted for the 160ms exit animation
+  // (aks-menu-out); reopening cancels the pending unmount.
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    setClosing((was) => {
+      if (was) return was;
+      closeTimer.current = window.setTimeout(() => {
+        setOpen(false);
+        setClosing(false);
+      }, 160);
+      return true;
+    });
+  }, []);
+  const toggle = useCallback(() => {
+    if (open && !closing) {
+      close();
+      return;
+    }
+    if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    setClosing(false);
+    setOpen(true);
+  }, [open, closing, close]);
+  useEffect(
+    () => () => {
+      if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!open) return;
     function onPointerDown(e: PointerEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
+        close();
       }
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") close();
     }
     document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
@@ -236,16 +264,16 @@ export function Popover({
       document.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open]);
+  }, [open, close]);
 
   return (
     <div ref={rootRef} className="relative inline-block">
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-expanded={open}
+        aria-expanded={open && !closing}
         aria-label={label}
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggle}
         className="aks-btn-secondary"
       >
         {trigger}
@@ -254,13 +282,47 @@ export function Popover({
         <div
           role="dialog"
           aria-label={label}
-          className={`aks-popover aks-panel aks-menu-panel absolute top-[calc(100%+8px)] z-popover p-4 ${
+          className={`${closing ? "aks-menu-out" : "aks-popover"} aks-panel aks-menu-panel absolute top-[calc(100%+8px)] z-popover p-4 ${
             align === "end" ? "right-0" : "left-0"
           } ${panelClassName}`}
         >
           {typeof children === "function" ? children(close) : children}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* AccordionPanel — smooth open/close disclosure body                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Animated accordion body (2026-12-20): content stays mounted so
+ * closing springs shut instead of snapping, and is inert +
+ * aria-hidden while shut so nothing inside is reachable. The
+ * grid-rows animation lives in globals.css (.aks-accordion).
+ */
+export function AccordionPanel({
+  open,
+  id,
+  className = "",
+  children,
+}: {
+  open: boolean;
+  id?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      id={id}
+      data-open={open}
+      aria-hidden={!open}
+      inert={!open}
+      className="aks-accordion"
+    >
+      <div className={className}>{children}</div>
     </div>
   );
 }

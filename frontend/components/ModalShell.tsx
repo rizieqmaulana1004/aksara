@@ -19,6 +19,7 @@ export function ModalShell({
   closeOnBack = false,
   layer = "modal",
   panelClassName = "max-w-md",
+  closing = false,
   children,
 }: {
   label: string;
@@ -41,6 +42,9 @@ export function ModalShell({
    */
   layer?: "modal" | "confirm";
   panelClassName?: string;
+  /** Parent keeps the shell mounted ~180ms for the exit
+   *  animation (aks-modal-out); input is ignored meanwhile. */
+  closing?: boolean;
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -144,12 +148,12 @@ export function ModalShell({
   if (!mounted) return null;
   return createPortal(
     <div
-      className={`aks-modal-backdrop fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-end justify-center bg-ink/45 p-2 dark:bg-black/60 sm:items-center sm:p-6 [@media(max-height:600px)]:items-start [@media(max-height:600px)]:overflow-y-auto [@media(max-height:600px)]:p-2`}
+      className={`${closing ? "aks-modal-out" : "aks-modal-backdrop"} fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-end justify-center bg-ink/45 p-2 dark:bg-black/60 sm:items-center sm:p-6 [@media(max-height:600px)]:items-start [@media(max-height:600px)]:overflow-y-auto [@media(max-height:600px)]:p-2`}
       role="dialog"
       aria-modal="true"
       aria-label={label}
       onClick={() => {
-        if (!closeDisabled) onClose();
+        if (!closeDisabled && !closing) onClose();
       }}
     >
       <div

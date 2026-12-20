@@ -11,7 +11,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useI18n, type Dict } from "@/lib/i18n";
-import { PageHeader } from "@/components/UiPrimitives";
+import { AccordionPanel, PageHeader } from "@/components/UiPrimitives";
 import {
   LEGAL_CONTENT,
   LEGAL_DOCS,
@@ -128,17 +128,17 @@ export function LegalIndex() {
                   </span>
                   <span
                     aria-hidden="true"
-                    className={`shrink-0 text-ink/40 transition-transform dark:text-white/40 ${isOpen ? "rotate-180" : ""}`}
+                    className={`shrink-0 text-ink/40 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] dark:text-white/40 ${isOpen ? "rotate-180" : ""}`}
                   >
                     ⌄
                   </span>
                 </button>
               </h2>
-              {isOpen && (
-                <div
-                  id={`legal-panel-${doc}`}
-                  className="max-w-3xl px-1 pb-8 sm:pl-10"
-                >
+              <AccordionPanel
+                open={isOpen}
+                id={`legal-panel-${doc}`}
+                className="max-w-3xl px-1 pb-8 sm:pl-10"
+              >
                   <p className="font-reader text-[17px] leading-[1.75] text-ink/90 dark:text-white/90">
                     {document_.intro}
                   </p>
@@ -157,8 +157,7 @@ export function LegalIndex() {
                       ))}
                     </div>
                   ))}
-                </div>
-              )}
+              </AccordionPanel>
             </section>
           );
         })}

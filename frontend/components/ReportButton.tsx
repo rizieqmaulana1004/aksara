@@ -140,7 +140,7 @@ export function ReportButton({
       onSubmit={onSubmit}
       className={
         onDark
-          ? `absolute right-0 top-[calc(100%+4px)] z-50 w-[min(24rem,calc(100vw-48px))] rounded-lg border border-ink/10 bg-white p-4 text-left shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface ${className}`
+          ? `aks-popover absolute right-0 top-[calc(100%+4px)] z-50 w-[min(24rem,calc(100vw-48px))] rounded-lg border border-ink/10 bg-white p-4 text-left shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface ${className}`
           : `w-full min-w-0 max-w-md basis-full rounded-lg border border-ice-deep/20 bg-ice-soft/60 p-4 dark:border-white/15 dark:bg-white/5 ${className}`
       }
     >

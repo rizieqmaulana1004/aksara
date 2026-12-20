@@ -1454,7 +1454,7 @@ export function StudioHubClient({
           className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10"
         >
           <div
-            className="h-full rounded-full bg-ice-calm transition-[width]"
+            className="h-full rounded-full bg-ice-calm aks-progress-fill"
             style={{
               width: `${Math.min(100, ((stats?.wordsToday ?? 0) / dailyTarget) * 100)}%`,
             }}

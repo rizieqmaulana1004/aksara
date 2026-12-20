@@ -845,7 +845,7 @@ export function CommunityClient() {
           </div>
         ) : (
           <>
-            <div className="space-y-4">
+            <div className="aks-stagger space-y-4">
               {posts.map((post) => (
                 <PostCard
                   key={post.id}

@@ -1025,7 +1025,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         {(connectFromId || connectDrag) && (
           <p
             role="status"
-            className="pointer-events-none absolute left-1/2 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px),calc(100vw-24px))] -translate-x-1/2 rounded-full border border-ice-deep/15 bg-white/85 px-4 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/85 dark:text-ice-bright"
+            className="aks-toast-centered pointer-events-none absolute left-1/2 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px),calc(100vw-24px))] -translate-x-1/2 rounded-full border border-ice-deep/15 bg-white/85 px-4 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/85 dark:text-ice-bright"
           >
             {connectDrag ? t.wrGraphDragHint : t.wrGraphConnectHint}
           </p>

@@ -264,7 +264,7 @@ export function StudioShell({
             type="button"
             aria-label={t.studioPanelClose}
             onClick={() => closeMobileNav()}
-            className="fixed inset-0 z-[60] bg-navy-deeper/50 dark:bg-black/60 lg:hidden"
+            className="aks-fade-in fixed inset-0 z-[60] bg-navy-deeper/50 dark:bg-black/60 lg:hidden"
           />
         )}
         <aside
@@ -272,7 +272,7 @@ export function StudioShell({
           id="studio-shell-drawer"
           inert={isPhone && !mobileNavOpen}
           aria-hidden={isPhone && !mobileNavOpen}
-          className={`fixed inset-y-0 left-0 z-[61] w-72 max-w-[85vw] shrink-0 overflow-y-auto bg-white p-4 shadow-lift transition-[transform,visibility] duration-200 dark:bg-graphite lg:sticky lg:top-20 lg:z-auto lg:w-[220px] lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none dark:lg:bg-transparent ${
+          className={`fixed inset-y-0 left-0 z-[61] w-72 max-w-[85vw] shrink-0 overflow-y-auto bg-white p-4 shadow-lift transition-[transform,visibility] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] dark:bg-graphite lg:sticky lg:top-20 lg:z-auto lg:w-[220px] lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none dark:lg:bg-transparent ${
             mobileNavOpen
               ? "visible translate-x-0"
               : "invisible -translate-x-full lg:visible"

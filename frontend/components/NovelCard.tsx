@@ -72,13 +72,13 @@ export function NovelCard({
         ? t.hiatus
         : t.ongoing;
   return (
-    <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface">
+    <article className="aks-novel-card group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface">
       <Link
         href={`/novel/${novel.id}`}
         aria-label={`${novel.title}${adult ? " (18+)" : ""}${rank !== undefined ? `, #${rank}` : ""}, ${statusLabel}, ${t.ratingLabel} ${rating}, ${formatCount(novel.readsCount, lang)} ${t.readersLabel}, ${formatCount(novel.likesCount, lang)} ${t.likesLabel} — ${t.viewDetail}`}
         className="flex w-full flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
       >
-        <span className="relative block">
+        <span className="relative block overflow-hidden">
           <NovelCover
             title={novel.title}
             author={novel.author.displayName}
@@ -90,7 +90,7 @@ export function NovelCard({
             reserveTopLeft={adult}
             reserveTopRight
             alt=""
-            className="aspect-[2/3] w-full"
+            className="aks-novel-cover aspect-[2/3] w-full"
           />
           {/* Badges clipped to the cover shape: 18+ top-left
               (adult only), rating top-right, rank bottom-left

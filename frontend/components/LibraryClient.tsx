@@ -18,7 +18,7 @@ import { useLibrary } from "@/lib/library";
 // at a balanced width at every breakpoint instead of a narrow
 // centered island on desktop.
 const gridClass =
-  "grid grid-cols-2 gap-x-4 gap-y-8 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5";
+  "aks-stagger grid grid-cols-2 gap-x-4 gap-y-8 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5";
 
 /**
  * Whole-novel progress for display. A started novel never shows 0%

@@ -4,6 +4,7 @@
 // Style: white + ice blue in light mode, graphite gray + ice blue in dark.
 
 import { Alert, StateBlock } from "@/components/UiPrimitives";
+import { useSlidingIndicator } from "@/components/SlidingIndicator";
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api";
@@ -74,6 +75,34 @@ export function UnderlineTabs<T extends string>({
   variant?: "underline" | "pill";
 }) {
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Sliding indicator (2026-12-20): the active pill/underline is
+  // one measured element sprung between tabs, not a background
+  // snapping on/off per button.
+  const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.key === active));
+  const slide = useSlidingIndicator(activeIndex);
+  const indicator =
+    variant === "pill" ? (
+      <span
+        aria-hidden="true"
+        className="aks-slide-indicator pointer-events-none absolute left-0 top-0 rounded-full bg-ice-calm shadow-card"
+        style={slide.indicatorStyle}
+      />
+    ) : (
+      <span
+        aria-hidden="true"
+        className="aks-slide-indicator pointer-events-none absolute bottom-0 left-0 h-[2px] rounded-full bg-ice-calm dark:bg-ice"
+        style={
+          slide.box
+            ? {
+                transform: `translateX(${slide.box.x}px)`,
+                width: slide.box.w,
+                opacity: 1,
+                transition: slide.ready ? undefined : "none",
+              }
+            : { opacity: 0, transition: "none" }
+        }
+      />
+    );
   const onKeyDown = (event: KeyboardEvent, index: number) => {
     let next: number | null = null;
     if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
@@ -93,6 +122,7 @@ export function UnderlineTabs<T extends string>({
         key={tab.key}
         ref={(el) => {
           buttonRefs.current[index] = el;
+          slide.itemRef(index)(el);
         }}
         type="button"
         role="tab"
@@ -104,18 +134,18 @@ export function UnderlineTabs<T extends string>({
         onKeyDown={(event) => onKeyDown(event, index)}
         className={
           variant === "pill"
-            ? `inline-flex min-h-[44px] min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-1 text-[13px] font-bold transition min-[420px]:text-sm ${fullWidth ? "sm:px-4" : "sm:flex-none sm:px-4"} ${
+            ? `relative z-10 inline-flex min-h-[44px] min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-1 text-[13px] font-bold transition min-[420px]:text-sm ${fullWidth ? "sm:px-4" : "sm:flex-none sm:px-4"} ${
                 isActive
-                  ? "bg-ice-calm text-white shadow-card"
+                  ? "text-white"
                   : "text-ink/60 hover:bg-ink/[0.05] hover:text-ink dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
               }`
-            : `-mb-px inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap border-b-2 text-sm sm:gap-1.5 sm:px-3.5 transition ${
+            : `relative z-10 -mb-px inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap border-b-2 text-sm sm:gap-1.5 sm:px-3.5 transition ${
                 fullWidth
                   ? "min-w-0 flex-1 basis-0 justify-center px-1 text-center"
                   : "shrink-0 px-2.5"
               } ${
                 isActive
-                  ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
+                  ? "border-transparent font-semibold text-ice-deep dark:text-ice-bright"
                   : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
               }`
         }
@@ -149,10 +179,12 @@ export function UnderlineTabs<T extends string>({
     return (
       <div className="flex items-center gap-1 rounded-full border border-ink/10 bg-white p-1.5 shadow-card dark:border-white/10 dark:bg-graphite-surface">
         <div
+          ref={slide.containerRef}
           role="tablist"
           aria-label={label}
-          className="aks-no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden"
+          className="aks-no-scrollbar relative flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden"
         >
+          {indicator}
           {tabButtons}
         </div>
         {trailing && (
@@ -164,14 +196,16 @@ export function UnderlineTabs<T extends string>({
   if (!trailing) {
     return (
       <div
+        ref={slide.containerRef}
         role="tablist"
         aria-label={label}
-        className={`flex border-b border-ink/10 dark:border-white/10 ${
+        className={`relative flex border-b border-ink/10 dark:border-white/10 ${
           fullWidth
             ? "w-full gap-0"
             : "aks-no-scrollbar gap-1 overflow-x-auto overflow-y-hidden"
         }`}
       >
+        {indicator}
         {tabButtons}
       </div>
     );
@@ -179,12 +213,14 @@ export function UnderlineTabs<T extends string>({
   return (
     <div className="flex items-stretch border-b border-ink/10 dark:border-white/10">
       <div
+        ref={slide.containerRef}
         role="tablist"
         aria-label={label}
-        className={`-mb-px flex min-w-0 flex-1 ${
+        className={`relative -mb-px flex min-w-0 flex-1 ${
           fullWidth ? "gap-0" : "aks-no-scrollbar gap-1 overflow-x-auto overflow-y-hidden"
         }`}
       >
+        {indicator}
         {tabButtons}
       </div>
       <div className="flex shrink-0 items-center">{trailing}</div>

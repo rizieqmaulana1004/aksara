@@ -2609,7 +2609,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       {rewardMsg && (
         <div
           role="status"
-          className="aks-fade-in fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[72] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-lg bg-graphite px-4 py-2.5 text-center text-sm font-medium text-white dark:bg-graphite-raised"
+          className="aks-toast-centered fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[72] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-lg bg-graphite px-4 py-2.5 text-center text-sm font-medium text-white dark:bg-graphite-raised"
         >
           {rewardMsg}
         </div>
@@ -2734,7 +2734,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className="fixed inset-0 z-[70] bg-navy-deeper/55 dark:bg-black/65"
+              className="aks-fade-in fixed inset-0 z-[70] bg-navy-deeper/55 dark:bg-black/65"
               onClick={() => setChapterSheetOpen(false)}
             />
             <div
@@ -2864,7 +2864,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className="fixed inset-0 z-[70] bg-navy-deeper/55 dark:bg-black/65"
+              className="aks-fade-in fixed inset-0 z-[70] bg-navy-deeper/55 dark:bg-black/65"
               onClick={() => setComfortOpen(false)}
             />
             <div
@@ -2966,7 +2966,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className={`fixed inset-0 z-[70] ${paraIsSheet ? "bg-navy-deeper/55 dark:bg-black/65" : ""}`}
+              className={`aks-fade-in fixed inset-0 z-[70] ${paraIsSheet ? "bg-navy-deeper/55 dark:bg-black/65" : ""}`}
               onClick={() => setActivePara(null)}
             />
             <div

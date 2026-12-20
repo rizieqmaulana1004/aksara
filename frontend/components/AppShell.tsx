@@ -410,7 +410,7 @@ function MobileBottomNav() {
       }}
       className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl rounded-full border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
         visible ? "" : "pointer-events-none"
-      } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
+      } motion-safe:transition-transform motion-safe:duration-[380ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]`}
     >
       <div className="flex items-center gap-1 p-1.5">
         {navItems.map((item) => (
@@ -419,7 +419,7 @@ function MobileBottomNav() {
             href={item.href}
             aria-current={item.active ? "page" : undefined}
             aria-label={item.label}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold leading-none transition-colors duration-150 ${
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold leading-none transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
               item.active
                 ? "shrink-0 bg-ice-calm px-3.5 text-white dark:bg-ice-calmDark"
                 : "min-w-[44px] flex-1 text-ink/55 hover:bg-ink/[0.04] hover:text-ink dark:text-white/55 dark:hover:bg-white/[0.06] dark:hover:text-white"
@@ -427,7 +427,7 @@ function MobileBottomNav() {
           >
             <NavIcon path={item.icon} className="h-5 w-5" />
             {item.active && (
-              <span aria-hidden="true" className="whitespace-nowrap">
+              <span aria-hidden="true" className="aks-panel-in whitespace-nowrap">
                 {item.shortLabel}
               </span>
             )}

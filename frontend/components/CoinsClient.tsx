@@ -26,6 +26,7 @@ import {
   type ReactNode,
 } from "react";
 import { useAuth } from "@/lib/auth";
+import { useSlidingIndicator } from "@/components/SlidingIndicator";
 import { formatCount, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { formatIdr, humanizeKey } from "@/lib/apiShape";
 import {
@@ -252,6 +253,10 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(isEvents ? "events" : "buy");
   const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Sliding pill/underline for the section tabs (2026-12-20).
+  const slide = useSlidingIndicator(
+    Math.max(0, TABS.indexOf(tab as (typeof TABS)[number])),
+  );
   const selectSection = useCallback(
     (next: Tab) => {
       setTab(next);
@@ -855,10 +860,33 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
           pinned under the top bar. No second drawer. */}
       <div className={isEvents ? "sticky top-[72px] z-30 -mx-4 mt-5 lg:top-[76px] border-b border-ink/10 bg-white px-4 dark:border-white/10 dark:bg-graphite sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8" : "mt-5"}>
         <nav
+          ref={slide.containerRef}
           aria-label={t["cn.panelLabel"]}
           role="tablist"
-          className={isEvents ? "aks-no-scrollbar -mb-px flex gap-1 overflow-x-auto" : "flex gap-1 rounded-full border border-ink/10 bg-white p-1 shadow-card dark:border-white/10 dark:bg-graphite-surface sm:w-fit"}
+          className={isEvents ? "aks-no-scrollbar relative -mb-px flex gap-1 overflow-x-auto" : "relative flex gap-1 rounded-full border border-ink/10 bg-white p-1 shadow-card dark:border-white/10 dark:bg-graphite-surface sm:w-fit"}
         >
+          {isEvents ? (
+            <span
+              aria-hidden="true"
+              className="aks-slide-indicator pointer-events-none absolute bottom-0 left-0 h-[2px] rounded-full bg-ice-calm dark:bg-ice"
+              style={
+                slide.box
+                  ? {
+                      transform: `translateX(${slide.box.x}px)`,
+                      width: slide.box.w,
+                      opacity: 1,
+                      transition: slide.ready ? undefined : "none",
+                    }
+                  : { opacity: 0, transition: "none" }
+              }
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="aks-slide-indicator pointer-events-none absolute left-0 top-0 rounded-full bg-ice-calm"
+              style={slide.indicatorStyle}
+            />
+          )}
           {tabs.map(({ key, label }, index) => {
             const isActive = tab === key;
             return (
@@ -866,6 +894,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                 key={key}
                 ref={(el) => {
                   navButtonRefs.current[index] = el;
+                  slide.itemRef(index)(el);
                 }}
                 type="button"
                 role="tab"
@@ -873,13 +902,13 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => selectSection(key)}
                 onKeyDown={(event) => onNavKeyDown(event, index)}
-                className={isEvents ? `flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-3.5 min-[480px]:text-[15px] ${
+                className={isEvents ? `relative z-10 flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-3.5 min-[480px]:text-[15px] ${
                   isActive
-                    ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
+                    ? "border-transparent font-semibold text-ice-deep dark:text-ice-bright"
                     : "border-transparent font-semibold text-ink/65 hover:text-ice-deep dark:text-white/65 dark:hover:text-ice-bright"
-                }` : `flex min-h-[44px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-[13px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-5 min-[480px]:text-sm sm:flex-none ${
+                }` : `relative z-10 flex min-h-[44px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-[13px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-5 min-[480px]:text-sm sm:flex-none ${
                   isActive
-                    ? "bg-ice-calm font-bold text-white"
+                    ? "font-bold text-white"
                     : "font-semibold text-ink/65 hover:text-ice-deep dark:text-white/65 dark:hover:text-ice-bright"
                 }`}
               >
@@ -908,7 +937,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
         </nav>
       </div>
 
-      <div className="mt-6">
+      <div key={tab} className="aks-panel-in mt-6">
 
         {tab === "buy" && (
           <section aria-label={t["cn.packagesTitle"]}>

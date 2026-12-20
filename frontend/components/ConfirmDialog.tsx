@@ -43,6 +43,7 @@ interface PendingConfirm {
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [pending, setPending] = useState<PendingConfirm | null>(null);
+  const [closing, setClosing] = useState(false);
   const pendingRef = useRef<PendingConfirm | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -51,6 +52,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     // A second request supersedes the first (resolves it as "no")
     // so callers never hang on a dialog that was replaced.
     pendingRef.current?.resolve(false);
+    setClosing(false);
     return new Promise<boolean>((resolve) => {
       const next: PendingConfirm = { message, options, resolve };
       pendingRef.current = next;
@@ -59,9 +61,18 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const settle = useCallback((value: boolean) => {
-    pendingRef.current?.resolve(value);
+    const current = pendingRef.current;
+    if (!current) return;
     pendingRef.current = null;
-    setPending(null);
+    // Exit animation first, then resolve + unmount (180ms matches
+    // .aks-modal-out). Reduced-motion users get the same short
+    // delay with no visible motion.
+    setClosing(true);
+    window.setTimeout(() => {
+      current.resolve(value);
+      setPending((prev) => (prev === current ? null : prev));
+      setClosing(false);
+    }, 180);
   }, []);
 
   // Focus the safe choice for destructive actions, the confirm
@@ -84,6 +95,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           onClose={() => settle(false)}
           closeOnBack
           layer="confirm"
+          closing={closing}
         >
           <h2 className="aks-dialog-title">
             {pending.options.title ?? t.confirmTitle}

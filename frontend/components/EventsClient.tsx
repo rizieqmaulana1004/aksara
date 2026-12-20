@@ -442,7 +442,7 @@ export function EventsClient() {
           className="mt-1.5 h-2 overflow-hidden rounded-full bg-ink/[0.08] dark:bg-white/10"
         >
           <div
-            className="h-full rounded-full bg-ice transition-[width]"
+            className="h-full rounded-full bg-ice aks-progress-fill"
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -838,7 +838,7 @@ export function EventsClient() {
       />
 
       {current.searchOpen && (
-        <div className="relative mt-3">
+        <div className="aks-panel-in relative mt-3">
           <input
             ref={searchInputRef}
             type="search"
@@ -979,7 +979,7 @@ export function EventsClient() {
               </div>
             )
           ) : (
-            <ul aria-busy={refreshing} className={`grid gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-3 ${refreshing ? "opacity-60" : ""}`}>
+            <ul key={tab} aria-busy={refreshing} className={`aks-stagger grid gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-3 ${refreshing ? "opacity-60" : ""}`}>
               {events.map((event) => eventCard(event))}
             </ul>
           )}
@@ -1047,7 +1047,7 @@ export function EventsClient() {
               aria-label={t["ev.progressLabel"]}
             >
               <div
-                className="h-full rounded-full bg-ice transition-[width]"
+                className="h-full rounded-full bg-ice aks-progress-fill"
                 style={{
                   width: `${Math.min(100, Math.round((detail.progress / detail.target) * 100))}%`,
                 }}

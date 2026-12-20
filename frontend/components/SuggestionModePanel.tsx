@@ -913,7 +913,7 @@ export function SuggestionModePanel({
               onClick={() => setShowLegend(false)}
               className="fixed inset-0 z-40 cursor-default"
             />
-            <div className="aks-fade-in absolute right-4 top-full z-50 mt-1 w-64 rounded-lg border border-ink/10 bg-white p-3.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface">
+            <div className="aks-popover absolute right-4 top-full z-50 mt-1 w-64 rounded-lg border border-ink/10 bg-white p-3.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface">
               <p className="aks-kicker">
                 {L("Keterangan", "Legend")}
               </p>
@@ -1297,7 +1297,7 @@ export function SuggestionModePanel({
         <div
           role="dialog"
           aria-label={L("Usulkan saran", "Propose a suggestion")}
-          className="aks-fade-in fixed z-[90] w-[320px] max-w-[calc(100vw-24px)] rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
+          className="aks-popover fixed z-[90] w-[320px] max-w-[calc(100vw-24px)] rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
           style={{ left: draft.x, top: Math.max(12, draft.y) }}
         >
           <p className="max-h-16 overflow-y-auto border-l-2 border-[#eab308] pl-2.5 font-reader text-[15px] italic leading-6 text-ink/75 dark:text-white/75">

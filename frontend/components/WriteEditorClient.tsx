@@ -9142,7 +9142,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           popup asks what it becomes (Maulana, 2026-12-13). */}
       {pickerOpen && (
         <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-2 backdrop-blur-sm dark:bg-black/60 sm:items-center sm:p-3"
+          className="aks-modal-backdrop fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-2 backdrop-blur-sm dark:bg-black/60 sm:items-center sm:p-3"
           role="dialog"
           aria-modal="true"
           aria-label={t.wrNewPageTitle}
