@@ -657,7 +657,7 @@ function AnalysisList({
   }
   return (
     <div className="mt-3 min-w-0">
-      <div className="overflow-hidden rounded-xl border aks-divider">
+      <div className="overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface">
         <table className="w-full table-fixed text-left text-sm">
           <thead>
             <tr className="border-b aks-divider bg-ink/[0.02] dark:bg-white/[0.03]">
@@ -670,14 +670,7 @@ function AnalysisList({
                   scope="col"
                   className={`${columns.length >= 4 ? "w-[56px] sm:w-[96px]" : "w-[84px] sm:w-[110px]"} ${col.hideOnMobile ? "hidden min-[480px]:table-cell" : ""} px-1.5 py-2.5 text-right text-[13px] font-semibold leading-tight text-ink/60 dark:text-white/60`}
                 >
-                  {col.shortLabel ? (
-                    <>
-                      <span className="sm:hidden">{col.shortLabel}</span>
-                      <span className="hidden sm:inline">{col.label}</span>
-                    </>
-                  ) : (
-                    col.label
-                  )}
+                  {col.shortLabel ?? col.label}
                 </th>
               ))}
             </tr>
@@ -685,7 +678,7 @@ function AnalysisList({
           <tbody className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
             {visible.map((row) => (
               <tr key={row.slug}>
-                <td className="min-w-0 px-3 py-1">
+                <td className="min-w-0 px-3 py-2">
                   <button
                     type="button"
                     onClick={() => onOpen(row.slug)}
@@ -721,9 +714,7 @@ function AnalysisList({
           </tbody>
         </table>
       </div>
-      {paginate && (
-        <Pagination page={current} total={rows.length} onPage={setPage} />
-      )}
+      {paginate && <Pagination page={current} total={rows.length} onPage={setPage} />}
     </div>
   );
 }
@@ -737,41 +728,28 @@ function Pagination({
   total: number;
   onPage: (page: number) => void;
 }) {
-  const { t } = useI18n();
   const pages = pageCount(total);
   if (pages <= 1) return null;
   const btn =
-    "flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums transition disabled:opacity-35";
-  const idle =
-    "text-ink/70 hover:bg-ink/[0.04] dark:text-white/70 dark:hover:bg-white/[0.06]";
+    "flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2 text-sm font-semibold tabular-nums transition disabled:opacity-35";
   return (
-    <nav aria-label={t.wr2ManageWorks} className="mt-3 flex flex-wrap items-center justify-center gap-1">
-      <button type="button" aria-label={t.wr2PageFirst} disabled={page <= 1} onClick={() => onPage(1)} className={`${btn} ${idle}`}>
-        «
-      </button>
-      <button type="button" aria-label={t.wr2PagePrev} disabled={page <= 1} onClick={() => onPage(page - 1)} className={`${btn} ${idle}`}>
+    <nav aria-label="Pagination" className="mt-3 flex flex-wrap items-center justify-center gap-1">
+      <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className={btn} aria-label="Previous">
         ‹
       </button>
-      {paginationWindow(page, pages).map((n) => (
+      {paginationWindow(page, pages).map((item) => (
         <button
-          key={n}
+          key={item}
           type="button"
-          aria-current={n === page ? "page" : undefined}
-          onClick={() => onPage(n)}
-          className={`${btn} ${
-            n === page
-              ? "bg-ice-calm text-white dark:bg-ice dark:text-graphite"
-              : idle
-          }`}
+          onClick={() => onPage(item)}
+          aria-current={item === page ? "page" : undefined}
+          className={`${btn} ${item === page ? "bg-ice-calm text-white" : "text-ink/65 hover:bg-ink/[0.05] dark:text-white/65 dark:hover:bg-white/10"}`}
         >
-          {n}
+          {item}
         </button>
       ))}
-      <button type="button" aria-label={t.wr2PageNext} disabled={page >= pages} onClick={() => onPage(page + 1)} className={`${btn} ${idle}`}>
+      <button type="button" disabled={page >= pages} onClick={() => onPage(page + 1)} className={btn} aria-label="Next">
         ›
-      </button>
-      <button type="button" aria-label={t.wr2PageLast} disabled={page >= pages} onClick={() => onPage(pages)} className={`${btn} ${idle}`}>
-        »
       </button>
     </nav>
   );
@@ -784,9 +762,6 @@ function WorksTable({
 }: {
   novels: StudioNovel[];
   onManage: (novel: StudioNovel) => void;
-  /** Beranda preview (Maulana, 2026-12-17): same table model as the
-   *  Karya tab source, but only a glimpse (5 rows, no pagination);
-   *  clicking goes to the source tab. */
   preview?: boolean;
 }) {
   const { t, lang } = useI18n();
@@ -803,74 +778,61 @@ function WorksTable({
   if (sorted.length === 0) {
     return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
   }
+  const statusLabel = (novel: StudioNovel) =>
+    !novel.isPublic
+      ? t.wr2Draft
+      : novel.status === "completed"
+        ? t.wr2StatusCompleted
+        : novel.status === "hiatus"
+          ? t.wr2StatusHiatus
+          : t.wr2StatusOngoing;
   return (
     <div className="mt-3 min-w-0">
-      <div className="overflow-hidden rounded-xl border aks-divider">
-        <table className="w-full table-fixed text-left text-sm">
-          <thead>
-            <tr className="border-b aks-divider bg-ink/[0.02] dark:bg-white/[0.03]">
-              <th scope="col" className="px-3 py-2.5 font-semibold text-ink/60 dark:text-white/60">
-                {t.wr2ColTitle}
-              </th>
-              <th scope="col" className="w-[68px] px-1 py-2.5 text-[13px] font-semibold text-ink/60 dark:text-white/60 sm:w-[110px]">
-                {t.wr2ColStatus}
-              </th>
-              <th scope="col" className="w-[64px] px-1 py-2.5 text-right text-[11px] font-semibold leading-tight text-ink/60 dark:text-white/60 sm:w-[110px] sm:text-[13px]">
-                {t.wr2ColChapters}
-              </th>
-              <th scope="col" className="w-[80px] px-1.5 py-2.5 sm:w-[116px]">
-                <span className="sr-only">{t.wr2Manage}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-            {rows.map((novel) => (
-              <tr key={novel.id}>
-                <td className="min-w-0 px-3 py-2">
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <span className="hidden w-8 shrink-0 overflow-hidden rounded min-[480px]:block">
-                      <NovelCover
-                        title={novel.title}
-                        coverUrl={novel.coverUrl}
-                        coverTone=""
-                        bare
-                        compact
-                        className="aspect-[2/3] w-full"
-                      />
-                    </span>
-                    <span className="min-w-0 truncate font-semibold text-ink dark:text-white">
-                      {novel.title}
-                    </span>
-                  </span>
-                </td>
-                <td className="px-2 py-2">
-                  <span
-                    className={`aks-badge whitespace-nowrap ${
-                      novel.isPublic
-                        ? "text-ice-deep dark:text-ice-bright"
-                        : "text-ink/55 dark:text-white/55"
-                    }`}
-                  >
-                    {novel.isPublic ? t.wr2Published : t.wr2Draft}
-                  </span>
-                </td>
-                <td className="px-1.5 py-2 text-right tabular-nums text-ink/75 dark:text-white/75">
-                  {chapterCountLabel(novel, lang)}
-                </td>
-                <td className="px-3 py-2 text-right">
-                  <button
-                    type="button"
-                    onClick={() => onManage(novel)}
-                    className="aks-btn-secondary aks-btn-sm min-h-[44px]"
-                  >
-                    {t.wr2Manage}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="grid gap-3">
+        {rows.map((novel) => (
+          <li
+            key={novel.id}
+            className="flex min-w-0 gap-3 rounded-2xl border border-ink/10 bg-white p-3.5 shadow-card dark:border-white/10 dark:bg-graphite-surface"
+          >
+            <span className="w-[54px] shrink-0 overflow-hidden rounded-lg">
+              <NovelCover
+                title={novel.title}
+                coverUrl={novel.coverUrl}
+                coverTone=""
+                bare
+                compact
+                className="aspect-[2/3] w-full"
+              />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex min-w-0 items-start justify-between gap-2">
+                <span className="min-w-0 truncate font-bold text-ink dark:text-white">
+                  {novel.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onManage(novel)}
+                  aria-label={`${t.wr2Manage}: ${novel.title}`}
+                  title={t.wr2Manage}
+                  className="-mr-1.5 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold text-ink/55 transition hover:bg-ink/[0.05] hover:text-ink dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-white"
+                >
+                  ⋯
+                </button>
+              </span>
+              <span className="aks-meta block truncate">
+                {studioGenreLabel(t, novel.genre)} · {chapterCountLabel(novel, lang)} {t.wr2ColChapters.toLowerCase()} · {statusLabel(novel)}
+              </span>
+              <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums text-ink/70 dark:text-white/70">
+                <span>◉ {formatCount(novel.readsCount, lang)}</span>
+                <span className="text-red-600 dark:text-red-400">♥ {formatCount(novel.likesCount, lang)}</span>
+                <span className="font-semibold text-ice-deep dark:text-ice-bright">
+                  ★ {formatDecimal(novel.likeRating ?? novel.ratingAvg ?? 0, lang, 1)}
+                </span>
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
       {!preview && <Pagination page={current} total={sorted.length} onPage={setPage} />}
     </div>
   );
@@ -1726,7 +1688,7 @@ function WorksActions({
   const [exportOpen, setExportOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const btn =
-    "flex min-h-[52px] items-center justify-center gap-2 rounded-xl px-3 text-center font-semibold";
+    "flex min-h-[52px] items-center justify-center gap-2 rounded-full px-3 text-center font-semibold";
   return (
     <div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -2145,6 +2107,7 @@ export function WriterStudio({
           idPrefix="writer"
           label={title}
           fullWidth
+          variant="pill"
           tabs={[
             { key: "home", label: t.wr2TabHome, icon: ICONS.home },
             { key: "works", label: t.wr2TabWorks, icon: ICONS.book },
@@ -2157,25 +2120,84 @@ export function WriterStudio({
 
       {tab === "home" && (
         <div role="tabpanel" id="writer-panel-home" aria-labelledby="writer-tab-home">
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            {continueHref ? (
-              <PendingLink href={continueHref} className="aks-btn-primary min-h-[52px] justify-center text-center">
-                {t.wr2Continue}
-              </PendingLink>
-            ) : (
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                className="min-h-[52px] cursor-not-allowed rounded-xl bg-ink/[0.08] px-4 text-center font-semibold text-ink/40 dark:bg-white/[0.08] dark:text-white/40"
-              >
-                {t.wr2Continue}
-              </button>
-            )}
-            <PendingLink href="/studio/novels/new" className="aks-btn-secondary min-h-[52px] justify-center text-center">
-              {t.wr2Create}
-            </PendingLink>
-          </div>
+          {(() => {
+            const latest = [...novels].sort((a, b) =>
+              (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+            )[0];
+            const totalReads = novels.reduce((sum, n) => sum + n.readsCount, 0);
+            const totalLikes = novels.reduce((sum, n) => sum + n.likesCount, 0);
+            const totalCoins = novels.reduce((sum, n) => sum + n.earningsCoins, 0);
+            return (
+              <>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <PendingLink
+                    href="/studio/novels/new"
+                    className="aks-btn-primary min-h-[52px] flex-1 justify-center rounded-full text-center"
+                  >
+                    + {t.wr2Create}
+                  </PendingLink>
+                  <button
+                    type="button"
+                    onClick={() => go("works")}
+                    className="aks-btn-secondary min-h-[52px] flex-1 justify-center rounded-full text-center"
+                  >
+                    {t.wr2TabWorks}
+                  </button>
+                </div>
+                {latest && continueHref ? (
+                  <div className="mt-4 flex min-w-0 items-center gap-3 rounded-2xl border border-ink/10 bg-white p-3.5 shadow-card dark:border-white/10 dark:bg-graphite-surface">
+                    <span className="w-[46px] shrink-0 overflow-hidden rounded-lg">
+                      <NovelCover
+                        title={latest.title}
+                        coverUrl={latest.coverUrl}
+                        coverTone=""
+                        bare
+                        compact
+                        className="aspect-[2/3] w-full"
+                      />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[11px] font-extrabold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
+                        {t.wr2Continue}
+                      </span>
+                      <span className="block truncate font-bold text-ink dark:text-white">
+                        {latest.title}
+                      </span>
+                      <span className="aks-meta block truncate">
+                        {chapterCountLabel(latest, lang)} {t.wr2ColChapters.toLowerCase()}
+                        {latest.draftChapters > 0 ? ` · ${formatCount(latest.draftChapters, lang)} ${t.wr2Draft.toLowerCase()}` : ""}
+                      </span>
+                    </span>
+                    <PendingLink
+                      href={continueHref}
+                      className="aks-btn-primary min-h-[44px] shrink-0 justify-center rounded-full px-5 text-center"
+                    >
+                      {lang === "id" ? "Lanjut" : "Continue"}
+                    </PendingLink>
+                  </div>
+                ) : null}
+                {novels.length > 0 && (
+                  <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+                    {[
+                      { value: formatCount(totalReads, lang), label: t.wr2TotalReaders },
+                      { value: `♥ ${formatCount(totalLikes, lang)}`, label: t.wr2ColLikes },
+                      { value: formatCount(totalCoins, lang), label: t.wr2Coins },
+                    ].map((stat) => (
+                      <div
+                        key={stat.label}
+                        className="rounded-2xl border border-ink/10 bg-white px-2 py-3 shadow-card dark:border-white/10 dark:bg-graphite-surface"
+                      >
+                        <div className="truncate text-lg font-extrabold tabular-nums text-ink dark:text-white">
+                          {stat.value}
+                        </div>
+                        <div className="aks-meta truncate">{stat.label}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            );
+          })()}
 
           {/* Desktop: 1 baris 2 section (Rizieq, 2026-12-19),
               urutan Beranda tetap. HP satu kolom seperti semula. */}
@@ -2323,11 +2345,16 @@ export function WriterStudio({
 
       {tab === "stats" && (
         <div role="tabpanel" id="writer-panel-stats" aria-labelledby="writer-tab-stats">
-          <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-6 scroll-mt-24">
+          {/* Desktop lg+: 1 baris 2 section seperti Beranda —
+              Statistik Pembaca | Analisis Pembaca, lalu Statistik
+              Pendapatan | Analisis Pendapatan. HP satu kolom,
+              margin + garis pemisah semula. */}
+          <div className="lg:mt-6 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10">
+          <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-6 min-w-0 scroll-mt-24 lg:mt-0">
             <SectionHead title={t.wr2ReaderStats} moreLabel={t.wr2SeeAll} />
             <ReaderStatsDetail novels={novels} selectedSlug={readerSlug} onSelect={setReaderSlug} />
           </section>
-          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
+          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-12 min-w-0 scroll-mt-24 border-t aks-divider pt-8 lg:mt-0 lg:border-t-0 lg:pt-0">
             <SectionHead title={t.wr2ReaderAnalysis} moreLabel={t.wr2SeeAll} />
             <AnalysisList
               rows={readerAnalysisRows}
@@ -2342,7 +2369,7 @@ export function WriterStudio({
               }}
             />
           </section>
-          <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
+          <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-12 min-w-0 scroll-mt-24 border-t aks-divider pt-8 lg:mt-0 lg:border-t-0 lg:pt-0">
             <SectionHead title={t.wr2IncomeStats} moreLabel={t.wr2SeeAll} />
             <IncomeStatsDetail
               novels={novels}
@@ -2351,7 +2378,7 @@ export function WriterStudio({
               onSelect={setIncomeSlug}
             />
           </section>
-          <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
+          <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-12 min-w-0 scroll-mt-24 border-t aks-divider pt-8 lg:mt-0 lg:border-t-0 lg:pt-0">
             <SectionHead title={t.wr2IncomeAnalysis} moreLabel={t.wr2SeeAll} />
             <AnalysisList
               rows={incomeAnalysisRows}
@@ -2366,6 +2393,7 @@ export function WriterStudio({
               }}
             />
           </section>
+          </div>
         </div>
       )}
 

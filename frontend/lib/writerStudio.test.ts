@@ -121,6 +121,9 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   // lebar mengisi penuh kolom, ikon+label rata tengah. Varian
   // fullWidth khusus Studio Penulis; Job/Event tetap seperti semula.
   assert.ok(writer.includes("fullWidth"), "writer tabs rata selebar halaman");
+  assert.ok(writer.includes('variant="pill"'), "tab pill melayang aktif ice blue");
+  assert.ok(writer.includes("rounded-2xl border border-ink/10"), "karya card berbingkai");
+  assert.ok(writer.includes("studioGenreLabel(t, novel.genre)"), "card genre bab status");
   const ui = read("components/MarketplaceUi.tsx");
   assert.ok(ui.includes("fullWidth = false"), "fullWidth opt-in, default lama");
   assert.ok(

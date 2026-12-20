@@ -104,7 +104,7 @@ export function UnderlineTabs<T extends string>({
         onKeyDown={(event) => onKeyDown(event, index)}
         className={
           variant === "pill"
-            ? `inline-flex min-h-[44px] min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-1 text-[13px] font-bold transition min-[420px]:text-sm sm:flex-none sm:px-4 ${
+            ? `inline-flex min-h-[44px] min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-1 text-[13px] font-bold transition min-[420px]:text-sm ${fullWidth ? "sm:px-4" : "sm:flex-none sm:px-4"} ${
                 isActive
                   ? "bg-ice-calm text-white shadow-card"
                   : "text-ink/60 hover:bg-ink/[0.05] hover:text-ink dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
