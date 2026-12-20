@@ -42,7 +42,8 @@ export function isStaffOrdinaryPath(pathname: string): boolean {
     pathname.startsWith("/marketplace/") ||
     pathname === "/contracts" ||
     pathname.startsWith("/contracts/") ||
-    pathname.startsWith("/users/")
+    pathname.startsWith("/users/") ||
+    pathname.startsWith("/@")
   );
 }
 

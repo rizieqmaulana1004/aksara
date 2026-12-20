@@ -9,7 +9,9 @@
 // liking/commenting/reporting sends them to login with a return path.
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { profileHref } from "@/lib/profileHref";
+import {
+  useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -442,7 +444,7 @@ export function PostCard({
   }
 
   const authorHref = post.author.id
-    ? `/users/${encodeURIComponent(post.author.id)}`
+    ? profileHref(post.author.username, post.author.id)
     : null;
   return (
     <article
@@ -834,7 +836,7 @@ export function PostCard({
                       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                         {comment.author.id ? (
                           <Link
-                            href={`/users/${encodeURIComponent(comment.author.id)}`}
+                            href={profileHref(comment.author.username, comment.author.id)}
                             className="min-w-0 truncate text-sm font-bold text-ink hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
                           >
                             {comment.author.displayName}

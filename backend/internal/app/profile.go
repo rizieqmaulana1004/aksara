@@ -418,7 +418,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT id::text, display_name, username::text, pen_name, bio,
 		        avatar_url, banner_url, social_links, role, created_at, suspended_at
-		   FROM users WHERE id = $1 AND deleted_at IS NULL`, id).
+		   FROM users WHERE (id::text = $1 OR lower(username) = lower($1)) AND deleted_at IS NULL`, id).
 		Scan(&p.ID, &p.DisplayName, &p.Username, &p.PenName, &p.Bio,
 			&p.AvatarURL, &p.BannerURL, &p.SocialRaw, &p.Role, &p.JoinedAt, &p.SuspendedAt)
 	if err != nil {

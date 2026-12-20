@@ -13,7 +13,9 @@
 // backend yet, so no follow button is faked here.
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { profileHref } from "@/lib/profileHref";
+import {
+  useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, startDirectChat } from "@/lib/api";
 import { chatErrorKey } from "@/lib/chatHelpers";
 import { useRouter } from "next/navigation";
@@ -599,7 +601,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               </button>
             ) : (
               <Link
-                href={`/login?next=${encodeURIComponent(`/users/${profile.id}`)}`}
+                href={`/login?next=${encodeURIComponent(profileHref(profile.username, profile.id))}`}
                 className="aks-btn-primary order-1 min-w-0 flex-1 !px-2 sm:!px-5"
               >
                 {lang === "id" ? "Ikuti" : "Follow"}

@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   buildFingerprintInput,
   isBaitHidden,
+  resolveDeviceId,
   sha256Hex,
 } from "./deviceSignals.ts";
 
@@ -63,5 +64,18 @@ test("bait check: visible bait is not flagged, hidden bait is", () => {
       visibility: "hidden",
     }),
     true,
+  );
+});
+
+test("device id: domain cookie wins so root and studio share one id", () => {
+  const cookie = "aaaaaaaa-1111-2222-3333-444444444444";
+  const stored = "bbbbbbbb-1111-2222-3333-444444444444";
+  assert.equal(resolveDeviceId(cookie, stored, () => "generated-id-0000"), cookie);
+  // No cookie yet: the old per-origin localStorage id migrates.
+  assert.equal(resolveDeviceId(null, stored, () => "generated-id-0000"), stored);
+  // Garbage in both stores: generate fresh.
+  assert.equal(
+    resolveDeviceId("x", "y", () => "generated-id-0000"),
+    "generated-id-0000",
   );
 });

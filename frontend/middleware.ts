@@ -159,6 +159,23 @@ export async function middleware(request: NextRequest) {
   const creator = rootCreatorRedirect(request);
   if (creator) return creator;
   const { pathname } = request.nextUrl;
+  // Public profile: /@username (Rizieq 2026-12-20) rewrites onto
+  // the existing /users/[id] page; the profile API resolves a
+  // username as well as an id. Unknown username = real 404.
+  const profileMatch = pathname.match(/^\/@([^/]+)\/?$/);
+  if (profileMatch) {
+    let username = profileMatch[1];
+    try { username = decodeURIComponent(username); } catch { return notFoundRewrite(request); }
+    if (!/^[A-Za-z0-9_.-]{1,64}$/.test(username)) return notFoundRewrite(request);
+    try {
+      const res = await fetch(`${API_URL}/api/v1/users/${encodeURIComponent(username)}/profile`, { headers: { Accept: "application/json" } });
+      await res.body?.cancel().catch(() => undefined);
+      if (res.status === 404) return notFoundRewrite(request);
+    } catch { /* fail open like novel check */ }
+    const url = request.nextUrl.clone();
+    url.pathname = `/users/${encodeURIComponent(username)}`;
+    return NextResponse.rewrite(url);
+  }
   const chapterMatch = pathname.match(/^\/novel\/([^/]+)\/chapter\/([^/]+)\/?$/);
   const detailMatch = chapterMatch
     ? null

@@ -15,6 +15,8 @@
 // insecure contexts without crypto.subtle, or when storage is
 // blocked, the headers are simply omitted.
 
+import { readPrefCookie, writePrefCookie } from "./prefCookie.ts";
+
 const STORAGE_KEY = "novelovia_device_fingerprint";
 const DEVICE_ID_KEY = "novelovia_device_id";
 const DEVTOOLS_KEY = "novelovia_devtools_suspected";
@@ -135,23 +137,49 @@ export function isBaitHidden(probe: {
   );
 }
 
+const DEVICE_ID_PATTERN = /^[a-zA-Z0-9-]{16,128}$/;
+
+/**
+ * Pick the one device id for this browser. The domain-wide cookie
+ * wins so root and studio.<domain> share an id (localStorage is
+ * per-origin and would split one device into two clusters); a
+ * pre-existing localStorage id migrates into the cookie.
+ */
+export function resolveDeviceId(
+  cookieId: string | null,
+  storedId: string | null,
+  generate: () => string,
+): string {
+  if (cookieId && DEVICE_ID_PATTERN.test(cookieId)) return cookieId;
+  if (storedId && DEVICE_ID_PATTERN.test(storedId)) return storedId;
+  return generate();
+}
+
 /** Persistent random device id per browser (not derived from
  * hardware signals): the strong same-device hint for tuyul
  * cluster detection. Only its hash is stored server-side. */
 export function getDeviceId(): string | null {
   if (typeof window === "undefined") return null;
+  let stored: string | null = null;
   try {
-    const stored = window.localStorage.getItem(DEVICE_ID_KEY);
-    if (stored && /^[a-zA-Z0-9-]{16,128}$/.test(stored)) return stored;
-    const id =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
-    window.localStorage.setItem(DEVICE_ID_KEY, id);
-    return id;
+    stored = window.localStorage.getItem(DEVICE_ID_KEY);
   } catch {
-    return null;
+    // Storage blocked: the cookie below may still work.
   }
+  const id = resolveDeviceId(readPrefCookie(DEVICE_ID_KEY), stored, () =>
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`,
+  );
+  // Mirror to both stores: cookie shares root<->studio, localStorage
+  // is the fallback when cookies are blocked.
+  writePrefCookie(DEVICE_ID_KEY, id);
+  try {
+    window.localStorage.setItem(DEVICE_ID_KEY, id);
+  } catch {
+    // Non-fatal: cookie copy remains.
+  }
+  return id;
 }
 
 let adblockPromise: Promise<boolean> | null = null;

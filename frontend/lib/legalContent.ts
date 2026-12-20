@@ -176,7 +176,7 @@ const privacyId: LegalDocument = {
     {
       heading: "3. Cookie dan penyimpanan lokal",
       paragraphs: [
-        "Kami memakai cookie/penyimpanan lokal untuk sesi masuk, pilihan bahasa antarmuka, tema, dan progres baca. Cookie analitik pihak ketiga, bila nanti dipakai, akan diumumkan dan meminta persetujuan sesuai hukum yang berlaku.",
+        "Kami memakai cookie/penyimpanan lokal untuk sesi masuk, pilihan bahasa antarmuka, tema, progres baca, dan keamanan akun (penanda perangkat acak untuk mendeteksi akun ganda/penyalahgunaan koin; server hanya menyimpan hash-nya). Cookie analitik pihak ketiga, bila nanti dipakai, akan diumumkan dan meminta persetujuan sesuai hukum yang berlaku.",
       ],
     },
     {
@@ -227,7 +227,7 @@ const privacyEn: LegalDocument = {
     {
       heading: "3. Cookies and local storage",
       paragraphs: [
-        "We use cookies/local storage for your login session, interface language, theme, and reading progress. Any future third-party analytics cookies will be announced and consent-based where the law requires it.",
+        "We use cookies/local storage for your login session, interface language, theme, reading progress, and account security (a random device marker to detect duplicate accounts/coin abuse; the server stores only its hash). Any future third-party analytics cookies will be announced and consent-based where the law requires it.",
       ],
     },
     {

@@ -28,7 +28,9 @@
 //   Flat ice blue / graphite, no gradients.
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { profileHref } from "@/lib/profileHref";
+import {
+  usePathname, useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -969,7 +971,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           closed to staff, so no dead link for them. */}
                       {!isAdminRole(user.role) && (
                         <Link
-                          href={`/users/${encodeURIComponent(user.id)}`}
+                          href={profileHref(user.username, user.id)}
                           onClick={() => setOpenMenu(null)}
                           className={menuItemClass}
                         >

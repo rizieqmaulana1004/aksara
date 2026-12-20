@@ -9,6 +9,7 @@
 // failure never replaces a good thread/inbox with an error.
 
 import Link from "next/link";
+import { profileHref } from "@/lib/profileHref";
 import {
   Fragment,
   useCallback,
@@ -1145,7 +1146,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
               </button>
               {active.kind === "direct" && active.peer ? (
                 <Link
-                  href={`/users/${active.peer.id}`}
+                  href={profileHref(active.peer.username, active.peer.id)}
                   aria-label={t["chat.viewProfile"].replace(
                     "{name}",
                     peerName(active),
