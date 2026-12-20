@@ -64,3 +64,11 @@ test("admin controls ranking style, metric, badge, contest end-to-end", () => {
   const fetchLib = read("lib/homeSectionFetch.ts");
   assert.ok(fetchLib.includes('case "contest":'), "contest source resolves");
 });
+
+test("home section titles: short rounded ice-blue accent line (variant C)", () => {
+  const home = read("components/HomeClient.tsx");
+  const lines = home.match(/h-0\.5 w-14 rounded-full bg-ice/g) ?? [];
+  // SectionHeading (every home section) + the CTA section title.
+  assert.equal(lines.length, 2);
+  assert.ok(home.includes("function SectionHeading"));
+});

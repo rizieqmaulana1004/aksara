@@ -82,12 +82,16 @@ function SectionHeading({
 }) {
   const { t } = useI18n();
   return (
-    <div className="flex items-center gap-4">
-      <h2 className="aks-section-title min-w-0">{title}</h2>
-      <span
-        aria-hidden="true"
-        className="hidden h-px flex-1 bg-ink/10 dark:bg-white/10 sm:block"
-      />
+    <div className="flex items-start gap-4">
+      <div className="min-w-0">
+        <h2 className="aks-section-title">{title}</h2>
+        {/* Variant C (Rizieq, 2026-12-20): short rounded ice-blue
+            accent line under every home section title. */}
+        <span
+          aria-hidden="true"
+          className="mt-2 block h-0.5 w-14 rounded-full bg-ice"
+        />
+      </div>
       {viewAllHref && (
         <Link
           href={viewAllHref}
@@ -606,6 +610,10 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
                         <h2 className="max-w-xl break-words font-reader text-[26px] font-bold leading-tight text-balance text-ink dark:text-white sm:text-[30px]">
                           {title || t.marketplaceCtaTitle}
                         </h2>
+                        <span
+                          aria-hidden="true"
+                          className="mt-2 block h-0.5 w-14 rounded-full bg-ice"
+                        />
                         <p className="aks-page-sub max-w-2xl">
                           {t.marketplaceCtaBody}
                         </p>
