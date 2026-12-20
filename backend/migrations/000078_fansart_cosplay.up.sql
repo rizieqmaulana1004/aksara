@@ -8,18 +8,19 @@
 -- gift fansart/cosplay, dynamic dari dashboard (default 20;
 -- platform memakai platform_fee_percent, pembuat sisanya).
 ALTER TABLE posts
-  ADD COLUMN kind TEXT NOT NULL DEFAULT 'post'
+  ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'post'
     CHECK (kind IN ('post', 'fansart', 'cosplay')),
-  ADD COLUMN is_adult BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS is_adult BOOLEAN NOT NULL DEFAULT false,
+  DROP CONSTRAINT IF EXISTS posts_fanwork_needs_image_novel,
   ADD CONSTRAINT posts_fanwork_needs_image_novel CHECK (
     kind = 'post' OR (image_url IS NOT NULL AND novel_id IS NOT NULL));
-CREATE INDEX idx_posts_novel_fanwork
+CREATE INDEX IF NOT EXISTS idx_posts_novel_fanwork
   ON posts (novel_id, created_at DESC, id DESC)
   WHERE status = 'open' AND kind IN ('fansart', 'cosplay');
-CREATE INDEX idx_posts_image_url
+CREATE INDEX IF NOT EXISTS idx_posts_image_url
   ON posts (image_url) WHERE image_url IS NOT NULL;
 ALTER TABLE platform_settings
-  ADD COLUMN fansart_author_share_percent INT NOT NULL DEFAULT 20
+  ADD COLUMN IF NOT EXISTS fansart_author_share_percent INT NOT NULL DEFAULT 20
     CHECK (fansart_author_share_percent BETWEEN 0 AND 70);
 -- Gift fansart tercatat di ledger ref_type='post' (index ref
 -- coin_ledger sudah ada sejak 000056).
@@ -32,6 +33,6 @@ ALTER TABLE coin_abuse_flags
     'manual', 'device_sharing', 'identity_match', 'behavior',
     'network', 'referral_farming', 'scraper_bot', 'plagiarism',
     'like_manipulation', 'rating_manipulation', 'bot_activity',
-    'coin_farming', 'account_cluster',
+    'coin_farming', 'account_cluster', 'reciprocal_reading',
     'community_spam_signal', 'fansart_gift_related_accounts'
   ));

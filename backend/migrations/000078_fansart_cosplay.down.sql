@@ -7,7 +7,7 @@ ALTER TABLE coin_abuse_flags
     'manual', 'device_sharing', 'identity_match', 'behavior',
     'network', 'referral_farming', 'scraper_bot', 'plagiarism',
     'like_manipulation', 'rating_manipulation', 'bot_activity',
-    'coin_farming', 'account_cluster'
+    'coin_farming', 'account_cluster', 'reciprocal_reading'
   ));
 ALTER TABLE platform_settings
   DROP COLUMN IF EXISTS fansart_author_share_percent;
