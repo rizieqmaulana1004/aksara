@@ -33,12 +33,12 @@ export function LegalLinks({ className = "" }: { className?: string }) {
   const { t } = useI18n();
   return (
     <nav aria-label={t.legalTerms} className={className}>
-      <ul className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         {LEGAL_DOCS.map((doc) => (
           <li key={doc}>
             <Link
               href={`/legal/${doc}`}
-              className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink/65 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/65 dark:hover:text-ice-bright"
+              className="inline-flex min-h-[40px] items-center text-[13px] text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright"
             >
               {String(t[DOC_LABEL_KEY[doc]])}
             </Link>

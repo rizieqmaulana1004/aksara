@@ -522,9 +522,9 @@ function SlimFooter() {
             ),
           )}
         </nav>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[13px] text-ink/55 dark:text-white/55">
+        <div className="mt-4 text-center text-[13px] text-ink/55 dark:text-white/55">
           <p>{`© ${year} Novelovia`}</p>
-          <LegalLinks />
+          <LegalLinks className="mt-1" />
         </div>
         {/* Anti-scraper honeypot: invisible and unfocusable for
             humans; only a crawler following every link hits it, and
