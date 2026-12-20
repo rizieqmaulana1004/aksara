@@ -63,8 +63,9 @@ func TestPendingEditLiveChapter(t *testing.T) {
 		t.Fatalf("public chapter list leaked pending edit: %s", res.raw)
 	}
 
-	// Contracted editor edits into the same pending draft but
-	// cannot publish or discard it.
+	// Contracted editor is a guest: direct PATCH is refused, the
+	// pending draft is invisible to them, and they cannot publish
+	// or discard it.
 	setCapability(t, editorToken, "editor")
 	var novelID string
 	if err := testPool.QueryRow(context.Background(),
@@ -75,8 +76,15 @@ func TestPendingEditLiveChapter(t *testing.T) {
 	editorBody := "Suntingan editor kontrak. " + strings.Repeat("sunting ", 700)
 	res = doFloor(t, base, "PATCH", chapterPath, editorToken,
 		map[string]any{"body": editorBody})
-	if res.status != 200 {
-		t.Fatalf("editor patch live -> pending: %d %s", res.status, res.raw)
+	if res.status != 403 || res.body["error"] != "editor_suggestion_only" {
+		t.Fatalf("editor patch live: %d %s, want 403 editor_suggestion_only", res.status, res.raw)
+	}
+	res = doFloor(t, base, "GET", chapterPath, editorToken, nil)
+	chapter, _ = res.body["chapter"].(map[string]any)
+	if res.status != 200 || chapter["access"] != "editor_guest" ||
+		chapter["has_pending_edit"] == true ||
+		strings.Contains(chapter["body"].(string), "Versi revisi") {
+		t.Fatalf("editor guest get: %d %s", res.status, res.raw)
 	}
 	if got := chapterBodyOf(t, ch1); got != liveBody {
 		t.Fatalf("live body changed by editor edit")
@@ -98,7 +106,7 @@ func TestPendingEditLiveChapter(t *testing.T) {
 	if res.status != 200 || chapter["has_pending_edit"] == true {
 		t.Fatalf("publish pending: %d %s", res.status, res.raw)
 	}
-	if got := chapterBodyOf(t, ch1); !strings.Contains(got, "Suntingan editor") {
+	if got := chapterBodyOf(t, ch1); !strings.Contains(got, "Versi revisi") {
 		t.Fatalf("live body after publish = %.60q", got)
 	}
 	var pendingCount, snapshotCount int

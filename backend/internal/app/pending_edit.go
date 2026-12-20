@@ -6,8 +6,9 @@ package app
 // chapter_pending_edits; the author explicitly publishes it
 // (Terbitkan Perubahan, validated like a publish: title/body
 // present, >=700 words) or discards it (Buang Perubahan).
-// Contracted editors write into the same pending draft and cannot
-// publish or discard it — only the author (or staff) decides.
+// Contracted editors are guests: they never see or write this
+// draft; their suggestions are decided by the author, and an
+// accepted suggestion on a live chapter lands here too.
 
 import (
 	"context"
@@ -52,8 +53,7 @@ func loadPendingEdit(ctx context.Context, q dbExec, chapterID string, forUpdate 
 }
 
 // pendingEditTarget resolves slug+number and enforces author/staff
-// only (editors may write the pending draft via editChapter, never
-// publish or discard it).
+// only (guest editors never publish or discard it).
 func (s *server) pendingEditTarget(w http.ResponseWriter, r *http.Request) (novelID string, number int, ok bool) {
 	u, _ := userFromContext(r.Context())
 	number, err := strconv.Atoi(chi.URLParam(r, "number"))
@@ -229,4 +229,21 @@ func (s *server) discardPendingEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chapter": chapter})
+}
+
+// upsertPendingEditBody stores an accepted suggestion on a live
+// chapter into the pending draft (creating it from the live
+// title/note when needed) inside the caller's transaction, so
+// readers keep the live version until Terbitkan Perubahan.
+func upsertPendingEditBody(ctx context.Context, tx pgx.Tx, chapterID, title, body, authorNote, userID string) error {
+	_, err := tx.Exec(ctx,
+		`INSERT INTO chapter_pending_edits
+		   (chapter_id, title, body, author_note, updated_by)
+		 VALUES ($1, $2, $3, $4, $5)
+		 ON CONFLICT (chapter_id) DO UPDATE SET
+		   title = EXCLUDED.title, body = EXCLUDED.body,
+		   author_note = EXCLUDED.author_note,
+		   updated_by = EXCLUDED.updated_by, updated_at = now()`,
+		chapterID, title, body, authorNote, userID)
+	return err
 }

@@ -194,9 +194,9 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 
 // studioNovel loads a novel by slug and checks studio access: owner,
 // staff, or the editor with an ACTIVE editor contract (a payment_failed
-// contract pauses access, same as editChapter). Writes the error and
-// returns ok=false when access is denied. ownerOrAdmin distinguishes
-// the owner/staff pair (lock/publish/price/delete rights) from editors.
+// contract pauses access). Writes the error and returns ok=false when
+// access is denied. ownerOrAdmin distinguishes the owner/staff pair
+// from the guest editor (read + suggestion/comment only).
 func (s *server) studioNovel(w http.ResponseWriter, r *http.Request, u user, slug string) (novelID string, ownerOrAdmin bool, ok bool) {
 	var authorID string
 	err := s.pool.QueryRow(r.Context(),
@@ -234,13 +234,13 @@ func (s *server) studioNovel(w http.ResponseWriter, r *http.Request, u user, slu
 // studio view, never public.
 func (s *server) myAuthorChapters(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	novelID, _, ok := s.studioNovel(w, r, u, chi.URLParam(r, "slug"))
+	novelID, ownerOrAdmin, ok := s.studioNovel(w, r, u, chi.URLParam(r, "slug"))
 	if !ok {
 		return
 	}
-	// Studio shows the pending draft's title/note/word count when
-	// one exists (000082) plus has_pending_edit; readers never
-	// see this list.
+	// The author sees the pending draft's title/note/word count
+	// (000082); a guest editor sees the live manuscript only, so
+	// suggestion anchors always match what they read.
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+chapterMetaColsQualified+`,
 		        p.title, p.body, p.author_note, p.updated_at
@@ -267,7 +267,12 @@ func (s *server) myAuthorChapters(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		if pUpdatedAt != nil {
+		if ownerOrAdmin {
+			c.Access = "owner"
+		} else {
+			c.Access = "editor_guest"
+		}
+		if ownerOrAdmin && pUpdatedAt != nil {
 			c.HasPendingEdit = true
 			c.Title = *pTitle
 			c.AuthorNote = *pNote
@@ -299,15 +304,16 @@ func (s *server) myAuthorChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
 	}
-	novelID, _, ok := s.studioNovel(w, r, u, chi.URLParam(r, "slug"))
+	novelID, ownerOrAdmin, ok := s.studioNovel(w, r, u, chi.URLParam(r, "slug"))
 	if !ok {
 		return
 	}
 	var ch studioChapter
 	var pTitle, pBody, pNote *string
 	var pUpdatedAt *time.Time
-	// The editor opens the pending draft when one exists (000082);
-	// the live version stays what readers see until published.
+	// The author opens the pending draft when one exists (000082);
+	// a guest editor reads the live manuscript their suggestions
+	// anchor to.
 	err = s.pool.QueryRow(r.Context(),
 		`SELECT `+chapterMetaColsQualified+`, chapters.body,
 		        p.title, p.body, p.author_note, p.updated_at
@@ -327,7 +333,12 @@ func (s *server) myAuthorChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if pUpdatedAt != nil {
+	if ownerOrAdmin {
+		ch.Access = "owner"
+	} else {
+		ch.Access = "editor_guest"
+	}
+	if ownerOrAdmin && pUpdatedAt != nil {
 		ch.HasPendingEdit = true
 		ch.Title = *pTitle
 		ch.Body = *pBody
@@ -340,8 +351,8 @@ func (s *server) myAuthorChapter(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"chapter": ch})
 }
 
-// deleteAuthorChapter removes a chapter (owner/staff only; editors may
-// edit text but never delete). A chapter readers have paid to unlock
+// deleteAuthorChapter removes a chapter (owner/staff only; guest
+// editors never delete). A chapter readers have paid to unlock
 // can never vanish under them: existing chapter_unlocks → 409.
 func (s *server) deleteAuthorChapter(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())

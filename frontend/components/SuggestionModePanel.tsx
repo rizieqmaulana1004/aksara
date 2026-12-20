@@ -523,7 +523,9 @@ export function SuggestionModePanel({
               ? L("Komentar ditandai selesai.", "Comment resolved.")
               : L("Komentar ditolak.", "Comment rejected.")
             : action === "accept"
-              ? L("Saran diterima dan diterapkan ke bab.", "Suggestion accepted and applied.")
+              ? result.hasPendingEdit
+                ? L("Saran diterima masuk draf perubahan. Pembaca masih membaca versi terbit sampai kamu Terbitkan Perubahan.", "Suggestion accepted into the pending draft. Readers keep the published version until you publish the change.")
+                : L("Saran diterima dan diterapkan ke bab.", "Suggestion accepted and applied.")
               : L("Saran ditolak.", "Suggestion rejected."),
         );
       } catch (err) {

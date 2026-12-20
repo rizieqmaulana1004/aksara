@@ -159,6 +159,8 @@ export interface StudioChapterMeta {
   sortOrder: number;
   /** Live chapter with unpublished changes (draf perubahan, 000082). */
   hasPendingEdit: boolean;
+  /** "owner" or "editor_guest" (contracted editor, suggestion-only). */
+  access: "owner" | "editor_guest" | "";
 }
 
 export interface StudioChapter extends StudioChapterMeta {
@@ -391,6 +393,7 @@ interface ApiChapterMeta {
   updated_at?: string | null;
   sort_order?: number | null;
   has_pending_edit?: boolean | null;
+  access?: string | null;
 }
 
 interface ApiAudiobookJob {
@@ -537,6 +540,10 @@ function toChapterMeta(api: ApiChapterMeta): StudioChapterMeta {
     updatedAt: api.updated_at ?? "",
     sortOrder: api.sort_order ?? api.number,
     hasPendingEdit: Boolean(api.has_pending_edit),
+    access:
+      api.access === "editor_guest" || api.access === "owner"
+        ? api.access
+        : "",
   };
 }
 

@@ -338,7 +338,7 @@ interface BibleFormState {
   details: string;
 }
 
-type LoadState = "loading" | "ready" | "error" | "notfound" | "login";
+type LoadState = "loading" | "ready" | "error" | "notfound" | "login" | "guest";
 type SaveStatus = "idle" | "dirty" | "saving" | "saved" | "error";
 type RightPanel =
   | "bible"
@@ -1780,6 +1780,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     const chaptersFailed = chaptersRes.status !== "fulfilled";
     const chapterList = chaptersRes.status === "fulfilled" ? chaptersRes.value : [];
+    // Guest editor (contracted): the writing editor is author-only.
+    // They read + suggest from Studio Editor, never autosave here.
+    if (
+      chapterList.some((c) => c.access === "editor_guest") ||
+      (chapterRes.status === "fulfilled" &&
+        chapterRes.value?.access === "editor_guest")
+    ) {
+      settleLoad(key, "guest");
+      return;
+    }
     setChapters(chapterList);
     setChaptersError(chaptersFailed);
     chaptersErrorRef.current = chaptersFailed;
@@ -7117,6 +7127,26 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {t.wrLoginBody}
         </p>
         <LoginPrompt next={`/studio/write/${slug}/${chapterParam}`} />
+      </div>
+    );
+  }
+  if (loadState === "guest") {
+    return (
+      <div className="aks-page-in flex min-h-dvh flex-col items-center justify-center bg-white px-4 text-center dark:bg-graphite">
+        <Logo />
+        <p role="alert" className="mt-6 max-w-md font-semibold text-ink/80 dark:text-white/80">
+          {lang === "id"
+            ? "Mode tamu editor: naskah ini cuma bisa kamu lihat dan sarankan ubah per kalimat dari Studio Editor. Edit langsung, terbit, dan harga tetap punya penulis."
+            : "Editor guest mode: you can only read this manuscript and suggest per-sentence changes from Editor Studio. Direct editing, publishing, and pricing stay with the writer."}
+        </p>
+        <div className="mt-5 flex gap-3">
+          <Link href="/studio/editor" className="aks-btn-primary !px-5 text-sm">
+            {lang === "id" ? "Buka Studio Editor" : "Open Editor Studio"}
+          </Link>
+          <Link href="/studio" className="aks-btn-secondary !px-5 text-sm">
+            {t.wrBackToStudio}
+          </Link>
+        </div>
       </div>
     );
   }

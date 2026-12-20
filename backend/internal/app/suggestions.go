@@ -4,10 +4,11 @@ package app
 // 000018): a contracted editor — or a translator, on the TRANSLATED
 // novel — proposes a replacement for one anchored span of a chapter
 // (or leaves an anchored comment) instead of editing the text
-// directly. The novel author accepts/rejects; accepting rewrites the
-// chapter body in the same transaction that snapshots the pre-image
-// into chapter_versions (source 'suggestion'), so an accepted batch
-// is undoable from version history.
+// directly. The novel author accepts/rejects; accepting on a draft
+// rewrites the chapter body with a pre-image snapshot, while
+// accepting on a LIVE chapter lands in the pending-edit draft
+// (000082) so readers keep the live version until the author
+// publishes the change.
 //
 // Authz (marketplace contract patterns, cf. bible.go / editChapter):
 //   - Create/list: the novel author, or a worker holding an ACTIVE
@@ -674,12 +675,17 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"suggestion": updated})
 		return
 	}
-	// Accept a text suggestion: lock the chapter, re-locate the span.
-	var chapterTitle, chapterBody string
+	// Accept a text suggestion: lock the chapter, re-locate the span
+	// in the effective body (pending draft on a live chapter, else
+	// the chapter body itself).
+	var chapterTitle, chapterBody, chapterAuthorNote string
 	var chapterPublished bool
+	var chapterScheduledAt, chapterPublishedAt *time.Time
 	err = tx.QueryRow(r.Context(),
-		`SELECT title, body, is_published FROM chapters WHERE id = $1 FOR UPDATE`,
-		sg.ChapterID).Scan(&chapterTitle, &chapterBody, &chapterPublished)
+		`SELECT title, body, author_note, is_published, scheduled_at, published_at
+		   FROM chapters WHERE id = $1 FOR UPDATE`,
+		sg.ChapterID).Scan(&chapterTitle, &chapterBody, &chapterAuthorNote,
+		&chapterPublished, &chapterScheduledAt, &chapterPublishedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -687,6 +693,22 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	liveChapter := chapterSchedule{
+		published: chapterPublished, scheduledAt: chapterScheduledAt,
+		publishedAt: chapterPublishedAt,
+	}.liveVisible(time.Now())
+	var pending *pendingChapterEdit
+	if liveChapter {
+		pending, err = loadPendingEdit(r.Context(), tx, sg.ChapterID, true)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if pending != nil {
+			chapterTitle, chapterBody, chapterAuthorNote =
+				pending.Title, pending.Body, pending.AuthorNote
+		}
 	}
 	needle := sg.OriginalText
 	if needle == "" {
@@ -721,27 +743,51 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 		writeChapterTooShort(w, words, min)
 		return
 	}
-	if err := snapshotChapterVersion(r.Context(), tx, sg.ChapterID,
-		chapterTitle, chapterBody, "suggestion", u.ID); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	chapter, err := scanChapterMeta(tx.QueryRow(r.Context(),
-		`UPDATE chapters
-		    SET body = $2, word_count = $3, updated_at = now()
-		  WHERE id = $1 RETURNING `+chapterMetaCols,
-		sg.ChapterID, newBody, countChapterWords(newBody)))
-	if err != nil {
-		s.serverError(w, err)
-		return
+	var chapter chapterMeta
+	if liveChapter {
+		// Live chapter: the accepted suggestion joins the pending
+		// draft; readers keep the live version until the author
+		// presses Terbitkan Perubahan.
+		if err := upsertPendingEditBody(r.Context(), tx, sg.ChapterID,
+			chapterTitle, newBody, chapterAuthorNote, u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		chapter, err = scanChapterMeta(tx.QueryRow(r.Context(),
+			`SELECT `+chapterMetaCols+` FROM chapters WHERE id = $1`,
+			sg.ChapterID))
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		chapter.Title = chapterTitle
+		chapter.AuthorNote = chapterAuthorNote
+		chapter.WordCount = countChapterWords(newBody)
+		chapter.HasPendingEdit = true
+		chapter.Access = "owner"
+	} else {
+		if err := snapshotChapterVersion(r.Context(), tx, sg.ChapterID,
+			chapterTitle, chapterBody, "suggestion", u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		chapter, err = scanChapterMeta(tx.QueryRow(r.Context(),
+			`UPDATE chapters
+			    SET body = $2, word_count = $3, updated_at = now()
+			  WHERE id = $1 RETURNING `+chapterMetaCols,
+			sg.ChapterID, newBody, countChapterWords(newBody)))
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if _, err := tx.Exec(r.Context(),
+			`UPDATE novels SET updated_at = now() WHERE id = $1`, sg.NovelID); err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
 	updated, err := updateSuggestionStatus(r, tx, id, "accepted", u.ID, &loc)
 	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	if _, err := tx.Exec(r.Context(),
-		`UPDATE novels SET updated_at = now() WHERE id = $1`, sg.NovelID); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -886,9 +932,9 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 	// Lock every touched chapter in id order (stable lock ordering),
 	// keeping the original body for the batch snapshot.
 	type chapterState struct {
-		title, original, current string
-		published                bool
-		changed                  bool
+		title, original, current, authorNote string
+		published, live                      bool
+		changed                              bool
 	}
 	chapterIDs := []string{}
 	seen := map[string]bool{}
@@ -902,14 +948,33 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 	chapters := map[string]*chapterState{}
 	for _, chapterID := range chapterIDs {
 		var st chapterState
+		var scheduledAt, publishedAt *time.Time
 		err := tx.QueryRow(r.Context(),
-			`SELECT title, body, is_published FROM chapters WHERE id = $1 FOR UPDATE`,
-			chapterID).Scan(&st.title, &st.original, &st.published)
+			`SELECT title, body, author_note, is_published, scheduled_at, published_at
+			   FROM chapters WHERE id = $1 FOR UPDATE`,
+			chapterID).Scan(&st.title, &st.original, &st.authorNote,
+			&st.published, &scheduledAt, &publishedAt)
 		if err != nil {
 			s.serverError(w, err)
 			return
 		}
+		st.live = chapterSchedule{
+			published: st.published, scheduledAt: scheduledAt,
+			publishedAt: publishedAt,
+		}.liveVisible(time.Now())
 		st.current = st.original
+		if st.live {
+			pendingEdit, err := loadPendingEdit(r.Context(), tx, chapterID, true)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			if pendingEdit != nil {
+				st.title, st.current, st.authorNote =
+					pendingEdit.Title, pendingEdit.Body, pendingEdit.AuthorNote
+				st.original = st.current
+			}
+		}
 		chapters[chapterID] = &st
 	}
 
@@ -968,11 +1033,23 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 			"id": sg.ID, "chapter_id": sg.ChapterID, "status": "accepted",
 		})
 	}
+	anyDirect := false
 	for _, chapterID := range chapterIDs {
 		st := chapters[chapterID]
 		if !st.changed {
 			continue
 		}
+		if st.live {
+			// Live chapter: accepted batch joins the pending
+			// draft, readers keep the live version.
+			if err := upsertPendingEditBody(r.Context(), tx, chapterID,
+				st.title, st.current, st.authorNote, u.ID); err != nil {
+				s.serverError(w, err)
+				return
+			}
+			continue
+		}
+		anyDirect = true
 		if err := snapshotChapterVersion(r.Context(), tx, chapterID,
 			st.title, st.original, "suggestion", u.ID); err != nil {
 			s.serverError(w, err)
@@ -986,7 +1063,7 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if applied > 0 {
+	if applied > 0 && anyDirect {
 		if _, err := tx.Exec(r.Context(),
 			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID); err != nil {
 			s.serverError(w, err)

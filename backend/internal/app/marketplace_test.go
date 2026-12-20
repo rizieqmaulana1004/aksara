@@ -376,11 +376,12 @@ func TestEditorRetainerFailurePausesPermission(t *testing.T) {
 		map[string]any{"revenue_share_percent": 5, "retainer_coins_per_month": 50})
 	contractID := contract["id"].(string)
 
-	// Editor can edit while active; stranger cannot.
+	// Guest editor cannot edit directly even while active;
+	// stranger cannot either.
 	res := do(t, "PATCH", "/api/v1/author/novels/"+slug+"/chapters/1", editorToken,
 		map[string]any{"title": "Bab 1 (edited)"})
-	if res.status != http.StatusOK {
-		t.Fatalf("editor patch: %d %s", res.status, res.raw)
+	if res.status != http.StatusForbidden || res.body["error"] != "editor_suggestion_only" {
+		t.Fatalf("editor patch: %d %s, want 403 editor_suggestion_only", res.status, res.raw)
 	}
 	res = do(t, "PATCH", "/api/v1/author/novels/"+slug+"/chapters/1", strangerToken,
 		map[string]any{"title": "hacked"})
@@ -417,8 +418,8 @@ func TestEditorRetainerFailurePausesPermission(t *testing.T) {
 	}
 	res = do(t, "PATCH", "/api/v1/author/novels/"+slug+"/chapters/1", editorToken,
 		map[string]any{"title": "Bab 1 (final)"})
-	if res.status != http.StatusOK {
-		t.Fatalf("editor patch after recovery: %d %s", res.status, res.raw)
+	if res.status != http.StatusForbidden || res.body["error"] != "editor_suggestion_only" {
+		t.Fatalf("editor patch after recovery: %d %s, want 403 editor_suggestion_only", res.status, res.raw)
 	}
 }
 

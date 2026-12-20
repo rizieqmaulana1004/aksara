@@ -349,8 +349,8 @@ func TestChapterEditorFieldsAndSanitization(t *testing.T) {
 		}
 	}
 
-	// A contracted editor may edit text/title but never the editor
-	// fields (same 403 as lock/publish/price).
+	// A contracted editor is a guest: every direct PATCH is 403
+	// editor_suggestion_only, text/title included.
 	editorAccess, _, editor := register(t, "reader", "id")
 	editorID, _ := editor["id"].(string)
 	insertContract(t, "editor", authorID, editorID, novelID, nil)
@@ -369,9 +369,8 @@ func TestChapterEditorFieldsAndSanitization(t *testing.T) {
 	res = do(t, "PATCH", chaptersPath+"/4", editorAccess, map[string]any{
 		"title": "Bab 4 - Suntingan Editor", "body": "Isi suntingan editor.",
 	})
-	chapter, _ = res.body["chapter"].(map[string]any)
-	if res.status != http.StatusOK || chapter["title"] != "Suntingan Editor" {
-		t.Fatalf("editor text patch: %d %s", res.status, res.raw)
+	if res.status != http.StatusForbidden || res.body["error"] != "editor_suggestion_only" {
+		t.Fatalf("editor text patch: %d %s, want 403 editor_suggestion_only", res.status, res.raw)
 	}
 
 	// Owner renumbering: clash with chapter 1 is 409, a free number

@@ -1099,6 +1099,7 @@ var errorMessagesID = map[string]string{
 	"anchor_not_found":                 "Teks yang ditandai sudah berubah atau tidak ditemukan di Bab ini.",
 	"suggestion_not_found":             "Saran tidak ditemukan.",
 	"suggestion_not_pending":           "Saran tersebut sudah diputuskan.",
+	"editor_suggestion_only":           "Mode tamu editor: naskah hanya bisa dilihat dan disarankan ubah, tidak bisa diedit langsung.",
 	"suggestion_orphaned":              "Teks yang disarankan sudah tidak ada di Bab ini. Saran ditandai tidak berlaku.",
 	"share_headline_too_long":          "Judul kartu bagikan maksimal 80 karakter.",
 	"share_quote_too_long":             "Kutipan kartu bagikan maksimal 200 karakter.",

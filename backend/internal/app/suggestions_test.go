@@ -222,16 +222,20 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 		strings.Contains(chapter["body"].(string), "Angin laut masuk perlahan.") {
 		t.Fatalf("accept: %d %s", res.status, res.raw)
 	}
-	// Pre-image snapshot landed in chapter_versions.
-	var snapshotBody, snapshotSource string
-	if err := testPool.QueryRow(context.Background(),
-		`SELECT body, source FROM chapter_versions
-		  WHERE chapter_id = $1 ORDER BY seq DESC LIMIT 1`, ch1).
-		Scan(&snapshotBody, &snapshotSource); err != nil {
-		t.Fatalf("snapshot query: %v", err)
+	// Live chapter: the accepted suggestion sits in the pending
+	// draft; the live body readers see is untouched.
+	if chapter["has_pending_edit"] != true {
+		t.Fatalf("accept has_pending_edit: %s", res.raw)
 	}
-	if snapshotSource != "suggestion" || snapshotBody != body1 {
-		t.Fatalf("snapshot = %q %q", snapshotSource, snapshotBody)
+	var liveBody, pendingBody string
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT c.body, p.body FROM chapters c
+		   JOIN chapter_pending_edits p ON p.chapter_id = c.id
+		  WHERE c.id = $1`, ch1).Scan(&liveBody, &pendingBody); err != nil {
+		t.Fatalf("pending query: %v", err)
+	}
+	if liveBody != body1 || !strings.Contains(pendingBody, "menyelinap") {
+		t.Fatalf("live/pending = %q / %q", liveBody, pendingBody)
 	}
 	if res := do(t, "POST", decidePath, authorToken,
 		map[string]any{"action": "accept"}); res.status != 409 {
@@ -311,7 +315,8 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 			t.Fatalf("final body missing %q:\n%s", want, finalBody)
 		}
 	}
-	// One batch snapshot for chapter 1 on top of the single-accept one.
+	// Live chapter: no suggestion snapshots yet — snapshots land
+	// when the author publishes the pending change.
 	var suggestionSnapshots int
 	if err := testPool.QueryRow(context.Background(),
 		`SELECT COUNT(*) FROM chapter_versions
@@ -319,8 +324,8 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 		Scan(&suggestionSnapshots); err != nil {
 		t.Fatalf("count snapshots: %v", err)
 	}
-	if suggestionSnapshots != 2 {
-		t.Fatalf("suggestion snapshots = %d, want 2", suggestionSnapshots)
+	if suggestionSnapshots != 0 {
+		t.Fatalf("suggestion snapshots = %d, want 0 before publish", suggestionSnapshots)
 	}
 	// The comment is still pending after accept-all.
 	res = do(t, "GET", suggestPath(slug, ch1)+"?status=pending", authorToken, nil)

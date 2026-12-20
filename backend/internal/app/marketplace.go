@@ -2541,15 +2541,12 @@ func (c chapterSchedule) liveVisible(now time.Time) bool {
 	return c.published && (c.scheduledAt == nil || !c.scheduledAt.After(now))
 }
 
-// editChapter lets the author, an admin, or the editor holding an ACTIVE
-// editor contract on the novel edit a chapter. A payment_failed contract
-// pauses editor permission until the retainer is paid. Creator Studio
-// extension: is_locked / is_published / unlock_cost_coins are the
-// owner's commercial controls — only the author or staff may change
-// them; an editor attempting to (even to the same value) gets 403.
-// The chapter-editor fields author_note / word_target / scheduled_at
-// and chapter_label / number are owner controls too; renumbering onto
-// an existing (novel, number) is a 409. Publishing stamps published_at (when it was
+// editChapter lets only the author or an admin edit a chapter
+// directly. A contracted editor is a GUEST (Rizieq 2026-12-20):
+// read + per-sentence suggestion/comment only, so every PATCH from
+// an editor contract is refused with editor_suggestion_only —
+// autosave can never touch title/body/price/publish state.
+// Renumbering onto an existing (novel, number) is a 409. Publishing stamps published_at (when it was
 // null) and bumps the novel's updated_at; unpublishing clears
 // published_at. Raw HTML is stripped from the body server-side.
 func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
@@ -2652,15 +2649,10 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		// Editors edit text only: lock/publish/price and the
-		// chapter-editor fields are owner controls.
-		if body.IsLocked != nil || body.IsPublished != nil ||
-			body.UnlockCostCoins != nil || body.AuthorNote != nil ||
-			body.WordTarget != nil || body.ScheduledAt.Set ||
-			body.ChapterLabel != nil || body.Number != nil {
-			writeError(w, http.StatusForbidden, "forbidden")
-			return
-		}
+		// Guest mode: suggestions/comments are the only write
+		// path for a contracted editor (see suggestions.go).
+		writeError(w, http.StatusForbidden, "editor_suggestion_only")
+		return
 	}
 	// Current state drives published_at / novels.updated_at, the
 	// autosave conflict check, version snapshots, and word delta.

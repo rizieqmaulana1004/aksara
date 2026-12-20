@@ -573,6 +573,9 @@ type chapterMeta struct {
 	// changes waiting in chapter_pending_edits. Studio surfaces
 	// only; readers always see the live version.
 	HasPendingEdit bool `json:"has_pending_edit,omitempty"`
+	// Access (studio surfaces only): "owner" or "editor_guest"
+	// (contracted editor, read + suggestion/comment only).
+	Access string `json:"access,omitempty"`
 }
 
 const chapterMetaCols = `id::text, novel_id::text, number, title, is_locked,

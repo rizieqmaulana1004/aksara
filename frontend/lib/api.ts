@@ -4078,11 +4078,14 @@ export interface DecideSuggestionResult {
   suggestion: ChapterSuggestion;
   /** New chapter body when a text suggestion was accepted, else null. */
   chapterBody: string | null;
+  /** Live chapter: accepted into the pending-edit draft. */
+  hasPendingEdit: boolean;
 }
 
 /**
  * Novel author only. Accepting a comment resolves/acknowledges it (no
- * body change); accepting a suggestion rewrites the chapter. Throws
+ * body change); accepting a suggestion on a live chapter lands in
+ * the pending-edit draft (readers keep the live version). Throws
  * ApiError 409 suggestion_orphaned (data.suggestion carries the row)
  * when the anchored span no longer exists.
  */
@@ -4092,7 +4095,7 @@ export async function decideSuggestion(
 ): Promise<DecideSuggestionResult> {
   const data = await authFetch<{
     suggestion: ApiChapterSuggestion;
-    chapter?: { body?: string | null } | null;
+    chapter?: { body?: string | null; has_pending_edit?: boolean | null } | null;
   }>(`/api/v1/author/suggestions/${encodeURIComponent(suggestionId)}/decide`, {
     method: "POST",
     body: JSON.stringify({ action }),
@@ -4100,6 +4103,7 @@ export async function decideSuggestion(
   return {
     suggestion: toChapterSuggestion(data.suggestion),
     chapterBody: data.chapter?.body ?? null,
+    hasPendingEdit: Boolean(data.chapter?.has_pending_edit),
   };
 }
 
