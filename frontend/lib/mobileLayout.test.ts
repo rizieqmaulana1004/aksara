@@ -278,6 +278,8 @@ test("marketplace public catalogue; gift hidden on own novel; ID labels", () => 
   assert.ok(detail.includes("Zona bahaya"), "zona bahaya terpisah");
   const readerBar = read("components/ReaderClient.tsx");
   assert.ok(readerBar.includes("Floating reader bar"), "reader floating bar");
+  assert.ok(readerBar.includes("Bab Berikutnya ›") && readerBar.includes("goNextChapter"), "reader varian C tombol bab berikutnya");
+  assert.ok(readerBar.includes('"Selesai"'), "bab terakhir tombol selesai");
   assert.ok(!readerBar.includes("· ${scrollPercent}%"), "reader tanpa persen");
   assert.ok(readerBar.includes("Kenyamanan membaca"), "sheet kenyamanan");
   const reader = read("components/ReaderClient.tsx");

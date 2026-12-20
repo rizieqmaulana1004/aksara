@@ -2615,9 +2615,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         </div>
       )}
 
-      {/* Floating reader bar (Rizieq, 2026-12-18): mengambang
-          seperti bottom nav Beranda — Daftar Bab, Pengaturan,
-          Like, Komen. Tenggelam saat scroll turun, muncul saat
+      {/* Floating reader bar varian C (Rizieq, 2026-12-20):
+          pill ikon Daftar Bab, Pengaturan, Like, Komen +
+          tombol Bab Berikutnya selalu kelihatan. Tenggelam
+          saat scroll turun, muncul saat
           scroll naik. Garis progres tipis terpisah di tepi
           paling bawah, selalu kelihatan, tanpa persen. */}
       <div
@@ -2642,34 +2643,36 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             ? "translateY(0)"
             : "translateY(calc(100% + 1rem))",
         }}
-        className={`fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto w-auto max-w-md rounded-2xl border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 ${
+        className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex w-auto max-w-xl items-stretch gap-2.5 will-change-transform ${
           barVisible ? "" : "pointer-events-none"
         } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
       >
-        <div className="grid grid-cols-4">
+        <div className="flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white/90 px-2 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/90 sm:gap-2 sm:px-3">
           <button
             type="button"
+            aria-label={t.chapterList}
+            title={t.chapterList}
             aria-haspopup="dialog"
             aria-expanded={chapterSheetOpen}
             onClick={() => { setChapterQuery(""); setChapterSheetOpen(true); }}
-            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-center text-[10px] font-semibold leading-tight text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright min-[360px]:text-[11px]"
+            className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-[22px] w-[22px]">
               <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
             </svg>
-            <span className="flex min-h-[24px] items-start justify-center">{t.chapterList}</span>
           </button>
           <button
             type="button"
+            aria-label={lang === "id" ? "Pengaturan Baca" : "Reading Settings"}
+            title={lang === "id" ? "Pengaturan Baca" : "Reading Settings"}
             aria-haspopup="dialog"
             aria-expanded={comfortOpen}
             onClick={() => setComfortOpen(true)}
-            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-center text-[10px] font-semibold leading-tight text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright min-[360px]:text-[11px]"
+            className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
           >
-            <span aria-hidden="true" className="flex h-[22px] items-center font-reader text-[17px] font-bold leading-none">Aa</span>
-            <span className="flex min-h-[24px] items-start justify-center">{lang === "id" ? "Pengaturan Baca" : "Reading Settings"}</span>
+            <span aria-hidden="true" className="font-reader text-[17px] font-bold leading-none">Aa</span>
           </button>
-          <div className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-center text-[10px] font-semibold leading-tight text-ink/70 dark:text-white/70 min-[360px]:text-[11px]">
+          <div className="flex h-12 items-center justify-center text-ink/70 dark:text-white/70">
             {currentSegment && !currentSegment.mock ? (
               <LikeButton
                 slug={currentSegment.content.novel.slug}
@@ -2679,12 +2682,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 className="[&_button]:min-h-0 [&_button]:px-1 [&_button]:py-0"
               />
             ) : (
-              <span aria-hidden="true" className="flex h-[22px] items-center text-base">♡</span>
+              <span aria-hidden="true" className="flex h-[22px] w-10 items-center justify-center text-base">♡</span>
             )}
-            <span className="flex min-h-[24px] items-start justify-center">{lang === "id" ? "Like" : "Like"}</span>
           </div>
           <button
             type="button"
+            aria-label={lang === "id" ? "Komen" : "Comments"}
+            title={lang === "id" ? "Komen" : "Comments"}
             aria-expanded={currentSegment?.commentsOpen ?? false}
             onClick={() => {
               const target = currentSegment;
@@ -2702,12 +2706,27 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   ?.scrollIntoView({ block: "start", behavior: "smooth" });
               }, 80);
             }}
-            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-center text-[10px] font-semibold leading-tight text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright min-[360px]:text-[11px]"
+            className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
           >
             <CommentIcon className="h-[22px] w-[22px]" />
-            <span className="flex min-h-[24px] items-start justify-center">{lang === "id" ? "Komen" : "Comments"}</span>
           </button>
         </div>
+        {chaptersLoaded && !chapters.some((c) => c.number > currentNumber) ? (
+          <Link
+            href={`/novel/${slug}`}
+            className="flex min-h-12 flex-1 items-center justify-center rounded-full bg-ice-calm px-3 text-[13px] font-bold min-[360px]:text-sm text-white shadow-lift transition hover:brightness-110"
+          >
+            {lang === "id" ? "Selesai" : "Finished"}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={goNextChapter}
+            className="min-h-12 flex-1 rounded-full bg-ice-calm px-3 text-[13px] font-bold min-[360px]:text-sm text-white shadow-lift transition hover:brightness-110"
+          >
+            {lang === "id" ? "Bab Berikutnya ›" : "Next Chapter ›"}
+          </button>
+        )}
       </nav>
 
       {chapterSheetOpen &&
