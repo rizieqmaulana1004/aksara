@@ -402,7 +402,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   type="button"
                   disabled={chatPending}
                   aria-busy={chatPending || undefined}
-                  className="aks-btn-secondary min-w-0 flex-1 basis-[calc(50%-5px)] whitespace-nowrap !px-2 text-[13px] min-[400px]:text-sm sm:basis-auto sm:flex-none sm:!px-4"
+                  className="aks-btn-secondary order-2 h-11 w-11 shrink-0 !px-0 sm:h-auto sm:w-auto sm:!px-4"
+                  aria-label={t["chat.message"]}
                   onClick={() => {
                     if (chatPending) return;
                     setChatPending(true);
@@ -417,13 +418,19 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                       });
                   }}
                 >
-                  {chatPending ? t.submitting : t["chat.message"]}
+                  {chatPending ? (
+                    <span aria-hidden="true" className="aks-spinner" />
+                  ) : (
+                    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+                  )}
+                  <span className="hidden sm:inline">{chatPending ? t.submitting : t["chat.message"]}</span>
                 </button>
               )}
               <GiftButton
                 authorId={profile.id}
                 authorName={profile.displayName}
-                className="aks-btn-secondary min-w-0 flex-1 basis-[calc(50%-5px)] whitespace-nowrap !px-2 text-[13px] min-[400px]:text-sm sm:basis-auto sm:flex-none sm:!px-4"
+                iconOnlyMobile
+                className="aks-btn-secondary order-3 h-11 w-11 shrink-0 !px-0 sm:h-auto sm:w-auto sm:!px-4"
               />
               {user ? (
                 <button
@@ -452,7 +459,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                     }
                   }}
                   aria-busy={followPending}
-                  className={`${profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"} min-w-0 flex-1 basis-[calc(50%-5px)] !px-2 sm:basis-auto sm:flex-none sm:!px-5`}
+                  className={`${profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"} order-1 min-w-0 flex-1 !px-2 sm:flex-none sm:!px-5`}
                 >
                   {followPending && (
                     <span aria-hidden="true" className="aks-spinner" />
@@ -472,13 +479,13 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               ) : (
                 <Link
                   href={`/login?next=${encodeURIComponent(`/users/${profile.id}`)}`}
-                  className="aks-btn-primary min-w-0 flex-1 basis-[calc(50%-5px)] !px-2 sm:basis-auto sm:flex-none sm:!px-5"
+                  className="aks-btn-primary order-1 min-w-0 flex-1 !px-2 sm:flex-none sm:!px-5"
                 >
                   {lang === "id" ? "Ikuti" : "Follow"}
                 </Link>
               )}
               {hireable && (
-                <Link href={creatorHref("/marketplace")} className="aks-btn-secondary min-w-0 flex-1 basis-[calc(50%-5px)] whitespace-nowrap !px-2 text-[13px] min-[400px]:text-sm sm:basis-auto sm:flex-none sm:!px-4">
+                <Link href={creatorHref("/marketplace")} className="aks-btn-secondary order-4 w-full whitespace-nowrap text-sm sm:w-auto sm:!px-4">
                   {`${t.pubProfileHire} →`}
                 </Link>
               )}

@@ -66,11 +66,14 @@ export function GiftButton({
   authorId,
   authorName,
   className = "aks-btn-secondary whitespace-nowrap",
+  iconOnlyMobile = false,
 }: {
   novelSlug?: string;
   authorId?: string;
   authorName?: string;
   className?: string;
+  /** HP: icon only (full aria-label); desktop: icon + label. */
+  iconOnlyMobile?: boolean;
 }) {
   const { t, lang } = useI18n();
   const { user, balance, setBalance } = useAuth();
@@ -125,6 +128,7 @@ export function GiftButton({
     <>
       <button
         type="button"
+        aria-label={iconOnlyMobile ? (id ? "Beri Hadiah" : "Send Gift") : undefined}
         className={className}
         onClick={() => {
           idemRef.current = newGiftKey();
@@ -133,8 +137,10 @@ export function GiftButton({
           setError("");
         }}
       >
-        <CoinIcon className="h-4 w-4 shrink-0" />
-        {id ? "Beri Hadiah" : "Send Gift"}
+        <CoinIcon className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" />
+        <span className={iconOnlyMobile ? "hidden sm:inline" : undefined}>
+          {id ? "Beri Hadiah" : "Send Gift"}
+        </span>
       </button>
       {open && (
         <Modal

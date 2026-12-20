@@ -511,6 +511,19 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(settings.includes('"/api/v1/me/banner"'), "settings uploads banner");
   assert.ok(settings.includes("1920x480"), "banner size guide shown");
   assert.ok(settings.includes("bannerDraft"), "banner preview before save");
+  // Public profile variant A: Pesan/Hadiah icon-only on HP
+  // (44px, full aria-label), icon+label on desktop; Ikuti labelled.
+  assert.ok(pubProfile.includes("iconOnlyMobile"), "gift icon-only on HP");
+  assert.ok(pubProfile.includes('aria-label={t["chat.message"]}'), "message full aria-label");
+  assert.ok(pubProfile.includes("order-2 h-11 w-11"), "message 44px icon target HP");
+  assert.ok(pubProfile.includes("order-3 h-11 w-11"), "gift 44px icon target HP");
+  assert.ok(pubProfile.includes("order-1 min-w-0 flex-1"), "follow primary labelled row");
+  const giftBtn = read("components/GiftButton.tsx");
+  assert.ok(giftBtn.includes('"hidden sm:inline"'), "gift label desktop only");
+  // Dropdown profile stats bar (Karya|Suka|Pengikut, real /me stats).
+  assert.ok(shell.includes("user.stats.novels"), "dropdown stats novels");
+  assert.ok(shell.includes("user.stats.likes"), "dropdown stats likes");
+  assert.ok(shell.includes("user.stats.followers"), "dropdown stats followers");
   const chat = read("components/ChatBadgeLink.tsx");
   assert.ok(chat.includes("min-[380px]:inline-flex"), "chat icon waits for room");
 });
