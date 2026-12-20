@@ -28,3 +28,10 @@ test("held coins shown separately only when non-zero", () => {
   assert.match(payout, /summary\.earnedFrozen/);
   assert.match(payout, /summary\.holdingCoins > 0/);
 });
+
+test("coins copy concise: no long subtitle, detail collapsible", () => {
+  assert.ok(!coins.includes('t["cn.subtitle"]'));
+  assert.match(payout, /<details/);
+  assert.match(payout, /payout\.details/);
+  assert.ok(!payout.includes('className="aks-meta mt-1 max-w-2xl leading-6"'));
+});

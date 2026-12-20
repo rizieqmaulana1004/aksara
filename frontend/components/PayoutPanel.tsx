@@ -234,7 +234,7 @@ export function PayoutPanel({
   }
 
   const st = summary.settings;
-  const stats: { label: string; value: string; hint?: string }[] = [
+  const stats: { label: string; value: string; hint?: string; note?: string }[] = [
     {
       label: t["payout.available"],
       value: `${formatCount(summary.availableCoins, lang)} ${t.coins} · ${formatIdr(summary.availableIdr, lang)}`,
@@ -248,16 +248,15 @@ export function PayoutPanel({
     stats.push({
       label: t["payout.holding"],
       value: `${formatCount(summary.holdingCoins, lang)} ${t.coins}`,
-      hint:
-        t["payout.holdingHint"].replace("{days}", String(st.holdDays)) +
-        (summary.nextMatureAt
-          ? ` ${t["payout.nextMature"].replace(
-              "{date}",
-              new Date(summary.nextMatureAt).toLocaleDateString(
-                lang === "en" ? "en-GB" : "id-ID",
-              ),
-            )}`
-          : ""),
+      hint: t["payout.holdingHint"].replace("{days}", String(st.holdDays)),
+      note: summary.nextMatureAt
+        ? t["payout.nextMature"].replace(
+            "{date}",
+            new Date(summary.nextMatureAt).toLocaleDateString(
+              lang === "en" ? "en-GB" : "id-ID",
+            ),
+          )
+        : undefined,
     });
   }
   if (summary.pendingReviewCoins > 0) {
@@ -300,10 +299,7 @@ export function PayoutPanel({
   return (
     <section aria-label={t["payout.title"]} className={embedded ? sectionClass : "mt-10"}>
       <h3 className={headingClass}>{t["payout.title"]}</h3>
-      <p className="aks-meta mt-1 max-w-2xl leading-6">
-        {t["payout.subtitle"]}
-      </p>
-      <p className="mt-2 text-sm font-semibold text-ice-deep dark:text-ice-bright">
+      <p className="mt-1 text-sm font-semibold text-ice-deep dark:text-ice-bright">
         {t["payout.rate"].replace(
           "{amount}",
           formatIdr(st.rateIdrPerCoin, lang),
@@ -314,17 +310,19 @@ export function PayoutPanel({
 
       <dl className="mt-4 grid max-w-2xl gap-2.5 rounded-2xl border border-ink/10 bg-white p-4 shadow-card dark:border-white/10 dark:bg-graphite-surface sm:p-5">
         {stats.map((stat) => (
-          <div key={stat.label} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-            <dt className="text-sm text-ink/60 dark:text-white/60">{stat.label}</dt>
+          <div key={stat.label} title={stat.hint} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+            <dt className="text-sm text-ink/60 dark:text-white/60">
+              {stat.label}
+              {stat.note && <span className="aks-meta"> · {stat.note}</span>}
+            </dt>
             <dd className="text-sm font-bold tabular-nums text-ink dark:text-white">{stat.value}</dd>
-            {stat.hint && (
-              <dd className="aks-meta w-full leading-5">
-                {stat.hint}
-              </dd>
-            )}
           </div>
         ))}
       </dl>
+      <details className="mt-2 max-w-2xl">
+        <summary className="aks-meta cursor-pointer font-semibold">{t["payout.details"]}</summary>
+        <p className="aks-meta mt-1 leading-5">{t["payout.subtitle"]} {t["payout.manualNote"]}</p>
+      </details>
 
       {summary.chargebackDebtCoins > 0 && (
         <div
@@ -456,8 +454,8 @@ export function PayoutPanel({
                     onChange={(e) => setAccountNameInput(e.target.value)}
                   />
                   {lockedAccountName && (
-                    <p id="payout-name-note" className="aks-meta mt-1 leading-5">
-                      {t["payout.accountNameLockedNote"]}
+                    <p id="payout-name-note" className="aks-meta mt-1" title={t["payout.accountNameLockedNote"]}>
+                      {t["payout.accountNameLockedShort"]}
                     </p>
                   )}
                 </div>
@@ -475,8 +473,8 @@ export function PayoutPanel({
                   value={destNumber}
                   onChange={(e) => setDestNumber(e.target.value)}
                 />
-                <p className="aks-meta mt-1 leading-5">
-                  {t["payout.destinationHint"]}
+                <p className="aks-meta mt-1" title={t["payout.destinationHint"]}>
+                  {t["payout.destinationHintShort"]}
                 </p>
               </div>
               {destination && (
@@ -507,7 +505,6 @@ export function PayoutPanel({
               })}
             </p>
           )}
-          <p className="aks-meta text-center leading-5 sm:text-left">{t["payout.manualNote"]}</p>
         </form>
       )}
 

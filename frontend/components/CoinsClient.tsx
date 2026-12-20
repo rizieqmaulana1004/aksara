@@ -773,9 +773,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
         <h1 className="aks-page-title mt-1">
           {isEvents ? t["ev.title"] : t["cn.title"]}
         </h1>
-        <p className="aks-page-sub">
-          {isEvents ? t["ev.subtitle"] : t["cn.subtitle"]}
-        </p>
+        {isEvents && <p className="aks-page-sub">{t["ev.subtitle"]}</p>}
       </div>
 
       {isEvents ? (
@@ -829,11 +827,14 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
             )}
           </p>
           {held && (held.holding > 0 || held.review > 0 || held.frozen) && (
-            <p className="mt-2 text-[13px] leading-5 text-ice-soft">
-              <strong className="text-white">{`${t["cn.heldCoins"]}: ${formatCount(held.holding + held.review, lang)}`}</strong>
-              {held.holding > 0 && ` · ${t["payout.holdingHint"].replace("{days}", String(held.holdDays))}${held.nextMatureAt ? ` ${t["payout.nextMature"].replace("{date}", formatDate(held.nextMatureAt, lang))}` : ""}`}
-              {held.review > 0 && ` · ${t["payout.heldReview"]}: ${formatCount(held.review, lang)}`}
-              {held.frozen && ` · ${t["payout.heldFrozen"]}`}
+            <p
+              className="mt-2 text-[13px] leading-5 text-ice-soft tabular-nums"
+              title={held.holding > 0 ? t["payout.holdingHint"].replace("{days}", String(held.holdDays)) : undefined}
+            >
+              <strong className="text-white">{`${t["cn.heldCoins"]} ${formatCount(held.holding + held.review, lang)}`}</strong>
+              {held.holding > 0 && held.nextMatureAt && ` · ${t["payout.nextMature"].replace("{date}", formatDate(held.nextMatureAt, lang))}`}
+              {held.review > 0 && ` · ${t["payout.heldReviewShort"]} ${formatCount(held.review, lang)}`}
+              {held.frozen && ` · ${t["payout.heldFrozenShort"]}`}
             </p>
           )}
         </div>
