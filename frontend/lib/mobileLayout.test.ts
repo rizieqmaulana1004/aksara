@@ -427,7 +427,8 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
     "Perpustakaan not duplicated in profile menu",
   );
   // Footer varian A minimal (Rizieq, 2026-12-20): satu baris
-  // Tentang/Panduan/Hubungi kami/Studio, tanpa kolom sitemap.
+  // Tentang/Panduan/Hubungi kami/Studio/Legal, tanpa kolom
+  // sitemap dan tanpa deretan link legal terpisah.
   assert.ok(
     shell.includes('href: "/panduan#tentang"'),
     "footer Tentang link missing",
@@ -443,6 +444,14 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio+Pekerjaan in profile 
   assert.ok(
     shell.includes('{ href: "/studio", label: t.navStudio }'),
     "footer Studio link missing",
+  );
+  assert.ok(
+    shell.includes('{ href: "/legal", label: "Legal" }'),
+    "footer single Legal link missing",
+  );
+  assert.ok(
+    !shell.includes('<LegalLinks className="mt-1" />'),
+    "footer legal link row removed",
   );
   assert.ok(
     !shell.includes('{ href: "/acara", label: t.navEvent }'),

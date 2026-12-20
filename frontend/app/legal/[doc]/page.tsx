@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { LegalPage } from "@/components/LegalPage";
-import { LEGAL_CONTENT, LEGAL_DOCS, isLegalDocId } from "@/lib/legalContent";
-import { serverLanguage } from "@/lib/pageTitle";
+import { notFound, redirect } from "next/navigation";
+import { LEGAL_DOCS, isLegalDocId } from "@/lib/legalContent";
 
 export function generateStaticParams() {
   return LEGAL_DOCS.map((doc) => ({ doc }));
@@ -12,22 +9,11 @@ interface LegalPageProps {
   params: Promise<{ doc: string }>;
 }
 
-export async function generateMetadata({
-  params,
-}: LegalPageProps): Promise<Metadata> {
-  const { doc } = await params;
-  if (!isLegalDocId(doc)) return { title: "Novelovia" };
-  const lang = await serverLanguage();
-  const title = LEGAL_CONTENT[lang][doc].title;
-  return {
-    title: `${title} — Novelovia`,
-    description: LEGAL_CONTENT[lang][doc].intro.slice(0, 200),
-    alternates: { canonical: `/legal/${doc}` },
-  };
-}
-
+// Deep-link lama (/legal/terms, /legal/privacy, dst.) tetap
+// jalan: semua dokumen kini satu halaman /legal, jadi redirect
+// ke bagian dokumennya dan accordion-nya terbuka otomatis.
 export default async function LegalDocPage({ params }: LegalPageProps) {
   const { doc } = await params;
   if (!isLegalDocId(doc)) notFound();
-  return <LegalPage doc={doc} />;
+  redirect(`/legal#${doc}`);
 }

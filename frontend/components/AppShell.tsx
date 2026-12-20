@@ -486,6 +486,9 @@ function SlimFooter() {
       label: lang === "id" ? "Hubungi kami" : "Contact us",
     },
     { href: "/studio", label: t.navStudio },
+    // Semua dokumen legal masuk satu halaman /legal; footer
+    // cukup satu link "Legal" (Rizieq, 2026-12-20).
+    { href: "/legal", label: "Legal" },
   ];
   const linkClass =
     "inline-flex min-h-[44px] items-center px-1 text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright";
@@ -522,10 +525,9 @@ function SlimFooter() {
             ),
           )}
         </nav>
-        <div className="mt-4 text-center text-[13px] text-ink/55 dark:text-white/55">
-          <p>{`© ${year} Novelovia`}</p>
-          <LegalLinks className="mt-1" />
-        </div>
+        <p className="mt-4 text-center text-[13px] text-ink/55 dark:text-white/55">
+          {`© ${year} Novelovia`}
+        </p>
         {/* Anti-scraper honeypot: invisible and unfocusable for
             humans; only a crawler following every link hits it, and
             the API flags the account/IP. Plain <a> on purpose —

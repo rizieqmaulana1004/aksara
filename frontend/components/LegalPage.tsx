@@ -1,18 +1,22 @@
 "use client";
 
-// Legal document renderer + footer link set. Flat editorial layout:
-// sticky section index rail + prose column, hairline rules. No
-// "draft" banner on the public page — the honest, standard notice
-// is that the document can be updated and the version shown here
-// is the one in force.
+// Legal: satu halaman /legal memuat semua dokumen (Syarat
+// Layanan, Kebijakan Privasi, DMCA & Hak Cipta, Pedoman
+// Komunitas) sebagai accordion — footer cukup satu link
+// "Legal" (Rizieq, 2026-12-20), bukan deretan link legal.
+// Deep-link lama /legal/<doc> redirect ke /legal#<doc> dan
+// accordion dokumen itu terbuka otomatis. Isi dokumen utuh
+// dari legalContent; versi yang tampil adalah yang berlaku.
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useI18n, type Dict } from "@/lib/i18n";
 import { PageHeader } from "@/components/UiPrimitives";
 import {
   LEGAL_CONTENT,
   LEGAL_DOCS,
   LEGAL_UPDATED,
+  isLegalDocId,
   type LegalDocId,
 } from "@/lib/legalContent";
 
@@ -24,170 +28,140 @@ const DOC_LABEL_KEY: Record<LegalDocId, keyof Dict> = {
 };
 
 /**
- * Footer legal links. Integration point: AppShell's SlimFooter
- * (components/AppShell.tsx) — render <LegalLinks /> in its bottom
- * row next to the copyright line. Kept as its own component so the
- * shell owner can drop it in without touching this batch's files.
+ * Satu link "Legal" untuk footer ramping (staff/reader).
+ * Footer utama memasukkan link yang sama ke baris link-nya.
  */
 export function LegalLinks({ className = "" }: { className?: string }) {
-  const { t } = useI18n();
+  const { lang } = useI18n();
   return (
-    <nav aria-label={t.legalTerms} className={className}>
-      <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-        {LEGAL_DOCS.map((doc) => (
-          <li key={doc}>
-            <Link
-              href={`/legal/${doc}`}
-              className="inline-flex min-h-[40px] items-center text-[13px] text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright"
-            >
-              {String(t[DOC_LABEL_KEY[doc]])}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <Link
+      href="/legal"
+      aria-label={lang === "en" ? "Legal documents" : "Dokumen hukum"}
+      className={`inline-flex min-h-[40px] items-center text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright ${className}`}
+    >
+      Legal
+    </Link>
   );
 }
 
 /**
- * Legal index (/legal): every document in one ruled list instead of
- * footer-only discovery (audit 2026-12-16). Same archetype as the
- * guides: PageHeader + hairline rows, 40px+ targets.
+ * Halaman Legal (/legal): semua dokumen dalam satu accordion.
+ * Dokumen pertama terbuka; hash #terms/#privacy/#dmca/#community
+ * (termasuk redirect deep-link lama) membuka dokumen tujuannya.
  */
 export function LegalIndex() {
   const { t, lang } = useI18n();
   const id = lang !== "en";
+  const [open, setOpen] = useState<LegalDocId | "">(LEGAL_DOCS[0]);
+
+  useEffect(() => {
+    const applyHash = () => {
+      const hash = window.location.hash.replace(/^#/, "");
+      if (!isLegalDocId(hash)) return;
+      setOpen(hash);
+      // Tunggu accordion terbuka sebelum scroll ke bagiannya.
+      requestAnimationFrame(() => {
+        document
+          .getElementById(`legal-${hash}`)
+          ?.scrollIntoView({ block: "start" });
+      });
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, []);
+
+  const toggle = (doc: LegalDocId) => {
+    const next = open === doc ? null : doc;
+    if (next) {
+      setOpen(next);
+      window.history.replaceState(null, "", `#${next}`);
+    } else {
+      // Semua tertutup boleh; hash dibersihkan supaya refresh
+      // tidak membuka lagi dokumen yang baru ditutup.
+      setOpen("");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  };
+
   return (
     <div className="py-8 sm:py-12">
       <PageHeader
-        title={id ? "Dokumen Hukum" : "Legal Documents"}
+        title="Legal"
         sub={
           id
-            ? "Syarat, privasi, hak cipta, dan pedoman komunitas Novelovia — versi yang tampil di halaman ini adalah yang sedang berlaku."
-            : "Novelovia's terms, privacy, copyright, and community rules — the version shown here is the one currently in force."
+            ? "Syarat Layanan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas Novelovia — versi yang tampil di halaman ini adalah yang sedang berlaku."
+            : "Novelovia's Terms of Service, Privacy Policy, DMCA & Copyright, and Community Guidelines — the version shown here is the one currently in force."
         }
       />
-      <ol className="mt-2">
+      <div className="mt-2">
         {LEGAL_DOCS.map((doc, i) => {
           const document_ = LEGAL_CONTENT[lang][doc];
+          const isOpen = open === doc;
           return (
-            <li
+            <section
               key={doc}
-              className="border-b border-ink/[0.07] dark:border-white/[0.07]"
+              id={`legal-${doc}`}
+              className="scroll-mt-24 border-b border-ink/[0.07] dark:border-white/[0.07]"
             >
-              <Link
-                href={`/legal/${doc}`}
-                className="group flex min-h-[40px] items-baseline gap-4 px-1 py-5 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
-              >
-                <span
-                  aria-hidden="true"
-                  className="shrink-0 text-[13px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
+              <h2>
+                <button
+                  type="button"
+                  onClick={() => toggle(doc)}
+                  aria-expanded={isOpen}
+                  aria-controls={`legal-panel-${doc}`}
+                  className="group flex min-h-[44px] w-full items-baseline gap-4 px-1 py-5 text-left transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
                 >
-                  {`${String(i + 1).padStart(2, "0")} `}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-reader text-[22px] font-bold leading-tight text-ink underline-offset-4 group-hover:underline dark:text-white">
-                    {`${String(t[DOC_LABEL_KEY[doc]])} `}
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 text-[13px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
+                  >
+                    {String(i + 1).padStart(2, "0")}
                   </span>
-                  <span className="aks-meta mt-1 block max-w-2xl">
-                    {`${document_.intro} `}
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-reader text-[22px] font-bold leading-tight text-ink underline-offset-4 group-hover:underline dark:text-white">
+                      {String(t[DOC_LABEL_KEY[doc]])}
+                    </span>
+                    <span className="aks-caption mt-1 block tabular-nums">
+                      {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
+                    </span>
                   </span>
-                  <span className="aks-caption mt-2 block tabular-nums">
-                    {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
+                  <span
+                    aria-hidden="true"
+                    className={`shrink-0 text-ink/40 transition-transform dark:text-white/40 ${isOpen ? "rotate-180" : ""}`}
+                  >
+                    ⌄
                   </span>
-                </span>
-                <span aria-hidden="true" className="shrink-0 text-ink/40 transition group-hover:text-ice-deep dark:text-white/40 dark:group-hover:text-ice-bright">{" →"}</span>
-              </Link>
-            </li>
+                </button>
+              </h2>
+              {isOpen && (
+                <div
+                  id={`legal-panel-${doc}`}
+                  className="max-w-3xl px-1 pb-8 sm:pl-10"
+                >
+                  <p className="font-reader text-[17px] leading-[1.75] text-ink/90 dark:text-white/90">
+                    {document_.intro}
+                  </p>
+                  {document_.sections.map((section) => (
+                    <div key={section.heading} className="mt-8">
+                      <h3 className="aks-section-title border-t border-ink/10 pt-5 dark:border-white/10">
+                        {section.heading}
+                      </h3>
+                      {section.paragraphs.map((paragraph, j) => (
+                        <p
+                          key={j}
+                          className="mt-3 text-[15px] leading-[1.8] text-ink/85 dark:text-white/85"
+                        >
+                          {paragraph}
+                        </p>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           );
         })}
-      </ol>
-    </div>
-  );
-}
-
-export function LegalPage({ doc }: { doc: LegalDocId }) {
-  const { t, lang } = useI18n();
-  const document_ = LEGAL_CONTENT[lang][doc];
-  return (
-    <div className="grid gap-10 pb-6 pt-8 sm:pt-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-14">
-      {/* Section index: fills the left rail on desktop instead of
-          one narrow column floating in a wide page; on phones it
-          collapses to a two-column index above the text. */}
-      <nav
-        aria-label={document_.title}
-        className="lg:sticky lg:top-24 lg:self-start"
-      >
-        <p className="aks-stat-label">
-          {lang === "en" ? "Contents" : "Daftar isi"}
-        </p>
-        <ol className="mt-3 grid grid-cols-2 gap-x-6 border-t border-ink/10 dark:border-white/10 lg:grid-cols-1">
-          {document_.sections.map((section, i) => (
-            <li
-              key={section.heading}
-              className="border-b border-ink/[0.07] dark:border-white/[0.07]"
-            >
-              <a
-                href={`#bagian-${i + 1}`}
-                className="group flex min-h-[40px] items-baseline gap-2.5 px-1 py-2 text-sm font-medium text-ink/75 transition-colors hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/[0.04] dark:hover:text-ice-bright"
-              >
-                <span
-                  aria-hidden="true"
-                  className="shrink-0 text-xs font-semibold tabular-nums text-ink/40 dark:text-white/40"
-                >
-                  {`${String(i + 1).padStart(2, "0")} `}
-                </span>
-                <span className="min-w-0 break-words underline-offset-4 group-hover:underline">
-                  {section.heading}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ol>
-        <div className="mt-6 hidden lg:block">
-          <LegalLinks />
-        </div>
-      </nav>
-
-      <div className="min-w-0 max-w-3xl">
-        <PageHeader
-          title={document_.title}
-          backHref="/legal"
-          backLabel={lang === "en" ? "Legal Documents" : "Dokumen Hukum"}
-          sub={
-            <>
-              <span className="tabular-nums">
-                {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
-              </span>
-              <span className="mt-1 block max-w-xl">
-                {lang === "en"
-                  ? "This document may be updated from time to time; the version shown on this page is the one currently in force."
-                  : "Dokumen ini dapat diperbarui dari waktu ke waktu; versi yang tampil di halaman ini adalah yang sedang berlaku."}
-              </span>
-            </>
-          }
-        />
-        <p className="mt-6 font-reader text-[18px] leading-[1.75] text-ink/90 dark:border-white/10 dark:text-white/90">
-          {document_.intro}
-        </p>
-        {document_.sections.map((section, i) => (
-          <section key={section.heading} id={`bagian-${i + 1}`} className="mt-10 scroll-mt-24">
-            <h2 className="aks-section-title border-t border-ink/10 pt-6 dark:border-white/10">
-              {section.heading}
-            </h2>
-            {section.paragraphs.map((paragraph, j) => (
-              <p
-                key={j}
-                className="mt-3 text-[15px] leading-[1.8] text-ink/85 dark:text-white/85"
-              >
-                {paragraph}
-              </p>
-            ))}
-          </section>
-        ))}
-        <div className="mt-12 border-t border-ink/10 pt-5 dark:border-white/10 lg:hidden">
-          <LegalLinks />
-        </div>
       </div>
     </div>
   );
