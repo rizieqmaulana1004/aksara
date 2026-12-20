@@ -274,11 +274,29 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 		t.Fatalf("orphan decide: %d %s", res.status, res.raw)
 	}
 
+	// Security regression: the guest editor only sees the live body,
+	// so a sentence that exists only in the author's unpublished
+	// pending draft must not be anchorable — otherwise the
+	// anchor_not_found oracle would leak the pending draft's content.
+	if res := do(t, "POST", suggestPath(slug, ch1), editorToken, map[string]any{
+		"quoted_text":      "Angin laut menyelinap masuk perlahan.",
+		"replacement_text": "Angin laut menyelinap masuk dengan perlahan.",
+	}); res.status != 400 || res.body["error"] != "anchor_not_found" {
+		t.Fatalf("pending-only anchor: %d %s, want 400 anchor_not_found", res.status, res.raw)
+	}
+	// The author discards the pending draft, so the effective body
+	// is the live body1 again before the accept-all setup.
+	if res := do(t, "DELETE",
+		"/api/v1/author/novels/"+slug+"/chapters/1/pending-edit",
+		authorToken, nil); res.status != 200 {
+		t.Fatalf("discard pending edit: %d %s", res.status, res.raw)
+	}
+
 	// Accept-all: three applicable + one duplicate that orphans after
 	// its twin applies + the author's chapter-2 suggestion; the
 	// pending comment is skipped, not decided.
 	propose(t, editorToken, slug, ch1, map[string]any{
-		"quoted_text":      "Angin laut menyelinap masuk perlahan.",
+		"quoted_text":      "Angin laut masuk perlahan.",
 		"replacement_text": "Angin laut menyelinap masuk dengan perlahan.",
 	})
 	propose(t, editorToken, slug, ch1, map[string]any{
