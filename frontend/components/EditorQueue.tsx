@@ -32,6 +32,10 @@ export function EditorQueue({
   const [handoverBusy, setHandoverBusy] = useState<string | null>(null);
   const [handoverError, setHandoverError] = useState("");
   const [handoverDone, setHandoverDone] = useState<ReadonlySet<string>>(new Set());
+  // Long queues used to truncate silently at 40 rows — chapters
+  // past the cut were unreachable from the queue with no sign.
+  const [showAll, setShowAll] = useState(false);
+  const visibleItems = showAll ? items : items.slice(0, 40);
   if (items.length === 0) {
     return (
       <EmptyState
@@ -62,10 +66,10 @@ export function EditorQueue({
   return (
     <>
     {handoverError && (
-      <p role="alert" className="mb-3 text-sm font-semibold text-red-700 dark:text-red-300">{handoverError}</p>
+      <p role="alert" className="aks-popover mb-3 rounded-full border border-danger/25 bg-danger-soft/80 px-4 py-2.5 text-sm font-semibold text-danger backdrop-blur dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">{handoverError}</p>
     )}
-    <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-      {items.slice(0, 40).map((item) => {
+    <ul className="aks-stagger aks-stagger-in divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
+      {visibleItems.map((item) => {
         const review = item.book.editorReviews.find(
           (r) => r.chapterNumber === item.chapter.number,
         );
@@ -89,7 +93,7 @@ export function EditorQueue({
               <span
                 className={
                   item.state === "revision"
-                    ? "font-semibold text-red-700 dark:text-red-300"
+                    ? "font-semibold text-danger dark:text-danger-bright"
                     : "font-semibold text-ice-deep dark:text-ice-bright"
                 }
               >
@@ -107,8 +111,8 @@ export function EditorQueue({
                 </span>
               )}
               {item.deadlineAt && (
-                <span className={item.overdue ? "font-semibold text-red-700 dark:text-red-300" : ""}>
-                  {`${t["estudio.deadline"]} ${formatDate(item.deadlineAt, lang)}${item.deadlineSource === "local" ? ` (${t["estudio.deadlineLocal"]})` : ""}${item.overdue ? ` · ${t["estudio.overdue"]}` : item.dueInDays !== null ? ` · ${item.dueInDays} ${t["estudio.daysLeft"]}` : ""}`}
+                <span className={item.overdue ? "font-semibold text-danger dark:text-danger-bright" : ""}>
+                  {`${t["estudio.deadline"]} ${formatDate(item.deadlineAt, lang)}${item.deadlineSource === "local" ? ` (${t["estudio.deadlineLocal"]})` : ""}${item.overdue ? ` · ${t["estudio.overdue"]}` : item.dueInDays === 0 ? ` · ${L("tenggat hari ini", "due today")}` : item.dueInDays !== null && item.dueInDays > 0 ? ` · ${item.dueInDays} ${t["estudio.daysLeft"]}` : ""}`}
                 </span>
               )}
               <span>
@@ -194,6 +198,26 @@ export function EditorQueue({
         );
       })}
     </ul>
+    {items.length > 40 && (
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <p className="aks-meta font-semibold tabular-nums">
+          {L(
+            `Menampilkan ${visibleItems.length} dari ${items.length} bab antrean.`,
+            `Showing ${visibleItems.length} of ${items.length} queued chapters.`,
+          )}
+        </p>
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          aria-expanded={showAll}
+          onClick={() => setShowAll((v) => !v)}
+        >
+          {showAll
+            ? L("Tampilkan Lebih Sedikit", "Show Fewer")
+            : L("Tampilkan Semua", "Show All")}
+        </button>
+      </div>
+    )}
     </>
   );
 }

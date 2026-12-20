@@ -11,7 +11,7 @@ import { NovelCard } from "@/components/NovelCard";
 import { ReadingListsSection } from "@/components/ReadingLists";
 import { useAuth } from "@/lib/auth";
 import { formatChapterTitle } from "@/lib/formatChapter";
-import { useI18n } from "@/lib/i18n";
+import { formatCount, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 
 // Same column rhythm as the homepage grids (3 / 4 / 5) so covers sit
@@ -51,7 +51,9 @@ export function LibraryClient() {
         )
       : [...entries];
     if (sort === "title") {
-      filtered.sort((a, b) => a.novel.title.localeCompare(b.novel.title));
+      filtered.sort((a, b) =>
+        a.novel.title.localeCompare(b.novel.title, lang === "id" ? "id-ID" : "en-US"),
+      );
     } else if (sort === "progress") {
       filtered.sort(
         (a, b) =>
@@ -64,7 +66,7 @@ export function LibraryClient() {
       filtered.sort((a, b) => stamp(b) - stamp(a));
     }
     return filtered;
-  }, [entries, query, sort]);
+  }, [entries, query, sort, lang]);
 
   // The provider cache loads once per session; visiting /library is
   // the moment to reconcile it (novels read/auto-saved since, or on
@@ -95,7 +97,7 @@ export function LibraryClient() {
           <div aria-hidden="true" className={gridClass}>
             {Array.from({ length: 10 }).map((_, i) => (
               <div key={i} className={i >= 8 ? "hidden lg:block" : i >= 4 ? "hidden sm:block" : undefined}>
-                <div className="aks-skeleton aspect-[3/4] w-full" />
+                <div className="aks-skeleton aspect-[2/3] w-full" />
                 <div className="aks-skeleton mt-3 h-4 w-3/4" />
               </div>
             ))}
@@ -186,11 +188,13 @@ export function LibraryClient() {
       ) : entries !== null ? (
         <>
           <p className="aks-meta mt-6 tabular-nums">
-            {t.libraryCount.replace("{count}", String(entries.length))}
+            {t.libraryCount.replace("{count}", formatCount(entries.length, lang))}
           </p>
           {entries.length > 4 && (
             <div className="mt-4 flex gap-2">
               <input
+                type="search"
+                autoComplete="off"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={

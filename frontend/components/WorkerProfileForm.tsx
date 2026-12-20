@@ -94,7 +94,7 @@ export function WorkerProfileForm({
         )}
       </p>
       {loadError && (
-        <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger-soft0/10 dark:text-danger-bright">
+        <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
           {t.hubProfileLoadError}
         </p>
       )}

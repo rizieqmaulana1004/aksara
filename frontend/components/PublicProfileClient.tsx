@@ -31,6 +31,7 @@ import { useStudioHost } from "@/components/useStudioHost";
 import {
   formatCount,
   formatDecimal,
+  genreLabel,
   useI18n,
   type Dict,
   type UiLanguage,
@@ -57,19 +58,6 @@ const CAPABILITY_LABEL_KEY: Record<string, keyof Dict> = {
   reader: "roleReader",
   admin: "roleAdmin",
   super_admin: "roleSuperAdmin",
-};
-
-const GENRE_LABEL_KEY: Record<string, keyof Dict> = {
-  romance: "genreRomance",
-  mystery: "genreMystery",
-  historical: "genreHistorical",
-  contemporary: "genreContemporary",
-  fantasy: "genreFantasy",
-  "science-fiction": "genreScienceFiction",
-  thriller: "genreThriller",
-  horror: "genreHorror",
-  comedy: "genreComedy",
-  drama: "genreDrama",
 };
 
 const HIREABLE = ["editor", "translator", "voice_over", "illustrator"];
@@ -255,7 +243,10 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [userId, user, authLoading]);
+    // user?.id, not the user object: a balance/roles refresh for
+    // the same account must not refetch + flash the skeleton.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, user?.id, authLoading]);
 
   useEffect(() => {
     if (profile) {
@@ -405,7 +396,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                         setDeleteState("idle");
                         setDeleteOpen(true);
                       }}
-                      className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left text-sm font-semibold text-danger transition-colors hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger-soft0/10"
+                      className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left text-sm font-semibold text-danger transition-colors hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10"
                     >
                       {t.deleteAccount}
                     </button>
@@ -948,9 +939,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         ) : (
           <ul className="mt-4 border-t border-ink/10 dark:border-white/10">
             {profile.novels.map((novel) => {
-              const genreKey = GENRE_LABEL_KEY[novel.genre];
               const meta = [
-                genreKey ? String(t[genreKey]) : novel.genre,
+                genreLabel(t, novel.genre),
                 (novel.chapterCount === 1
                   ? t.profChapterCountOne
                   : t.profChapterCountMany
@@ -980,9 +970,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                       <NovelCover
                         title={novel.title}
                         author={profile.displayName}
-                        genre={
-                          genreKey ? String(t[genreKey]) : novel.genre
-                        }
+                        genre={genreLabel(t, novel.genre)}
                         coverUrl={novel.coverUrl || null}
                         coverTone=""
                         compact

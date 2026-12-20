@@ -215,7 +215,7 @@ export function EditorStudioClient({
     "checkers" | "termbase" | "search"
   >("checkers");
   const [earningsTab, setEarningsTab] = useState<
-    "statistik" | "analisis" | "forecast" | "portfolio"
+    "statistik" | "analisis" | "forecast"
   >("statistik");
   const [earningsSeries, setEarningsSeries] =
     useState<EarningsSeries | null>(null);
@@ -231,6 +231,10 @@ export function EditorStudioClient({
   >([]);
 
   useEffect(() => {
+    if (!user) {
+      setStudioNotifications([]);
+      return;
+    }
     fetchNotifications()
       .then(({ notifications }) =>
         setStudioNotifications(
@@ -242,7 +246,7 @@ export function EditorStudioClient({
         ),
       )
       .catch(() => setStudioNotifications([]));
-  }, []);
+  }, [user?.id]);
 
   // Forecast inputs (assumptions, labelled as such).
   const [forecastUnlocks, setForecastUnlocks] = useState(500);
@@ -486,7 +490,16 @@ export function EditorStudioClient({
         const local = readLocal<unknown>(
           `novelovia:styleGuide:${user.id}:${slug}`,
         );
-        const parsed = local ? parseStyleGuide(local) : null;
+        // saveGuide mirrors to studio-tools; read it back so the
+        // guide survives a device/browser change (server wins,
+        // local imports once — same rule as dictionary/deadlines).
+        const synced = await syncStudioTool<unknown>(
+          "style_guide",
+          local,
+          slug,
+        );
+        if (cancelled) return;
+        const parsed = synced ? parseStyleGuide(synced) : null;
         loaded =
           parsed && parsed.ok
             ? parsed.guide
@@ -560,9 +573,12 @@ export function EditorStudioClient({
     chapter: EditorDashboardChapter,
   ) => {
     setOpeningId(chapter.id);
+    // Fresh body first: the checker cache can be stale after the
+    // writer edits, and stale text makes every anchor miss.
     const body =
+      (await fetchBodyFor(target, chapter)) ??
       bodies.find((b) => b.id === chapter.id)?.body ??
-      (await fetchBodyFor(target, chapter));
+      null;
     setOpeningId(null);
     if (body === null) {
       setNotice(
@@ -589,8 +605,9 @@ export function EditorStudioClient({
     }
     setOpeningId(chapter.id);
     const body =
+      (await fetchBodyFor(target, chapter)) ??
       bodies.find((b) => b.id === chapter.id)?.body ??
-      (await fetchBodyFor(target, chapter));
+      null;
     setOpeningId(null);
     if (body === null) {
       setNotice(
@@ -657,16 +674,32 @@ export function EditorStudioClient({
   const openChecklist = (chapterId: string) => {
     setChecklistChapterId(chapterId);
     setWorkspaceTab("checklist");
-    const saved = user
+    const local = user
       ? readLocal<{ doneIds: string[]; notes: Record<string, string> }>(
           `novelovia:reviewChecklist:${user.id}:${chapterId}`,
         )
       : null;
-    let next = createReviewChecklist(chapterId, saved?.doneIds ?? []);
-    for (const [itemId, note] of Object.entries(saved?.notes ?? {})) {
-      next = setReviewItemNote(next, itemId, note);
+    const apply = (
+      saved: { doneIds: string[]; notes: Record<string, string> } | null,
+    ) => {
+      let next = createReviewChecklist(chapterId, saved?.doneIds ?? []);
+      for (const [itemId, note] of Object.entries(saved?.notes ?? {})) {
+        next = setReviewItemNote(next, itemId, note);
+      }
+      setChecklist(next);
+    };
+    apply(local);
+    // persistChecklist mirrors to studio-tools; read it back so
+    // progress survives a device change.
+    if (user) {
+      void syncStudioTool<{ doneIds: string[]; notes: Record<string, string> }>(
+        "checklist",
+        local,
+        chapterId,
+      ).then((value) => {
+        if (value) apply(value);
+      });
     }
-    setChecklist(next);
   };
   const persistChecklist = (next: ReviewChecklist) => {
     setChecklist(next);
@@ -825,6 +858,10 @@ export function EditorStudioClient({
   // the section never renders blank.
   const effectiveQueueTab =
     queueTab === "awaiting" && awaiting.length === 0 ? "queue" : queueTab;
+  const effectiveWorkspaceTab =
+    workspaceTab === "checklist" && !checklist ? "chapters" : workspaceTab;
+  const effectiveEarningsTab =
+    earningsTab === "forecast" && !book ? "statistik" : earningsTab;
   const sampleDiff =
     portfolio.sampleOriginal || portfolio.sampleEdited
       ? wordDiff(portfolio.sampleOriginal, portfolio.sampleEdited)
@@ -834,7 +871,7 @@ export function EditorStudioClient({
   // saran, pendapatan bulan ini — semua dari data nyata.
   const editorBooks = books.filter((b) => b.role === "editor");
   const homeBooks = editorBooks.length > 0 ? editorBooks : books;
-  const activeContracts = homeBooks.filter((b) => b.status === "active");
+  const activeContracts = books.filter((b) => b.status === "active");
   const homeStats = homeBooks.reduce(
     (acc, b) => ({
       proposed: acc.proposed + b.stats.proposed,
@@ -851,23 +888,41 @@ export function EditorStudioClient({
             100,
         )
       : null;
-  const queueItems = buildQueue(homeBooks, deadlines, new Date());
+  const queueItems = buildQueue(books, deadlines, new Date());
   const awaitingChapters = homeBooks.flatMap((b) =>
     scopedQueueChapters(b)
       .filter((c) => c.myPendingSuggestions > 0)
       .map((c) => ({ book: b, chapter: c })),
   );
-  const earningsCategory = roleFilter === "translator" ? "translator" : "editor";
-  const monthPrefix = new Date().toISOString().slice(0, 7);
+  const earningsValue = (pt: { byCategory: Record<string, number> }) =>
+    roleFilter === "translator"
+      ? (pt.byCategory.translator ?? 0)
+      : (pt.byCategory.editor ?? 0) + (pt.byCategory.translator ?? 0);
+  // Series dates are Asia/Jakarta days; a UTC month prefix put
+  // early-morning WIB earnings in the wrong month.
+  const monthParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: earningsSeries?.timezone ?? "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const monthPrefix = `${monthParts.find((part) => part.type === "year")?.value ?? ""}-${monthParts.find((part) => part.type === "month")?.value ?? ""}`;
   const monthEarnings = earningsSeries
     ? earningsSeries.points
         .filter((pt) => pt.date.startsWith(monthPrefix))
-        .reduce((sum, pt) => sum + pt.byCategory[earningsCategory], 0)
+        .reduce((sum, pt) => sum + earningsValue(pt), 0)
     : null;
   const series30 = earningsSeries ? earningsSeries.points.slice(-30) : [];
-  const seriesMax = Math.max(
-    1,
-    ...series30.map((pt) => pt.byCategory[earningsCategory]),
+  const seriesMax = Math.max(1, ...series30.map((pt) => earningsValue(pt)));
+  const series30Total = series30.reduce(
+    (sum, pt) => sum + earningsValue(pt),
+    0,
+  );
+  const bestDay = series30.reduce<{ date: string; value: number } | null>(
+    (best, pt) => {
+      const value = earningsValue(pt);
+      return !best || value > best.value ? { date: pt.date, value } : best;
+    },
+    null,
   );
 
   const termsLine = (b: EditorDashboardBook) => {
@@ -881,7 +936,7 @@ export function EditorStudioClient({
     parts.push(
       `${languageName(b.terms.sourceLanguage, lang)}${b.terms.targetLanguage ? ` → ${languageName(b.terms.targetLanguage, lang)}` : ""}`,
     );
-    parts.push(`${L("fee platform", "platform fee")} ${b.terms.platformFeePercent}%`);
+    parts.push(`${L("biaya platform", "platform fee")} ${b.terms.platformFeePercent}%`);
     return parts.join(" · ");
   };
 
@@ -938,7 +993,7 @@ export function EditorStudioClient({
         <ErrorBox message={error} onRetry={() => void load()} />
       )}
       {notice && (
-        <p role="status" className="mb-6 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 font-semibold text-ice-deep dark:border-ice dark:bg-ice/10 dark:text-ice-bright">
+        <p role="status" className="aks-popover mb-6 rounded-[24px] border border-ice-calm/40 bg-ice-soft/70 px-4 py-3 font-semibold text-ice-deep backdrop-blur dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright">
           {notice}
         </p>
       )}
@@ -987,10 +1042,10 @@ export function EditorStudioClient({
                 ? [{ key: "forecast" as const, label: L("Proyeksi", "Forecast") }]
                 : []),
             ]}
-            active={earningsTab}
+            active={effectiveEarningsTab}
             onChange={setEarningsTab}
           />
-          <StudioTabPanel idPrefix="editor-earnings" tabKey="statistik" active={earningsTab}>
+          <StudioTabPanel idPrefix="editor-earnings" tabKey="statistik" active={effectiveEarningsTab}>
             <div className="aks-page-in mt-5">
               <p className="aks-meta font-semibold">
                 {L(
@@ -1012,21 +1067,21 @@ export function EditorStudioClient({
                   series30.map((pt) => (
                     <div
                       key={pt.date}
-                      title={`${pt.date}: ${formatCount(pt.byCategory[earningsCategory], lang)} ${t.coins}`}
+                      title={`${pt.date}: ${formatCount(earningsValue(pt), lang)} ${t.coins}`}
                       className="min-w-0 flex-1 rounded-t-full bg-ice-calm/80 transition-all duration-500 dark:bg-ice/80"
                       style={{
-                        height: `${Math.max(4, (pt.byCategory[earningsCategory] / seriesMax) * 100)}%`,
+                        height: `${Math.max(4, (earningsValue(pt) / seriesMax) * 100)}%`,
                       }}
                     />
                   ))
                 )}
               </div>
-              <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
                   [L("Pendapatan bulan ini", "Earnings this month"), `${formatCount(monthEarnings ?? 0, lang)} ${t.coins}`],
-                  [L("Saran diterima", "Suggestions accepted"), formatCount(homeStats.accepted, lang)],
-                  [L("Saran ditolak", "Suggestions rejected"), formatCount(homeStats.rejected, lang)],
-                  [L("Tingkat diterima", "Acceptance rate"), acceptanceRate === null ? "—" : `${acceptanceRate}%`],
+                  [L("30 hari terakhir", "Last 30 days"), `${formatCount(series30Total, lang)} ${t.coins}`],
+                  [L("Rata-rata per hari", "Daily average"), `${formatCount(Math.round(series30Total / Math.max(1, series30.length)), lang)} ${t.coins}`],
+                  [L("Hari terbaik", "Best day"), bestDay && bestDay.value > 0 ? `${formatCount(bestDay.value, lang)} ${t.coins} · ${formatDate(`${bestDay.date}T12:00:00`, lang)}` : "—"],
                 ].map(([label, value]) => (
                   <div key={label} className="aks-card aks-card-pad-compact">
                     <p className="aks-stat-label">{label}</p>
@@ -1036,7 +1091,7 @@ export function EditorStudioClient({
               </div>
             </div>
           </StudioTabPanel>
-          <StudioTabPanel idPrefix="editor-earnings" tabKey="analisis" active={earningsTab}>
+          <StudioTabPanel idPrefix="editor-earnings" tabKey="analisis" active={effectiveEarningsTab}>
             <div className="aks-stagger aks-stagger-in mt-5 grid gap-3 md:grid-cols-2">
               {homeBooks.length === 0 ? (
                 <p className="aks-meta">{L("Belum ada naskah kontrak.", "No contracted manuscripts yet.")}</p>
@@ -1270,7 +1325,11 @@ export function EditorStudioClient({
                     <button
                       key={b.contractId}
                       type="button"
-                      onClick={() => setSelectedContract(b.contractId)}
+                      onClick={() => {
+                        setSelectedContract(b.contractId);
+                        setSection("workspace");
+                        setWorkspaceTab("chapters");
+                      }}
                       aria-pressed={book?.contractId === b.contractId}
                       className={`w-full border-l-[3px] py-4 pl-3 pr-1 text-left transition ${
                         book?.contractId === b.contractId
@@ -1279,7 +1338,7 @@ export function EditorStudioClient({
                       }`}
                     >
                       <span className="flex flex-wrap items-center gap-1.5">
-                        <StatusBadge label={b.role === "translator" ? "Translator" : "Editor"} tone="ice" />
+                        <StatusBadge label={b.role === "translator" ? L("Penerjemah", "Translator") : "Editor"} tone="ice" />
                         <StatusBadge label={contractStatusLabel(t, b.status as ContractStatus)} tone={contractStatusTone(b.status as ContractStatus)} />
                         {b.pendingSuggestions > 0 && (
                           <span className="aks-badge bg-[#fde047] text-navy-deeper">
@@ -1324,7 +1383,7 @@ export function EditorStudioClient({
               <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                 {awaiting.slice(0, 20).map(({ book: b, chapter: c }, awaitingIndex) => (
                   <li key={`${b.contractId}-${c.id}`} className="flex flex-wrap items-center gap-2 py-2.5">
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 w-full sm:w-auto sm:flex-1">
                       <span className="block truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
                         {`${b.novel.title} · ${c.number}. ${c.title}`}
                       </span>
@@ -1366,7 +1425,7 @@ export function EditorStudioClient({
                   },
                   { key: "work", label: t["estudio.wsTitle"] },
                   ...(checklist
-                    ? [{ key: "checklist" as const, label: "Checklist" }]
+                    ? [{ key: "checklist" as const, label: L("Daftar Periksa", "Checklist") }]
                     : []),
                   { key: "tools" as const, label: t["estudio.navTools"] },
                   {
@@ -1377,10 +1436,10 @@ export function EditorStudioClient({
                         : L("Catatan & Statistik", "Notes & Stats"),
                   },
                 ]}
-                active={workspaceTab}
+                active={effectiveWorkspaceTab}
                 onChange={setWorkspaceTab}
               />
-              <StudioTabPanel idPrefix="editor-workspace" tabKey="chapters" active={workspaceTab}>
+              <StudioTabPanel idPrefix="editor-workspace" tabKey="chapters" active={effectiveWorkspaceTab}>
               <StudioSection
                 title={`${L("Bab & Antrean Tenggat", "Chapters & Deadline Queue")} — ${book.sourceNovel?.title ?? book.novel.title}`}
                 subtitle={L(
@@ -1409,7 +1468,7 @@ export function EditorStudioClient({
                   <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                     {deadlineQueue.map(({ chapter: c, state, dueInDays }, chapterIndex) => (
                       <li key={c.id} className="flex flex-wrap items-center gap-2 py-2.5">
-                        <span className="min-w-0 flex-1">
+                        <span className="min-w-0 w-full sm:w-auto sm:flex-1">
                           <span className="block truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
                             {`${c.number}. ${c.title} `}
                           </span>
@@ -1441,7 +1500,7 @@ export function EditorStudioClient({
                         </label>
                         {book.role === "editor" && (
                           <button type="button" onClick={() => openChecklist(c.id)} className={ghostButtonClass}>
-                            Checklist
+                            {L("Daftar Periksa", "Checklist")}
                           </button>
                         )}
                         <button
@@ -1478,7 +1537,7 @@ export function EditorStudioClient({
               </StudioSection>
               </StudioTabPanel>
 
-              <StudioTabPanel idPrefix="editor-workspace" tabKey="work" active={workspaceTab}>
+              <StudioTabPanel idPrefix="editor-workspace" tabKey="work" active={effectiveWorkspaceTab}>
               {book.role === "translator" ? (
                 <TranslatorWorkbench
                   contractId={book.contractId}
@@ -1498,6 +1557,7 @@ export function EditorStudioClient({
                   <EditorWorkspace
                     book={workChapter.book}
                     chapter={workChapter.chapter}
+                    currentUserId={user.id}
                     body={workChapter.body}
                     terms={bookTerms}
                     onSubmitted={() => void load()}
@@ -1525,7 +1585,7 @@ export function EditorStudioClient({
               )}
               </StudioTabPanel>
               </div>
-              <div className={section === "workspace" && workspaceTab === "tools" ? "" : "hidden"}>
+              <div className={section === "workspace" && effectiveWorkspaceTab === "tools" ? "" : "hidden"}>
               <StudioSubTabs
                 idPrefix="editor-tools"
                 label={t["estudio.navTools"]}
@@ -1543,7 +1603,7 @@ export function EditorStudioClient({
               </div>
 
               <div className={section === "earnings" ? "" : "hidden"}>
-              <StudioTabPanel idPrefix="editor-earnings" tabKey="forecast" active={earningsTab}>
+              <StudioTabPanel idPrefix="editor-earnings" tabKey="forecast" active={effectiveEarningsTab}>
               {/* Earnings forecast */}
               <StudioSection
                 title={L("Proyeksi Penghasilan", "Earnings Forecast")}
@@ -1599,7 +1659,7 @@ export function EditorStudioClient({
               </div>
               <div className={section === "workspace" ? "" : "hidden"}>
               {/* Review checklist */}
-              <StudioTabPanel idPrefix="editor-workspace" tabKey="checklist" active={workspaceTab}>
+              <StudioTabPanel idPrefix="editor-workspace" tabKey="checklist" active={effectiveWorkspaceTab}>
               {checklist && checklistChapterId && (
                 <StudioSection
                   title={`${L("Daftar Periksa Tinjauan", "Review Checklist")} — ${book.chapters.find((c) => c.id === checklistChapterId)?.number ?? ""}. ${book.chapters.find((c) => c.id === checklistChapterId)?.title ?? ""}`}
@@ -1655,7 +1715,7 @@ export function EditorStudioClient({
               )}
               </StudioTabPanel>
               </div>
-              <div className={section === "workspace" && workspaceTab === "tools" ? "" : "hidden"}>
+              <div className={section === "workspace" && effectiveWorkspaceTab === "tools" ? "" : "hidden"}>
               <StudioTabPanel idPrefix="editor-tools" tabKey="checkers" active={toolsTab}>
               <ManuscriptCheck novelSlug={book.novel.slug} novelId={book.novel.id} novelTitle={book.novel.title} />
               {/* Checkers */}
@@ -2066,9 +2126,9 @@ export function EditorStudioClient({
                     seg.kind === "equal" ? (
                       <span key={i}>{seg.text}</span>
                     ) : seg.kind === "removed" ? (
-                      <del key={i} className="rounded-[3px] bg-red-200/70 px-px text-red-800 line-through dark:bg-red-500/25 dark:text-red-200">{seg.text}</del>
+                      <del key={i} className="rounded-[3px] bg-danger/70 px-px text-danger line-through dark:bg-danger/25 dark:text-danger-bright">{seg.text}</del>
                     ) : (
-                      <ins key={i} className="rounded-[3px] bg-emerald-200/80 px-px font-semibold text-emerald-900 no-underline dark:bg-emerald-400/25 dark:text-emerald-100">{seg.text}</ins>
+                      <ins key={i} className="rounded-[3px] bg-success/80 px-px font-semibold text-success no-underline dark:bg-success/25 dark:text-success-bright">{seg.text}</ins>
                     ),
                   )}
                 </p>
@@ -2082,7 +2142,7 @@ export function EditorStudioClient({
               Kerja sub-tab now, not its own top-level section. */}
           <div
             className={
-              section === "workspace" && workspaceTab === "panel"
+              section === "workspace" && effectiveWorkspaceTab === "panel"
                 ? ""
                 : "hidden"
             }
@@ -2201,7 +2261,7 @@ export function EditorStudioClient({
       {/* Suggestion mode overlay — same UI for editor/translator */}
       {openChapter && (
         <div
-          className="aks-fade-in fixed inset-0 z-[85] flex flex-col bg-white dark:bg-graphite"
+          className="aks-fade-in fixed inset-0 z-modal flex flex-col bg-white dark:bg-graphite"
           role="dialog"
           aria-modal="true"
           aria-label={L("Mode Saran", "Suggestion Mode")}

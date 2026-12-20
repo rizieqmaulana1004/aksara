@@ -16,7 +16,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useStudioHost } from "@/components/useStudioHost";
-import { relativeTime, useI18n } from "@/lib/i18n";
+import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
 import { notificationHref } from "@/lib/notificationHref";
 
 const CATEGORIES: NotificationCategory[] = [
@@ -185,7 +185,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
     out = fill(
       out,
       "{amount}",
-      amount === undefined ? "—" : String(amount),
+      amount === undefined ? "—" : formatCount(amount, lang),
     );
     out = fill(out, "{until}", until);
     out = fill(out, "{message}", message);
@@ -359,7 +359,11 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
               {items.map((n) => (
                 <li key={n.id}>
                   <Link
-                    href={creatorHref(notificationHref(n))}
+                    href={
+                      // Empty stored href must not dump a reader
+                      // notification into the Studio gate.
+                      n.href ? creatorHref(notificationHref(n)) : "/"
+                    }
                     onClick={async () => {
                       setOpen(false);
                       if (!n.read) {

@@ -14,6 +14,9 @@ import type { Novel } from "@/lib/mock";
 
 export interface RankingMetric {
   value: number;
+  /** Pre-formatted value (e.g. a 1-decimal rating "5,0"); falls
+   *  back to the compact count format. */
+  display?: string;
   /** Honest label for the metric, e.g. readersLabel. */
   label: string;
 }
@@ -77,7 +80,7 @@ export function RankingRow({
       </span>
       <span className="shrink-0 text-right">
         <span className="block text-sm font-bold tabular-nums text-ink dark:text-white">
-          {formatCount(m.value, lang)}
+          {m.display ?? formatCount(m.value, lang)}
         </span>
         <span className="aks-meta block">{m.label}</span>
       </span>
@@ -101,7 +104,7 @@ function PodiumSlot({
     <Link
       href={`/novel/${novel.id}`}
       aria-label={`#${rank} ${novel.title} — ${t.viewDetail}`}
-      className="group min-w-0 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice rounded-2xl"
+      className="group w-1/3 min-w-0 max-w-[13.5rem] shrink-0 rounded-2xl text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
     >
       <span
         className={`relative block overflow-hidden rounded-2xl border border-ink/10 shadow-[0_8px_22px_rgba(15,44,66,0.12)] dark:border-white/10 dark:shadow-none ${
@@ -146,7 +149,7 @@ function PodiumSlot({
         {novel.author.displayName}
       </span>
       <span className="aks-meta block tabular-nums">
-        {`${formatCount(m.value, lang)} ${m.label.toLowerCase()}`}
+        {`${m.display ?? formatCount(m.value, lang)} ${m.label.toLowerCase()}`}
       </span>
     </Link>
   );
@@ -168,7 +171,7 @@ export function RankingPodium({
   const rest = top.slice(3);
   return (
     <div>
-      <div className="mx-auto grid max-w-2xl grid-cols-3 items-start gap-3 sm:gap-5">
+      <div className="mx-auto flex max-w-2xl items-start justify-center gap-3 sm:gap-5">
         {podiumOrder.map((novel, i) => (
           <PodiumSlot
             key={novel.id}

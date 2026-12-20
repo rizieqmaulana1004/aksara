@@ -37,6 +37,7 @@ export interface PromoSlide {
     genre: string;
     synopsis: string;
     coverUrl: string | null;
+    isAdult?: boolean;
   } | null;
 }
 

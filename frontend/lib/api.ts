@@ -2257,6 +2257,7 @@ export interface HeroSlideNovel {
   genre: string;
   synopsis: string;
   coverUrl: string | null;
+  isAdult?: boolean;
 }
 
 export interface AdminHeroSlide {
@@ -2337,6 +2338,7 @@ interface ApiHeroSlide {
     genre?: string | null;
     synopsis?: string | null;
     cover_url?: string | null;
+    is_adult?: boolean | null;
   } | null;
   glyph?: string | null;
   sort_order?: number | null;
@@ -2388,6 +2390,7 @@ function toAdminHeroSlide(api: ApiHeroSlide): AdminHeroSlide {
           genre: api.novel.genre ?? "",
           synopsis: api.novel.synopsis ?? "",
           coverUrl: resolveCoverUrl(api.novel.cover_url ?? null),
+          isAdult: Boolean(api.novel.is_adult),
         }
       : null,
     glyph: api.glyph ?? "",
@@ -4131,6 +4134,9 @@ export interface AcceptAllSuggestionsResult {
   tooShort: number;
   /** "(696/700, -4)" for the first too-short skip, when known. */
   tooShortDetail: string | null;
+  /** True when an accepted suggestion landed in a live chapter's
+   * pending-edit draft instead of the published body. */
+  hasPendingEdit: boolean;
   results: { id: string; chapterId: string; status: SuggestionStatus }[];
 }
 
@@ -4153,6 +4159,7 @@ export async function acceptAllSuggestions(
     const textRows = suggestions.filter((s) => s.kind === "suggestion");
     const skippedComments = suggestions.length - textRows.length;
     let applied = 0;
+    let hasPendingEdit = false;
     let orphaned = 0;
     let failed = 0;
     let tooShort = 0;
@@ -4161,6 +4168,7 @@ export async function acceptAllSuggestions(
     for (const row of textRows) {
       try {
         const decided = await decideSuggestion(row.id, "accept");
+        if (decided.hasPendingEdit) hasPendingEdit = true;
         applied += 1;
         results.push({ id: row.id, chapterId, status: decided.suggestion.status });
       } catch (err) {
@@ -4183,13 +4191,14 @@ export async function acceptAllSuggestions(
     }
     return {
       applied, orphaned, skippedComments, failed,
-      tooShort, tooShortDetail, results,
+      tooShort, tooShortDetail, hasPendingEdit, results,
     };
   }
   const data = await authFetch<{
     applied?: number;
     orphaned?: number;
     skipped_comments?: number;
+    has_pending_edit?: boolean;
     results?: {
       id: string;
       chapter_id: string;
@@ -4216,6 +4225,7 @@ export async function acceptAllSuggestions(
       tooShortRows.length > 0
         ? chapterTooShortDetail(tooShortRows[0])
         : null,
+    hasPendingEdit: Boolean(data.has_pending_edit),
     results: (data.results ?? []).map((r) => ({
       id: r.id,
       chapterId: r.chapter_id,

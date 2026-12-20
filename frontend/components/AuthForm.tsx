@@ -795,7 +795,7 @@ function LoginForm({ next, googleError }: { next: string; googleError: string | 
             ) : (
               <>
                 {appealState === "failed" && (
-                  <p className="text-sm text-red-600 dark:text-red-400">
+                  <p className="text-sm font-medium text-danger dark:text-danger-bright">
                     {t.appealFailed}
                   </p>
                 )}

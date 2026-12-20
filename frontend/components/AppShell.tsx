@@ -254,7 +254,7 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-50 w-auto max-w-none rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${className}`}
+      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-50 w-auto max-w-none rounded-lg border border-ink/10 bg-white/85 p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${className}`}
     >
       {children}
     </div>
@@ -565,7 +565,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [headerVisible, setHeaderVisible] = useState(true);
   const headerLocked = openMenu !== null || searchOpen || notifOpen;
   const pathname = usePathname();
-  const { onStudioHost, href: creatorHrefForHost } = useStudioHost();
+  const { onStudioHost, href: creatorHrefForHost, rootHref } = useStudioHost();
   // On studio.<domain> the browser URL is short (/writer); guard,
   // bottom-nav and titles reason about the internal route.
   const internalPathname =
@@ -964,7 +964,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </div>
                     ) : (
                     <Link
-                      href={profileHref(user.username, user.id)}
+                      href={rootHref(profileHref(user.username, user.id))}
                       onClick={() => setOpenMenu(null)}
                       aria-label={t.hubMyProfile}
                       className="relative block overflow-hidden rounded-xl bg-ice-calmHover px-4 py-4 transition-opacity hover:opacity-95"

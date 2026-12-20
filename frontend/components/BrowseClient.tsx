@@ -36,7 +36,7 @@ export function BrowseClient({
   facets: TagFacet[];
   mockParts: { browse: boolean; tags: boolean };
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const router = useRouter();
   const { user } = useAuth();
 
@@ -140,7 +140,13 @@ export function BrowseClient({
       </div>
       {browse.length === 0 ? (
         <div className="aks-empty mt-6">
-          <p className="aks-empty-title">{t.emptyFeed}</p>
+          <p className="aks-empty-title">
+            {filtering
+              ? t.emptyFeed
+              : lang === "id"
+                ? "Belum ada novel."
+                : "No novels yet."}
+          </p>
           {filtering && (
             <>
               <p className="aks-empty-sub">{t.browseEmptySub}</p>

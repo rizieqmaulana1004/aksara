@@ -704,9 +704,12 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                       {half.map((chapter) => (
                         <tr
                           key={chapter.id}
-                          onClick={() =>
-                            router.push(`/novel/${novel.id}/chapter/${chapter.number}`)
-                          }
+                          onClick={(e) => {
+                            // The title link navigates itself;
+                            // pushing here too double-navigates.
+                            if ((e.target as HTMLElement).closest("a")) return;
+                            router.push(`/novel/${novel.id}/chapter/${chapter.number}`);
+                          }}
                           className="group cursor-pointer border-b border-ink/[0.07] transition-colors hover:bg-ink/[0.03] dark:border-white/[0.07] dark:hover:bg-white/[0.04]"
                         >
                           <td className="px-2 py-3">
@@ -780,7 +783,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   onClick={() => setChapterPage(n)}
                   className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums transition ${
                     n === currentChapterPage
-                      ? "bg-ice-calm text-white dark:bg-ice dark:text-graphite"
+                      ? "bg-ice-calm text-white"
                       : "text-ink/70 hover:bg-ink/[0.04] dark:text-white/70 dark:hover:bg-white/[0.06]"
                   }`}
                 >
@@ -876,6 +879,7 @@ function FansartSection({ novelId }: { novelId: string }) {
                   src={post.imageUrl}
                   alt=""
                   loading="lazy"
+                  onError={(e) => { e.currentTarget.style.display = "none"; }}
                   className={`h-full w-full object-cover ${
                     post.isAdult ? "scale-110 blur-xl" : ""
                   }`}

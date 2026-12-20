@@ -173,7 +173,7 @@ function NovelHeroLayout({
           <div className="min-w-0 flex-1 pb-0.5 sm:pb-0">
             <p className="break-words text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
               {chips.map((chip, i) => (
-                <span key={chip} className={i > 1 ? "hidden sm:inline" : undefined}>
+                <span key={`${chip}-${i}`} className={i > 1 ? "hidden sm:inline" : undefined}>
                   {i > 0 && <span aria-hidden="true">{" \u00b7 "}</span>}
                   {chip}
                 </span>
@@ -350,6 +350,7 @@ function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
       coverUrl={novel.coverUrl}
       coverAuthor={novel.author}
       coverGenre={novel.genre ? genreLabel(t, novel.genre as Genre) : undefined}
+      adult={Boolean(novel.isAdult)}
       chips={[slide.kicker[lang], ...(novel.genre ? [genreLabel(t, novel.genre as Genre)] : [])]}
       synopsis={slide.body[lang] || novel.synopsis}
       meta={
@@ -453,7 +454,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
                 </>
               );
               return (
-                <li key={row.label}>
+                <li key={`${row.label}-${i}`}>
                   {row.href ? (
                     <Link href={creatorHref(row.href)} className="group flex min-h-[52px] items-center gap-3 px-2 py-2.5 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
                       {inner}

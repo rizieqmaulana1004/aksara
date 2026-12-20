@@ -67,6 +67,7 @@ import { PublishDialog } from "@/components/PublishDialog";
 import {
   MIN_CHAPTER_WORDS,
   missingChapterWords,
+  schedulePartsToIso,
 } from "@/lib/chapterPublish";
 import { chapterPreviewKey } from "@/lib/chapterPreview";
 import { StructuredDocEditor } from "@/components/StructuredDocEditor";
@@ -927,6 +928,7 @@ function PinnedGraph({
  *  internally). The chapter list above has no section header. */
 function DrawerGroup({
   title,
+  icon,
   badge,
   open,
   onToggle,
@@ -934,6 +936,7 @@ function DrawerGroup({
   children,
 }: {
   title: string;
+  icon?: ReactNode;
   badge?: number;
   open: boolean;
   onToggle: () => void;
@@ -948,6 +951,9 @@ function DrawerGroup({
         onClick={onToggle}
         className={`flex min-h-[44px] w-full items-center gap-2 rounded-full px-4 text-left text-sm font-semibold leading-none transition duration-300 ease-out active:scale-[0.99] ${open ? "bg-ice-soft/80 text-ice-deep shadow-sm dark:bg-ice/15 dark:text-ice-bright" : "text-ink hover:bg-ink/[0.04] dark:text-white dark:hover:bg-white/[0.06]"}`}
       >
+        {icon && (
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ice-soft/70 text-ice-deep [&_svg]:h-[17px] [&_svg]:w-[17px] dark:bg-ice/10 dark:text-ice-bright">{icon}</span>
+        )}
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {badge !== undefined && badge > 0 && (
           <span className="aks-badge !rounded-full !px-2 bg-white/70 text-ice-deep dark:bg-white/10 dark:text-ice-bright">
@@ -3186,8 +3192,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   // Find & replace runs server-side, case-sensitive, whole novel.
   const [frError, setFrError] = useState<string | null>(null);
+  const frSearchSeqRef = useRef(0);
   const searchFindReplace = useCallback(
     async (query: string) => {
+      const seq = ++frSearchSeqRef.current;
       if (!query) {
         setFrCounts({});
         setFrError(null);
@@ -3199,6 +3207,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           replace: "",
           dryRun: true,
         });
+        if (seq !== frSearchSeqRef.current) return;
         setFrError(null);
         setFrCounts(
           Object.fromEntries(
@@ -3206,6 +3215,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           ),
         );
       } catch {
+        if (seq !== frSearchSeqRef.current) return;
         // Never present failed counts as "0 matches everywhere".
         setFrCounts({});
         setFrError(
@@ -3233,11 +3243,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           replace: replacement,
           dryRun: false,
         });
-        setFrCounts(
-          Object.fromEntries(
-            result.chapters.map((row) => [row.chapterId, row.matches]),
-          ),
-        );
+        // result.chapters counts what was REPLACED, not what still
+        // matches — recount with a dry run so the preview never
+        // shows already-replaced hits as remaining matches.
+        await searchFindReplace(query);
         const fresh = await fetchStudioChapters(slug).catch(() => null);
         if (fresh) setChapters(fresh);
         // The open chapter may have been rewritten by the sweep.
@@ -3254,7 +3263,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setFrBusy(false);
       }
     },
-    [reloadCurrentChapter, s2, saveNow, slug],
+    [reloadCurrentChapter, s2, saveNow, searchFindReplace, slug],
   );
 
   const insertGeneratedCharacter = useCallback(
@@ -3336,8 +3345,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const runBulkAction = useCallback(
     async (action: ChapterBulkAction) => {
       if (bulkSelected.length === 0 || bulkBusy) return;
+      const bulkScheduleIso = (() => {
+        const m = bulkSchedule.match(
+          /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/,
+        );
+        return m
+          ? schedulePartsToIso({
+              year: Number(m[1]),
+              month: Number(m[2]),
+              day: Number(m[3]),
+              hour: Number(m[4]),
+              minute: Number(m[5]),
+            })
+          : null;
+      })();
       if (action === "schedule") {
-        if (!bulkSchedule || new Date(bulkSchedule).getTime() <= Date.now()) {
+        if (!bulkScheduleIso || new Date(bulkScheduleIso).getTime() <= Date.now()) {
           setToolsNotice(
             s2(
               "bulkScheduleFuture",
@@ -3394,9 +3417,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           ids: bulkSelected,
           action,
           scheduledAt:
-            action === "schedule"
-              ? new Date(bulkSchedule).toISOString()
-              : undefined,
+            action === "schedule" ? (bulkScheduleIso ?? undefined) : undefined,
         });
         const fresh = await fetchStudioChapters(slug).catch(() => null);
         if (fresh) {
@@ -3571,6 +3592,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const publishChanges = useCallback(async () => {
     const number = chapterNumberRef.current;
     if (number === null || pendingBusy) return;
+    if (missingChapterWords(wordCount) > 0) {
+      setChapterActionNotice({
+        kind: "error",
+        message: s2(
+          "pendingTooShort",
+          "Perubahan belum bisa diterbitkan: bab terbit minimal 700 kata (kurang {missing} kata). Pembaca masih membaca versi terbit.",
+          "Changes cannot be published yet: a published chapter needs at least 700 words ({missing} more). Readers still see the published version.",
+          { missing: missingChapterWords(wordCount) },
+        ),
+      });
+      return;
+    }
     setPendingBusy(true);
     try {
       const saved = await saveNow({ manual: true });
@@ -3604,7 +3637,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     } finally {
       setPendingBusy(false);
     }
-  }, [pendingBusy, s2, saveNow, slug, t]);
+  }, [pendingBusy, s2, saveNow, slug, t, wordCount]);
 
   // Buang Perubahan (000082): drop the pending draft and reload
   // the live version into the editor.
@@ -7513,7 +7546,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </span>
             {chapter.hasPendingEdit && (
               <span
-                className="aks-badge shrink-0 !rounded-full !px-2 !py-[3px] !text-[10px] bg-amber-500/15 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200"
+                className="aks-badge shrink-0 !rounded-full !px-2 !py-[3px] !text-[10px] bg-warning/15 text-warning dark:bg-warning/15 dark:text-warning-bright"
                 title={s2("pendingBadge", "Ada perubahan belum diterbitkan", "Unpublished changes")}
               >
                 {s2("pendingShort", "Perubahan", "Edited")}
@@ -7529,7 +7562,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 scheduled
                   ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                   : chapter.isPublished
-                    ? "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200"
+                    ? "bg-success/10 text-success dark:bg-success/15 dark:text-success-bright"
                     : "bg-ink/[0.05] text-ink/55 dark:bg-white/10 dark:text-white/60"
               }`}
               title={
@@ -7538,6 +7571,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       "{date}",
                       new Date(chapter.scheduledAt as string).toLocaleString(
                         lang === "id" ? "id-ID" : "en-US",
+                        { timeZone: "Asia/Jakarta" },
                       ),
                     )
                   : undefined
@@ -7713,7 +7747,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     if (pinState === "error" && !pinnedDoc) {
       return (
         <div>
-          <p role="alert" className="text-sm font-semibold text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">
             {cs.pinError}
           </p>
           <button
@@ -7801,7 +7835,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         title={cs.unpin}
         aria-label={cs.unpin}
         onClick={() => choosePin(null)}
-        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink/70 transition hover:bg-red-50 hover:text-red-600 active:scale-95 dark:text-white/70 dark:hover:bg-red-500/10 dark:hover:text-red-300"
+        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink/70 transition hover:bg-danger-soft hover:text-danger active:scale-95 dark:text-white/70 dark:hover:bg-danger/10 dark:hover:text-danger-bright"
       >
         <RailIcon path={ICON.close} />
       </button>
@@ -7995,7 +8029,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 : "max-w-[180px] px-1 max-[560px]:max-w-[110px] max-[420px]:hidden"
             } ${
               saveStatus === "error"
-                ? "font-semibold text-red-600 dark:text-red-300"
+                ? "font-semibold text-danger dark:text-danger-bright"
                 : saveStatus === "dirty" || saveStatus === "saving"
                   ? "text-ice-deep dark:text-ice-bright"
                   : "text-ink/50 dark:text-white/50"
@@ -8006,7 +8040,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <button
                 type="button"
                 onClick={() => void saveNow({ manual: true })}
-                className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white transition hover:bg-red-500 active:scale-95"
+                className="shrink-0 rounded-full bg-danger px-2 py-0.5 text-[11px] font-semibold text-white transition hover:bg-danger active:scale-95"
               >
                 {t.retry}
               </button>
@@ -8092,7 +8126,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               {pageKind === "document" && (
                 <>
                   <div aria-hidden="true" className="mx-2 my-1.5 h-px bg-ice-deep/10 dark:bg-white/10" />
-                  <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void removeCurrentDocument(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10">
+                  <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void removeCurrentDocument(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-danger transition hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10">
                     <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">⌫</span>
                     <span className="min-w-0 flex-1">{t.wrDocDelete}</span>
                   </button>
@@ -8156,10 +8190,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {focusMode && focusChrome && (
         <div className="aks-fade-in fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full border border-ice-deep/15 bg-white/85 py-1.5 pl-4 pr-1.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/85">
           <span className="whitespace-nowrap text-xs font-semibold text-ink/65 dark:text-white/65">
-            {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words}
+            {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
           </span>
           {pageKind === "chapter" && (
-            <button type="button" onClick={() => void (settings.isPublished && !isScheduled && hasPendingEdit ? publishChanges() : publishToggle())} className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright">
+            <button type="button" onClick={() => { if (settings.isPublished && !isScheduled && hasPendingEdit) void publishChanges(); else if (!(settings.isPublished && !isScheduled)) void publishToggle(); }} className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright">
               {isScheduled ? s2("scheduledBadge", "Terjadwal", "Scheduled") : settings.isPublished && hasPendingEdit ? s2("pendingPublish", "Terbitkan Perubahan", "Publish Changes") : settings.isPublished ? `✓ ${t.wrPublishedBtn}` : t.wrPublish}
             </button>
           )}
@@ -8174,10 +8208,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {pageKind === "chapter" && hasPendingEdit && settings.isPublished && !isScheduled && !focusMode && (
         <div
           role="status"
-          className="aks-fade-in z-20 mx-3 mt-1.5 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-[20px] border border-amber-500/25 bg-amber-500/10 px-4 py-2 backdrop-blur dark:border-amber-400/20 dark:bg-amber-400/10"
+          className="aks-fade-in z-20 mx-3 mt-1.5 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-[20px] border border-warning/25 bg-warning/10 px-4 py-2 backdrop-blur dark:border-warning-bright/20 dark:bg-warning/10"
         >
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-200">
-            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-warning dark:text-warning-bright">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-warning" />
             {s2("pendingBadge", "Ada perubahan belum diterbitkan", "Unpublished changes")}
           </span>
           <span className="min-w-0 flex-1 text-xs font-medium text-ink/60 dark:text-white/60">
@@ -8232,7 +8266,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className={`block h-full rounded-full transition-[width] duration-300 ${
                 missingChapterWords(wordCount) > 0
                   ? "bg-coin"
-                  : "bg-emerald-500"
+                  : "bg-success"
               }`}
               style={{
                 width: `${Math.min(100, (wordCount / MIN_CHAPTER_WORDS) * 100)}%`,
@@ -8349,10 +8383,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   className={`flex min-h-[44px] min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 [&_svg]:h-[18px] [&_svg]:w-[18px] transition active:scale-95 ${
                     tool.active
                       ? tool.danger
-                        ? "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300"
+                        ? "bg-danger-soft text-danger dark:bg-danger/20 dark:text-danger-bright"
                         : "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
                       : tool.danger
-                        ? "text-red-600/80 dark:text-red-300/80"
+                        ? "text-danger/80 dark:text-danger-bright/80"
                         : "text-ink/75 dark:text-white/75"
                   }`}
                 >
@@ -8806,13 +8840,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   }}
                   className={`min-w-0 flex-1 border-b-2 bg-transparent px-0 outline-none transition placeholder:text-ink/30 dark:placeholder:text-white/30 ${
                     titleError
-                      ? "border-red-500"
+                      ? "border-danger/40"
                       : "border-transparent focus:border-ice"
                   }`}
                 />
               </div>
               {titleError && (
-                <p role="alert" className="mt-2 text-sm font-semibold text-red-600 dark:text-red-400">
+                <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
                   {t.wrTitleRequired}
                 </p>
               )}
@@ -8825,7 +8859,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 role="status"
                 className={`mt-2 hidden text-xs font-semibold max-[560px]:block ${
                   saveStatus === "error"
-                    ? "text-red-600 dark:text-red-400"
+                    ? "text-danger dark:text-danger-bright"
                     : "text-ink/55 dark:text-white/55"
                 }`}
               >
@@ -8838,7 +8872,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <button
                     type="button"
                     onClick={() => void saveNow({ manual: true })}
-                    className="ml-2 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white active:scale-95"
+                    className="ml-2 rounded-full bg-danger px-2.5 py-1 text-[11px] font-semibold text-white active:scale-95"
                   >
                     {t.retry}
                   </button>
@@ -8860,7 +8894,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {conflict && (
               <div
                 role="alert"
-                className="aks-fade-in sticky top-3 z-20 mt-6 rounded-[20px] border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow-card dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
+                className="aks-fade-in sticky top-3 z-20 mt-6 rounded-[20px] border border-danger/40 bg-danger-soft px-4 py-3 text-sm font-semibold text-danger shadow-card dark:border-danger-bright/40 dark:bg-danger/10 dark:text-danger-bright"
               >
                 <p>
                   {s2(
@@ -8886,7 +8920,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <button
                     type="button"
                     onClick={() => void resolveConflictKeepMine()}
-                    className="inline-flex min-h-[40px] items-center rounded-full px-4 font-semibold text-red-700 ring-1 ring-red-300 transition hover:bg-white/60 active:scale-[0.98] dark:text-red-200 dark:hover:bg-white/10"
+                    className="inline-flex min-h-[40px] items-center rounded-full px-4 font-semibold text-danger ring-1 ring-danger/40 transition hover:bg-white/60 active:scale-[0.98] dark:text-danger-bright dark:hover:bg-white/10"
                   >
                     {s2("conflictKeepMine", "Timpa dengan Punyaku", "Overwrite with Mine")}
                   </button>
@@ -8906,13 +8940,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {saveStatus === "error" && saveError && !conflict && (
               <div
                 role="alert"
-                className="aks-fade-in sticky top-3 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-[20px] border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow-card dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
+                className="aks-fade-in sticky top-3 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-[20px] border border-danger/40 bg-danger-soft px-4 py-3 text-sm font-semibold text-danger shadow-card dark:border-danger-bright/40 dark:bg-danger/10 dark:text-danger-bright"
               >
                 <span className="min-w-0 flex-1">{saveError}</span>
                 <button
                   type="button"
                   onClick={() => void saveNow({ manual: true })}
-                  className="inline-flex min-h-[40px] items-center rounded-full bg-red-600 px-4 font-semibold text-white transition hover:bg-red-500 active:scale-[0.98]"
+                  className="inline-flex min-h-[40px] items-center rounded-full bg-danger px-4 font-semibold text-white transition hover:bg-danger active:scale-[0.98]"
                 >
                   {t.retry}
                 </button>
@@ -9328,7 +9362,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               {t.wrNewPageHint}
             </p>
             {pickerError && (
-              <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+              <p role="alert" className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm font-semibold text-danger dark:bg-danger/10 dark:text-danger-bright">
                 {pickerError}
               </p>
             )}
@@ -9511,7 +9545,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 role={chapterActionNotice.kind === "error" ? "alert" : "status"}
                 className={`mb-3 rounded-2xl px-3 py-2.5 text-sm font-medium leading-snug ${
                   chapterActionNotice.kind === "error"
-                    ? "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-200"
+                    ? "bg-danger-soft text-danger dark:bg-danger/10 dark:text-danger-bright"
                     : "bg-ice-soft text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
                 }`}
               >
@@ -9519,7 +9553,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </p>
             )}
             {chaptersError && (
-              <div className="mb-3 rounded-2xl bg-red-50 px-3 py-2.5 text-sm font-medium leading-snug text-red-700 dark:bg-red-500/10 dark:text-red-200">
+              <div className="mb-3 rounded-2xl bg-danger-soft px-3 py-2.5 text-sm font-medium leading-snug text-danger dark:bg-danger/10 dark:text-danger-bright">
                 <p role="alert">
                   {s2(
                     "chapterListLoadError",
@@ -9530,14 +9564,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <button
                   type="button"
                   onClick={() => void retryChapterList()}
-                  className="mt-2 inline-flex min-h-[36px] items-center rounded-full bg-white px-3.5 text-sm font-semibold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
+                  className="mt-2 inline-flex min-h-[36px] items-center rounded-full bg-white px-3.5 text-sm font-semibold text-danger ring-1 ring-danger/40 transition hover:bg-danger-soft dark:bg-white/10 dark:text-danger-bright dark:ring-danger-bright/40"
                 >
                   {t.retry}
                 </button>
               </div>
             )}
             {documentsError && (
-              <div className="mb-3 rounded-2xl bg-red-50 px-3 py-2.5 text-sm font-medium leading-snug text-red-700 dark:bg-red-500/10 dark:text-red-200">
+              <div className="mb-3 rounded-2xl bg-danger-soft px-3 py-2.5 text-sm font-medium leading-snug text-danger dark:bg-danger/10 dark:text-danger-bright">
                 <p role="alert">
                   {s2(
                     "documentListLoadError",
@@ -9548,7 +9582,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <button
                   type="button"
                   onClick={() => void retryDocumentList()}
-                  className="mt-2 inline-flex min-h-[36px] items-center rounded-full bg-white px-3.5 text-sm font-semibold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
+                  className="mt-2 inline-flex min-h-[36px] items-center rounded-full bg-white px-3.5 text-sm font-semibold text-danger ring-1 ring-danger/40 transition hover:bg-danger-soft dark:bg-white/10 dark:text-danger-bright dark:ring-danger-bright/40"
                 >
                   {t.retry}
                 </button>
@@ -9617,7 +9651,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       </button>
                     </div>
                     <label className="mt-3 block text-xs font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
-                      {s2("bulkScheduleLabel", "Jadwalkan terbit", "Schedule release")}
+                      {s2("bulkScheduleLabel", "Jadwalkan terbit (WIB)", "Schedule release (WIB)")}
                       <input
                         type="datetime-local"
                         value={bulkSchedule}
@@ -9731,6 +9765,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           >
             <DrawerGroup
               title={t.fixWritingTools}
+              icon={<RailIcon path={ICON.palette} />}
               badge={pendingSuggestions ?? 0}
               open={drawerBottomGroup === "tools"}
               onToggle={() => toggleDrawerBottomGroup("tools")}
@@ -9761,7 +9796,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     label={s2("suggestionMode", "Mode Saran", "Suggestions")}
                     icon={<RailIcon path={ICON.dialogue} />}
                     badge={pendingSuggestions ?? 0}
-                    badgeClassName="bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-200"
+                    badgeClassName="bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"
                     onClick={() => {
                       setSidebarOpen(false);
                       void openSuggestionMode();
@@ -9790,11 +9825,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 />
                 <li>
                   <Link
-                    href="/studio?view=dashboard"
+                    href="/studio/writer?tab=works"
                     onClick={(e) => {
                       e.preventDefault();
                       void flushAndNavigate(
-                        "/studio?view=dashboard",
+                        "/studio/writer?tab=works",
                         s2("exportImport", "Ekspor & Impor Naskah", "Export & Import Manuscript"),
                       );
                     }}
@@ -9815,6 +9850,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </DrawerGroup>
             <DrawerGroup
               title={s2("drawerThisNovel", "Novel Ini", "This Novel")}
+              icon={<RailIcon path={ICON.bible} />}
               open={drawerBottomGroup === "novel"}
               onToggle={() => toggleDrawerBottomGroup("novel")}
               contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
@@ -9822,7 +9858,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <ul className="space-y-1">
                 {[
                   { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
-                  { href: "/studio?view=earnings", label: t.fanficOffersTitle },
+                  { href: "/studio/writer?tab=works&part=fanfic", label: t.fanficOffersTitle },
                 ].map((item) => (
                   <li key={item.label}>
                     <Link
@@ -9833,6 +9869,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       }}
                       className="flex min-h-[42px] items-center gap-3 rounded-full px-3 text-sm font-medium leading-snug text-ink/75 transition duration-200 hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
                     >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ice-soft/70 text-ice-deep [&_svg]:h-[17px] [&_svg]:w-[17px] dark:bg-ice/10 dark:text-ice-bright"><RailIcon path={ICON.bible} /></span>
                       {item.label}
                     </Link>
                   </li>
@@ -9952,7 +9989,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               role="menuitem"
               disabled={chapterMenuBusy}
               onClick={() => void deleteChapterFromMenu(chapterMenu.chapter)}
-              className="flex min-h-[44px] w-full items-center rounded-2xl px-3.5 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:text-red-300 dark:hover:bg-red-500/10"
+              className="flex min-h-[44px] w-full items-center rounded-2xl px-3.5 text-left text-sm font-semibold text-danger transition hover:bg-danger-soft disabled:opacity-40 dark:text-danger-bright dark:hover:bg-danger/10"
             >
               {t.studioDeleteChapter}
             </button>
@@ -10339,7 +10376,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     />
                   </div>
                   {bibleFormError && (
-                    <p role="alert" className="rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                    <p role="alert" className="rounded-xl bg-danger-soft px-4 py-2.5 text-sm font-semibold text-danger dark:bg-danger/10 dark:text-danger-bright">
                       {bibleFormError}
                     </p>
                   )}
@@ -10357,7 +10394,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         const entry = bibleEntries.find((e) => e.id === bibleForm.id);
                         if (entry) void removeBibleEntry(entry);
                       }}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-red-300 px-4 text-sm font-semibold text-red-700 transition hover:bg-red-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-danger/40 px-4 text-sm font-semibold text-danger transition hover:bg-danger-soft dark:border-danger-bright/40 dark:text-danger-bright dark:hover:bg-danger/10"
                     >
                       {t.wrBibleDelete}
                     </button>
@@ -10411,7 +10448,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       {pin?.kind === "bible" ? cs.unpin : `${cs.pinDocument}: ${t.wrBible}`}
                     </button>
                     {bibleError && (
-                      <p role="alert" className="rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                      <p role="alert" className="rounded-xl bg-danger-soft px-4 py-2.5 text-sm font-semibold text-danger dark:bg-danger/10 dark:text-danger-bright">
                         {t.wrBibleLoadError}
                       </p>
                     )}
@@ -10475,7 +10512,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                                       type="button"
                                       aria-label={`${t.wrBibleDelete}: ${entry.name}`}
                                       onClick={() => void removeBibleEntry(entry)}
-                                      className="inline-flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-semibold text-red-700 ring-1 ring-red-300 transition hover:bg-red-50 dark:text-red-300 dark:ring-red-400/40 dark:hover:bg-red-500/10"
+                                      className="inline-flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-semibold text-danger ring-1 ring-danger/40 transition hover:bg-danger-soft dark:text-danger-bright dark:ring-danger-bright/40 dark:hover:bg-danger/10"
                                     >
                                       {t.studioDelete}
                                     </button>
@@ -10499,7 +10536,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <SkeletonLines label={t.wrLoading} lines={4} />
               ) : versionsError ? (
                 <div>
-                  <p role="alert" className="rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                  <p role="alert" className="rounded-xl bg-danger-soft px-4 py-2.5 text-sm font-semibold text-danger dark:bg-danger/10 dark:text-danger-bright">
                     {versionsError}
                   </p>
                   <button
@@ -10512,6 +10549,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </div>
               ) : (
                 <VersionHistoryPanel
+                  embedded
                   versions={versions.map((version) => ({
                     id: version.id,
                     createdAt: version.createdAt,
@@ -10538,7 +10576,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 )}
               </p>
               {frError && (
-                <p role="alert" className="mb-3 rounded-[20px] bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:bg-red-500/10 dark:text-red-200">
+                <p role="alert" className="mb-3 rounded-[20px] bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:bg-danger/10 dark:text-danger-bright">
                   {frError}
                 </p>
               )}

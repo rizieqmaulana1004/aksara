@@ -12,7 +12,7 @@ const root = new URL("..", import.meta.url).pathname;
 const hub = readFileSync(join(root, "components/StudioHubClient.tsx"), "utf8");
 const section = hub.slice(
   hub.indexOf("aria-label={t.studioRolesTitle}"),
-  hub.indexOf("{earningsBlockFor(true)}"),
+  hub.indexOf("{earningsBlock}"),
 );
 
 test("gateway boxes: active roles only + Peran lain + Pekerjaan", () => {
@@ -39,7 +39,7 @@ test("gateway boxes: active roles only + Peran lain + Pekerjaan", () => {
 test("writer stats/performance live in writer studio, not hub", () => {
   const summary = hub.slice(
     hub.indexOf("const summaryContent"),
-    hub.indexOf("const commentsContent"),
+    hub.indexOf("const importModal"),
   );
   for (const banned of ["{todayBlock}", "{novelPerfBlock}", "{contractsBlock}"]) {
     assert.ok(!summary.includes(banned), `hub must not render ${banned}`);
@@ -80,10 +80,10 @@ test("continue-writing is the gateway primary action; create lives in writer stu
 test("hub is the creator gateway: greeting, doors, attention, chart", () => {
   const summary = hub.slice(
     hub.indexOf("const penName"),
-    hub.indexOf("const commentsContent"),
+    hub.indexOf("const importModal"),
   );
   assert.ok(summary.includes("aria-label={t.studioRolesTitle}"));
-  assert.ok(summary.includes("{earningsBlockFor(true)}"));
+  assert.ok(summary.includes("{earningsBlock}"));
   // A: greeting + earnings card + Tarik.
   assert.ok(summary.includes("hubGreeting"), "greeting");
   assert.ok(summary.includes("{ name: penName }"), "greeting uses pen name");
@@ -107,19 +107,17 @@ test("hub is the creator gateway: greeting, doors, attention, chart", () => {
   for (const banned of ["{todayBlock}", "{novelPerfBlock}", "PayoutLinkCard"]) {
     assert.ok(!summary.includes(banned), `hub must not render ${banned}`);
   }
-  // Hub earnings branch is chart-only; full block stays for writer.
+  // Hub earnings is chart-only; the old unreachable writer
+  // breakdown branch (payout/entries/CSV) was removed 2026-12-20.
   const hubEarnings = hub.slice(
-    hub.indexOf("if (hubLayout) {"),
-    hub.indexOf("return (\n    <section", hub.indexOf("if (hubLayout) {")),
+    hub.indexOf("const earningsBlock = ("),
+    hub.indexOf("const totals ="),
   );
   assert.ok(hubEarnings.includes("{earningsChart}"));
   assert.ok(hubEarnings.includes("{earningsRangeToggle}"));
   for (const banned of ["PayoutLinkCard", "byRole", "earnings.entries", "export.csv"]) {
-    assert.ok(!hubEarnings.includes(banned), `hub chart must not render ${banned}`);
+    assert.ok(!hub.includes(banned), `hub must not carry dead ${banned}`);
   }
-  const writerEarnings = hub.slice(hub.indexOf("return (\n    <section"));
-  assert.ok(writerEarnings.includes("PayoutLinkCard"), "writer keeps payout card");
-  assert.ok(writerEarnings.includes("earnings.entries"), "writer keeps entries");
   const hubReturn = hub.slice(hub.indexOf("// Hub: creator gateway"));
   assert.ok(!hubReturn.includes("{importModal}"), "hub has no import modal");
 });

@@ -303,7 +303,7 @@ export function NewJobClient() {
             {lang === "id" ? "Novel kamu" : "Your novel"}
           </label>
           {novelsError ? (
-            <div role="alert" className="rounded-lg bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:bg-danger-soft0/10 dark:text-danger-bright">
+            <div role="alert" className="rounded-lg bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:bg-danger/10 dark:text-danger-bright">
               {`${lang === "id" ? "Daftar novelmu gagal dimuat." : "Your novel list failed to load."} `}
               <button type="button" onClick={() => setNovelsReload((k) => k + 1)} className="font-semibold underline">
                 {t.retry}
@@ -521,7 +521,7 @@ export function NewJobClient() {
         </div>
 
         {error && (
-          <p role="alert" className="rounded-lg border border-danger/25 dark:border-danger-bright/30 bg-danger-soft dark:bg-danger-soft0/10 px-4 py-3 text-sm font-semibold text-danger dark:text-danger-bright">
+          <p role="alert" className="rounded-lg border border-danger/25 dark:border-danger-bright/30 bg-danger-soft dark:bg-danger/10 px-4 py-3 text-sm font-semibold text-danger dark:text-danger-bright">
             {error}
           </p>
         )}

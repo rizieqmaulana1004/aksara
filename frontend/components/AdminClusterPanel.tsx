@@ -112,7 +112,7 @@ export function AdminClusterPanel() {
         />
       </label>
       {error && (
-        <p className="mt-2 text-sm font-semibold text-red-600 dark:text-red-400">
+        <p className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
           {error}
         </p>
       )}
@@ -155,10 +155,10 @@ export function AdminClusterPanel() {
             <ul className="mt-2 space-y-1 text-sm">
               {c.accounts.map((a) => (
                 <li key={a.id} className="flex flex-wrap gap-x-2">
-                  <span className="font-semibold">{a.displayName}</span>
+                  <span className="font-semibold">{`${a.displayName} `}</span>
                   <span className="aks-meta">{a.email}</span>
                   {a.autoSuspended && (
-                    <span className="font-semibold text-red-600 dark:text-red-400">
+                    <span className="font-semibold text-danger dark:text-danger-bright">
                       {id ? "auto-suspend" : "auto-suspended"}
                     </span>
                   )}
@@ -213,9 +213,9 @@ export function AdminClusterPanel() {
                 key={p.id}
                 className="flex flex-wrap items-center gap-2 rounded-2xl border border-ink/10 p-3 dark:border-white/10"
               >
-                <span className="font-semibold">{p.displayName}</span>
+                <span className="font-semibold">{`${p.displayName} `}</span>
                 <span className="aks-meta">
-                  {p.eventTitle} · {p.rewardCoins} {id ? "koin" : "coins"}
+                  {`${p.eventTitle} · ${p.rewardCoins} ${id ? "koin" : "coins"}`}
                 </span>
                 <span className="ml-auto flex gap-2">
                   <button
@@ -261,7 +261,7 @@ export function AdminClusterPanel() {
                 className="rounded-2xl border border-ink/10 p-3 dark:border-white/10"
               >
                 <p className="font-semibold">
-                  {a.displayName}{" "}
+                  {`${a.displayName} `}
                   <span className="aks-meta font-normal">{a.email}</span>
                 </p>
                 <p className="mt-1 text-sm">{a.message}</p>

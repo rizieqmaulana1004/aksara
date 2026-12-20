@@ -807,7 +807,9 @@ type replySuggestionBody struct {
 }
 
 // replySuggestion: POST /author/suggestions/{id}/reply — the novel
-// author or the proposer may discuss a suggestion in any status.
+// author, the proposer, or an active editor/translator contracted on
+// the novel may discuss a suggestion in any status (guest-mode
+// editors must be able to answer the author's comments).
 func (s *server) replySuggestion(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body replySuggestionBody
@@ -842,8 +844,21 @@ func (s *server) replySuggestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u.ID != novelAuthorID && u.ID != sg.AuthorID {
-		writeError(w, http.StatusForbidden, "forbidden")
-		return
+		var contracted bool
+		err := s.pool.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM contracts
+			                 WHERE novel_id=$1 AND worker_id=$2
+			                   AND type IN ('editor', 'translation')
+			                   AND status='active')`,
+			sg.NovelID, u.ID).Scan(&contracted)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if !contracted {
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
 	}
 	var rep suggestionReply
 	err = s.pool.QueryRow(r.Context(),
@@ -1034,6 +1049,7 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	anyDirect := false
+	anyPendingEdit := false
 	for _, chapterID := range chapterIDs {
 		st := chapters[chapterID]
 		if !st.changed {
@@ -1042,6 +1058,7 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 		if st.live {
 			// Live chapter: accepted batch joins the pending
 			// draft, readers keep the live version.
+			anyPendingEdit = true
 			if err := upsertPendingEditBody(r.Context(), tx, chapterID,
 				st.title, st.current, st.authorNote, u.ID); err != nil {
 				s.serverError(w, err)
@@ -1078,6 +1095,7 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 		"applied":          applied,
 		"orphaned":         orphaned,
 		"skipped_comments": skippedComments,
+		"has_pending_edit": anyPendingEdit,
 		"results":          results,
 	})
 }

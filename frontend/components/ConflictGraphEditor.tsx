@@ -832,7 +832,8 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     fontSize={13}
                     fontWeight={600}
                     fill={selected ? "#E5484D" : "#64748B"}
-                    stroke="#FFFFFF"
+                    stroke="currentColor"
+                    className="text-white dark:text-graphite"
                     strokeWidth={4}
                     paintOrder="stroke"
                     pointerEvents="none"
@@ -1033,6 +1034,17 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
 
         {editingNode && (
           <div className={`${panelClass} space-y-3`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="aks-h3">{nodeTypeLabel(t, editingNode.type)}</span>
+              <button
+                type="button"
+                aria-label={t.close}
+                onClick={() => setEditingNodeId(null)}
+                className="aks-icon-btn -mr-1 shrink-0"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="h-5 w-5"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </div>
             <div className="grid gap-3">
               <label className={labelClass}>
                 {t.wrGraphNodeType}
@@ -1101,6 +1113,16 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
 
         {selectedEdge && (
           <div className={panelClass}>
+            <div className="mb-2 flex items-center justify-end">
+              <button
+                type="button"
+                aria-label={t.close}
+                onClick={() => setSelectedEdgeId(null)}
+                className="aks-icon-btn -mr-1 shrink-0"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="h-5 w-5"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </div>
             <label className={labelClass}>
               {t.wrGraphEdgeLabel}
               <select

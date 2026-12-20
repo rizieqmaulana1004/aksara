@@ -359,6 +359,7 @@ function CommentComposer({
         onChange={(e) => setDraft(e.target.value.slice(0, 1000))}
         placeholder={placeholder}
         rows={3}
+        maxLength={1000}
         className="aks-input mt-0 resize-y px-3.5 py-3 dark:bg-graphite-raised"
       />
       <div className="mt-2 flex items-center justify-between">
@@ -1716,6 +1717,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   }
 
   async function removeComment(segment: Segment, comment: ChapterComment) {
+    // Same confirmation as community comments: one stray tap
+    // must not delete a comment with no way back.
+    const ok = await confirm(t["post.deleteCommentConfirm"], {
+      destructive: true,
+      confirmLabel: t.deleteComment,
+    });
+    if (!ok) return;
     const forIdentity = identityRef.current;
     try {
       await deleteComment(segment.content.chapter.id, comment.id);
@@ -1829,8 +1837,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           }
           setActionMsg(
             lang === "id"
-              ? `Harga berubah jadi ${newPrice} ${t.coins}. Belum ada koin terpotong — ketuk Buka Bab lagi kalau kamu setuju dengan harga baru.`
-              : `The price changed to ${newPrice} ${t.coins}. No coins were charged — tap Unlock again if you agree to the new price.`,
+              ? `Harga berubah jadi ${formatCount(newPrice, lang)} ${t.coins}. Belum ada koin terpotong — ketuk Buka Bab lagi kalau kamu setuju dengan harga baru.`
+              : `The price changed to ${formatCount(newPrice, lang)} ${t.coins}. No coins were charged — tap Unlock again if you agree to the new price.`,
           );
         } else {
           setActionMsg(
@@ -1841,7 +1849,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         }
         void refreshBalance();
       } else if (err instanceof ApiError && err.status === 402) {
-        setActionMsg(`${t.insufficient} (${Number(err.data.cost ?? 0)} ${t.coins})`);
+        setActionMsg(`${t.insufficient} (${formatCount(Number(err.data.cost ?? 0), lang)} ${t.coins})`);
         void refreshBalance();
       } else {
         setActionMsg(t.unlockError);
@@ -2734,7 +2742,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className="aks-fade-in fixed inset-0 z-[70] bg-navy-deeper/55 dark:bg-black/65"
+              className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65"
               onClick={() => setChapterSheetOpen(false)}
             />
             <div
@@ -2748,6 +2756,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 <button
                   type="button"
                   aria-label={lang === "id" ? "Tutup daftar bab" : "Close chapter list"}
+                  autoFocus
                   onClick={() => setChapterSheetOpen(false)}
                   className="aks-icon-btn shrink-0 text-lg"
                 >
@@ -2864,7 +2873,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className="aks-fade-in fixed inset-0 z-[70] bg-navy-deeper/55 dark:bg-black/65"
+              className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65"
               onClick={() => setComfortOpen(false)}
             />
             <div
@@ -2880,6 +2889,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 <button
                   type="button"
                   aria-label={lang === "id" ? "Tutup kenyamanan membaca" : "Close reading comfort"}
+                  autoFocus
                   onClick={() => setComfortOpen(false)}
                   className="aks-icon-btn shrink-0 text-lg"
                 >
@@ -2966,7 +2976,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className={`aks-fade-in fixed inset-0 z-[70] ${paraIsSheet ? "bg-navy-deeper/55 dark:bg-black/65" : ""}`}
+              className={`aks-fade-in fixed inset-0 z-[70] ${paraIsSheet ? "bg-ink/45 dark:bg-black/65" : ""}`}
               onClick={() => setActivePara(null)}
             />
             <div
@@ -3012,6 +3022,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 <button
                   type="button"
                   aria-label={t.closeComments}
+                  autoFocus
                   onClick={() => setActivePara(null)}
                   className="aks-icon-btn shrink-0 text-lg"
                 >

@@ -1,12 +1,12 @@
 "use client";
 
 // Studio dashboard (props-driven, no API calls — parent wires data):
-// continue-writing card, today's stats with a daily-target ring,
+// continue-writing card, today's stats,
 // recent documents, and quick actions. Empty state uses the Novelovia logo.
 // Flat ice blue #38BDF8; white light / graphite dark; Plus Jakarta Sans
 // via the existing aks-* classes and font-display.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { formatCount, relativeTime, useI18n, wordReadMeta } from "@/lib/i18n";
 import { NovelCover } from "./NovelCover";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
@@ -26,8 +26,6 @@ export interface StudioDashboardContinue {
 
 export interface StudioDashboardStats {
   wordsToday: number;
-  /** 0 / undefined = no daily target; ring shows words today only. */
-  dailyTarget?: number;
   streakDays: number;
   totalWords?: number;
   chaptersPublished?: number;
@@ -66,16 +64,13 @@ export interface StudioDashboardProps {
   stats: StudioDashboardStats;
   recentDocuments: StudioDashboardDocument[];
   /** Explicit actions; when omitted, defaults are built from the
-   *  onCreateNovel / onImportManuscript / onOpenComments callbacks. */
+   *  onCreateNovel / onImportManuscript callbacks. */
   quickActions?: StudioDashboardQuickAction[];
   onContinue?: (item: StudioDashboardContinue) => void;
   onOpenDocument?: (doc: StudioDashboardDocument) => void;
   onQuickAction?: (action: StudioDashboardQuickAction) => void;
   onCreateNovel?: () => void;
   onImportManuscript?: () => void;
-  onOpenComments?: () => void;
-  /** Unread comment count, shown as a badge on the default action. */
-  unreadComments?: number;
   /** Inside StudioShell the shell owns the page h1 — hide this
    *  dashboard's own greeting header so titles never stack. */
   embedded?: boolean;
@@ -101,19 +96,21 @@ export function StudioDashboard({
   onQuickAction,
   onCreateNovel,
   onImportManuscript,
-  onOpenComments,
-  unreadComments = 0,
   embedded = false,
 }: StudioDashboardProps) {
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
   const [pendingAction, setPendingAction] = useState<string | null>(null);
+  // Pending is only a navigation grace state: if the parent does
+  // not navigate away, controls must come back instead of dying.
+  useEffect(() => {
+    if (!pendingAction) return;
+    const timer = window.setTimeout(() => setPendingAction(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [pendingAction]);
   // Recent documents fold away on mobile; always open on desktop.
   const [recentOpen, setRecentOpen] = useState(false);
   const isEmpty = !continueWriting && recentDocuments.length === 0;
-  const target = stats.dailyTarget ?? 0;
-  const targetPercent =
-    target > 0 ? Math.round((stats.wordsToday / target) * 100) : 0;
 
   const defaultActions: StudioDashboardQuickAction[] = [];
   if (onCreateNovel)
@@ -136,24 +133,6 @@ export function StudioDashboard({
         "From a .txt or .md file",
       ),
     });
-  if (onOpenComments)
-    defaultActions.push({
-      id: "comments",
-      label: s2("quickComments", "Komentar Pembaca", "Reader Comments"),
-      hint:
-        unreadComments > 0
-          ? s2(
-              "quickCommentsUnread",
-              "{count} belum dibaca",
-              "{count} unread",
-              { count: unreadComments },
-            )
-          : s2(
-              "quickCommentsHint",
-              "Balas komentar terbaru",
-              "Reply to the latest comments",
-            ),
-    });
   const actions = quickActions ?? defaultActions;
 
   function handleQuickAction(action: StudioDashboardQuickAction) {
@@ -164,7 +143,6 @@ export function StudioDashboard({
     }
     if (action.id === "new-novel") onCreateNovel?.();
     else if (action.id === "import-manuscript") onImportManuscript?.();
-    else if (action.id === "comments") onOpenComments?.();
   }
 
   return (
@@ -181,8 +159,8 @@ export function StudioDashboard({
         <p className="aks-page-sub">
           {s2(
             "dashboardSubtitle",
-            "Lanjutkan bab terakhirmu, pantau target harian, dan lompat ke dokumen terbaru.",
-            "Pick up your last chapter, track your daily target, and jump to recent documents.",
+            "Lanjutkan bab terakhirmu dan lompat ke dokumen terbaru.",
+            "Pick up your last chapter and jump to recent documents.",
           )}
         </p>
       </header>
@@ -275,8 +253,9 @@ export function StudioDashboard({
                 disabled={pendingAction !== null}
                 aria-busy={pendingAction === "continue"}
                 onClick={() => {
+                  if (!onContinue) return;
                   setPendingAction("continue");
-                  onContinue?.(continueWriting);
+                  onContinue(continueWriting);
                 }}
                 className="aks-btn-primary"
               >
@@ -299,32 +278,6 @@ export function StudioDashboard({
           <h2 className="aks-h2">
             {s2("statsTitle", "Statistik Hari Ini", "Today's Stats")}
           </h2>
-          {target > 0 && (
-            <div className="mt-3 max-w-xl">
-              <div
-                role="progressbar"
-                aria-valuenow={Math.min(100, targetPercent)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label={s2(
-                  "targetRingLabel",
-                  "{words} dari {target} kata hari ini ({percent}%)",
-                  "{words} of {target} words today ({percent}%)",
-                  { words: stats.wordsToday, target, percent: targetPercent },
-                )}
-                className="h-1 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10"
-              >
-                <div
-                  className="h-full rounded-full bg-ice-calm dark:bg-ice"
-                  style={{ width: `${Math.min(100, targetPercent)}%` }}
-                />
-              </div>
-              <p className="aks-meta mt-1.5 font-semibold tabular-nums">
-                {formatCount(stats.wordsToday, lang)} / {`${formatCount(target, lang)} `}
-                {lang === "id" ? "kata" : "words"} · {targetPercent}%
-              </p>
-            </div>
-          )}
           <div className="mt-4 border-y aks-divider py-4">
             <dl
               className={`grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-4 ${
@@ -341,11 +294,6 @@ export function StudioDashboard({
                 </dt>
                 <dd className="aks-stat-num mt-1">
                   {formatCount(stats.wordsToday, lang)}
-                  {target > 0 && (
-                    <span className="aks-meta font-semibold">
-                      {` / ${formatCount(target, lang)}`}
-                    </span>
-                  )}
                 </dd>
               </div>
               <div>
@@ -381,15 +329,6 @@ export function StudioDashboard({
               )}
             </dl>
           </div>
-          {target > 0 && targetPercent >= 100 && (
-            <p className="mt-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">
-              {s2(
-                "targetReached",
-                "Target harian tercapai. Kerja bagus.",
-                "Daily target reached. Well done.",
-              )}
-            </p>
-          )}
         </section>
 
         {actions.length > 0 && (
@@ -475,8 +414,9 @@ export function StudioDashboard({
                       disabled={pendingAction !== null}
                       aria-busy={pendingAction === doc.id}
                       onClick={() => {
+                        if (!onOpenDocument) return;
                         setPendingAction(doc.id);
-                        onOpenDocument?.(doc);
+                        onOpenDocument(doc);
                       }}
                       className="flex min-h-[44px] w-full items-center gap-3 py-2 text-left transition hover:bg-ink/[0.03] dark:hover:bg-white/5"
                     >

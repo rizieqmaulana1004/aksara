@@ -215,8 +215,8 @@ function highlightClass(sg: ChapterSuggestion, active: boolean): string {
   if (sg.status === "pending")
     return `bg-ice/30 text-inherit underline decoration-ice-deep/70 decoration-2 underline-offset-4 dark:bg-ice/25${ring}`;
   if (sg.status === "accepted")
-    return `bg-emerald-200/50 text-inherit dark:bg-emerald-400/20${ring}`;
-  return `bg-slate-300/40 text-inherit line-through decoration-slate-400/70 dark:bg-white/10${ring}`;
+    return `bg-success/50 text-inherit dark:bg-success/20${ring}`;
+  return `bg-ink/15 text-inherit line-through decoration-ink/40 dark:bg-white/10 dark:decoration-white/40${ring}`;
 }
 
 const FIX_KIND_LABEL: Record<CommonFixKind, { id: string; en: string }> = {
@@ -347,14 +347,16 @@ export function SuggestionModePanel({
     () =>
       commonFixes.filter(
         (fix) =>
-          !pending.some(
+          // Any existing row counts: re-proposing a fix the
+          // author already rejected/accepted is spam.
+          !suggestions.some(
             (sg) =>
               sg.paragraphIndex === fix.paragraphIndex &&
               sg.originalText === fix.original &&
               sg.replacementText === fix.replacement,
           ),
       ),
-    [commonFixes, pending],
+    [commonFixes, suggestions],
   );
 
   const load = useCallback(async () => {
@@ -419,8 +421,27 @@ export function SuggestionModePanel({
         ? range.startContainer
         : range.startContainer.parentElement;
     const paraEl = startEl?.closest<HTMLElement>("[data-para-index]");
-    if (!paraEl || !paraEl.contains(range.endContainer)) return;
-    if (paraEl.dataset.box === "true") return;
+    if (!paraEl) return;
+    if (!paraEl.contains(range.endContainer)) {
+      // Silent no-op read as a dead feature: anchors are
+      // per-paragraph, so say so instead of swallowing it.
+      setNotice(
+        L(
+          "Pilih teks di dalam satu paragraf saja — saran terjangkar per paragraf.",
+          "Select text within a single paragraph — suggestions anchor per paragraph.",
+        ),
+      );
+      return;
+    }
+    if (paraEl.dataset.box === "true") {
+      setNotice(
+        L(
+          "Kotak teks tidak bisa ditandai per kalimat. Tulis komentar paragraf dari Ruang Sunting.",
+          "Text boxes cannot be highlighted per sentence. Leave a paragraph comment from the Editing Room.",
+        ),
+      );
+      return;
+    }
     const paragraphIndex = Number(paraEl.dataset.paraIndex);
     const offsetBase = Number(paraEl.dataset.offsetBase ?? 0);
     const pre = range.cloneRange();
@@ -439,13 +460,15 @@ export function SuggestionModePanel({
       startOffset,
       endOffset: startOffset + runeLen(selected),
       text: selected,
-      x: Math.min(Math.max(rect.left, 12), window.innerWidth - 332),
-      y: Math.min(rect.bottom + 8, window.innerHeight - 340),
+      // 320px phones: innerWidth-332 is negative, which used to
+      // push the popup off the left edge.
+      x: Math.max(12, Math.min(rect.left, window.innerWidth - 332)),
+      y: Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 340)),
     });
     setDraftKind("suggestion");
     setDraftText(selected);
     setDraftComment("");
-  }, []);
+  }, [L]);
 
   const submitDraft = async () => {
     if (!draft || draftBusy) return;
@@ -569,9 +592,11 @@ export function SuggestionModePanel({
     let failed = 0;
     let tooShort = 0;
     let tooShortDetail: string | null = null;
+    let landedInDraft = false;
     for (const sg of rows) {
       try {
-        await decideSuggestion(sg.id, action);
+        const decided = await decideSuggestion(sg.id, action);
+        if (decided.hasPendingEdit) landedInDraft = true;
         done += 1;
       } catch (err) {
         if (err instanceof ApiError && err.data.error === "suggestion_orphaned")
@@ -590,7 +615,13 @@ export function SuggestionModePanel({
       L(
         `${done} saran di bab ini ${action === "accept" ? "diterima" : "ditolak"}${orphaned ? `, ${orphaned} terlepas` : ""}${tooShort ? `, ${tooShort} dilewati karena bab akan di bawah 700 kata${tooShortDetail ? ` ${tooShortDetail}` : ""} (tetap menunggu)` : ""}${failed ? `, ${failed} gagal (masih menunggu, belum berubah)` : ""}.`,
         `${done} suggestion(s) in this chapter ${action === "accept" ? "accepted" : "rejected"}${orphaned ? `, ${orphaned} orphaned` : ""}${tooShort ? `, ${tooShort} skipped because the chapter would drop below 700 words${tooShortDetail ? ` ${tooShortDetail}` : ""} (still pending)` : ""}${failed ? `, ${failed} failed (still pending, unchanged)` : ""}.`,
-      ),
+      ) +
+        (landedInDraft
+          ? L(
+              " Bab ini terbit: yang diterima masuk draf perubahan, pembaca masih membaca versi terbit sampai kamu Terbitkan Perubahan.",
+              " This chapter is live: accepted ones landed in the pending draft; readers keep the published version until you publish the change.",
+            )
+          : ""),
     );
     await load();
     if (action === "accept") await refreshBody();
@@ -609,7 +640,13 @@ export function SuggestionModePanel({
         L(
           `Terima semua di bab ini: ${result.applied} diterapkan, ${result.orphaned} terlepas, ${result.skippedComments} komentar dilewati (tetap menunggu)${result.tooShort ? `, ${result.tooShort} dilewati karena bab akan di bawah 700 kata${result.tooShortDetail ? ` ${result.tooShortDetail}` : ""} (tetap menunggu)` : ""}${result.failed ? `, ${result.failed} gagal (masih menunggu)` : ""}. Bab lain tidak berubah.`,
           `Accept all in this chapter: ${result.applied} applied, ${result.orphaned} orphaned, ${result.skippedComments} comment(s) skipped (still pending)${result.tooShort ? `, ${result.tooShort} skipped because the chapter would drop below 700 words${result.tooShortDetail ? ` ${result.tooShortDetail}` : ""} (still pending)` : ""}${result.failed ? `, ${result.failed} failed (still pending)` : ""}. Other chapters are unchanged.`,
-        ),
+        ) +
+          (result.hasPendingEdit
+            ? L(
+                " Saran yang diterima masuk draf perubahan; pembaca masih membaca versi terbit sampai kamu Terbitkan Perubahan.",
+                " Accepted suggestions landed in the pending draft; readers keep the published version until you publish the change.",
+              )
+            : ""),
       );
       setConfirmAcceptAll(false);
       await load();
@@ -652,6 +689,7 @@ export function SuggestionModePanel({
     if (rows.length === 0 || batchBusy) return;
     setBatchBusy(true);
     let created = 0;
+    let failed = 0;
     const rawLines = body.split("\n");
     const nonEmpty = rawLines
       .map((line) => ({ line, trimmed: trimPara(line) }))
@@ -676,14 +714,16 @@ export function SuggestionModePanel({
         });
         created += 1;
       } catch {
-        // Anchor moved (concurrent edit) — skip, the rest still land.
+        // Anchor moved (concurrent edit) — skip, the rest still
+        // land, but the count is reported, never hidden as "0".
+        failed += 1;
       }
     }
     setBatchBusy(false);
     setNotice(
       L(
-        `${created} saran perbaikan umum dibuat.`,
-        `${created} common-fix suggestion(s) created.`,
+        `${created} saran perbaikan umum dibuat${failed ? `, ${failed} gagal (jangkar teks berubah — muat ulang lalu coba lagi)` : ""}.`,
+        `${created} common-fix suggestion(s) created${failed ? `, ${failed} failed (anchor moved — reload and retry)` : ""}.`,
       ),
     );
     await load();
@@ -691,6 +731,16 @@ export function SuggestionModePanel({
 
   // --- Keyboard review ---------------------------------------------------------
   const onPanelKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === "Escape") {
+      if (draft) {
+        setDraft(null);
+        return;
+      }
+      if (showLegend) {
+        setShowLegend(false);
+        return;
+      }
+    }
     const target = e.target as HTMLElement;
     if (
       target instanceof HTMLInputElement ||
@@ -770,11 +820,12 @@ export function SuggestionModePanel({
           <mark
             key={i}
             ref={(el) => {
-              if (el && !highlightRefs.current.has(sg.id))
-                highlightRefs.current.set(sg.id, el);
+              // Always refresh: after an accept rewrites the body
+              // the old node is detached and scroll silently died.
+              if (el) highlightRefs.current.set(sg.id, el);
             }}
             data-suggestion-id={sg.id}
-            title={`${sg.authorName} · ${sg.kind === "comment" ? L("Komentar", "Comment") : L("Saran", "Suggestion")} · ${sg.status}`}
+            title={`${sg.authorName} · ${sg.kind === "comment" ? L("Komentar", "Comment") : L("Saran", "Suggestion")} · ${statusLabel(sg)}`}
             onClick={() => selectAndScrollCard(sg.id)}
             className={`cursor-pointer rounded-[3px] px-px ${highlightClass(sg, selectedId === sg.id)}`}
           >
@@ -915,15 +966,15 @@ export function SuggestionModePanel({
               onClick={() => setShowLegend(false)}
               className="fixed inset-0 z-40 cursor-default"
             />
-            <div className="aks-popover absolute right-4 top-full z-50 mt-1 w-64 rounded-lg border border-ink/10 bg-white p-3.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface">
+            <div className="aks-popover absolute right-4 top-full z-popover mt-1 w-64 max-w-[calc(100vw-32px)] rounded-[24px] border border-ink/10 bg-white/90 p-3.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90">
               <p className="aks-kicker">
                 {L("Keterangan", "Legend")}
               </p>
               <ul className="mt-2 space-y-1.5 text-[13px] font-medium text-ink/75 dark:text-white/75">
                 <li><mark className="mr-1.5 rounded-[3px] bg-[#fef08a]/60 px-1 dark:bg-[#facc15]/30">Aa</mark>{L("Saran menunggu", "Pending suggestion")}</li>
                 <li><mark className="mr-1.5 rounded-[3px] bg-ice/30 px-1">Aa</mark>{L("Komentar", "Comment")}</li>
-                <li><mark className="mr-1.5 rounded-[3px] bg-emerald-200/50 px-1">Aa</mark>{L("Diterima", "Accepted")}</li>
-                <li><mark className="mr-1.5 rounded-[3px] bg-slate-300/40 px-1 line-through dark:bg-white/10">Aa</mark>{L("Ditolak/terlepas", "Rejected/orphaned")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-success/50 px-1">Aa</mark>{L("Diterima", "Accepted")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-ink/15 px-1 line-through dark:bg-white/10">Aa</mark>{L("Ditolak/terlepas", "Rejected/orphaned")}</li>
               </ul>
               <p className="mt-3 border-t border-ink/[0.08] pt-2.5 text-xs leading-5 text-ink/55 dark:border-white/10 dark:text-white/55">
                 {L("Pilih teks untuk mengusulkan · j/k atau ↑/↓ pindah", "Select text to propose · j/k or ↑/↓ move")}
@@ -935,12 +986,20 @@ export function SuggestionModePanel({
       </div>
 
       {notice && (
-        <p role="status" className="mx-4 mt-3 rounded-lg border border-ice-deep/20 bg-ice-soft/60 px-3.5 py-2.5 text-sm font-medium leading-6 text-ice-deep dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright">
-          {notice}
+        <p role="status" className="aks-popover mx-4 mt-3 flex items-start gap-2 rounded-[24px] border border-ice-deep/20 bg-ice-soft/70 px-3.5 py-2.5 text-sm font-medium leading-6 text-ice-deep backdrop-blur dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright">
+          <span className="min-w-0 flex-1">{notice}</span>
+          <button
+            type="button"
+            aria-label={L("Tutup pemberitahuan", "Dismiss notice")}
+            onClick={() => setNotice(null)}
+            className="aks-icon-btn -my-1 h-8 w-8 shrink-0"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
         </p>
       )}
       {error && (
-        <p role="alert" className="mx-4 mt-3 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
+        <p role="alert" className="aks-popover mx-4 mt-3 rounded-[24px] border border-danger/25 bg-danger-soft/80 px-3.5 py-2.5 text-sm font-medium leading-6 text-danger backdrop-blur dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
           {error}
         </p>
       )}
@@ -1001,7 +1060,8 @@ export function SuggestionModePanel({
 
         {/* Right anchored list */}
         <aside className="flex max-h-[58dvh] min-h-0 flex-col border-t border-ink/10 dark:border-white/10 lg:max-h-none lg:border-l lg:border-t-0">
-          <div className="flex gap-1 border-b border-ink/[0.08] px-3 dark:border-white/10" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
+          <div className="px-3 pt-3">
+          <div className="aks-no-scrollbar flex gap-1 overflow-x-auto rounded-full border border-ink/10 bg-ink/[0.03] p-1 backdrop-blur dark:border-white/10 dark:bg-white/[0.04]" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
             {(
               [
                 ["pending", `${L("Menunggu", "Pending")} (${counts.pending})`],
@@ -1016,15 +1076,16 @@ export function SuggestionModePanel({
                 role="tab"
                 aria-selected={filter === tab}
                 onClick={() => setFilter(tab)}
-                className={`-mb-px min-h-[40px] border-b-2 px-2 text-[13px] tabular-nums transition-colors sm:px-2.5 ${
+                className={`min-h-[40px] flex-1 whitespace-nowrap rounded-full px-2.5 text-[13px] tabular-nums transition-all duration-200 active:scale-[0.98] ${
                   filter === tab
-                    ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
-                    : "border-transparent font-medium text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
+                    ? "bg-ice-calm font-semibold text-white shadow-sm"
+                    : "font-medium text-ink/60 hover:bg-white hover:text-ink dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
                 }`}
               >
                 {label}
               </button>
             ))}
+          </div>
           </div>
 
           {/* Batch by type / proposer (author) + common fixes */}
@@ -1042,10 +1103,10 @@ export function SuggestionModePanel({
                         <span className="min-w-0 flex-1 text-[13px] font-medium tabular-nums text-ink dark:text-white">
                           {`${group.type === "comment" ? L("Komentar", "Comments") : L("Saran teks", "Text suggestions")} · ${group.count}`}
                         </span>
-                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
+                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[44px] rounded-full px-2.5 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                           {group.type === "comment" ? L("Selesaikan", "Resolve") : L("Terima", "Accept")}
                         </button>
-                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
+                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[44px] rounded-full px-2.5 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
                           {L("Tolak", "Reject")}
                         </button>
                       </div>
@@ -1056,10 +1117,10 @@ export function SuggestionModePanel({
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium tabular-nums text-ink dark:text-white">
                         {`${name} · ${rows.length}`}
                       </span>
-                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
+                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[44px] rounded-full px-2.5 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                         {L("Terima", "Accept")}
                       </button>
-                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
+                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[44px] rounded-full px-2.5 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
                         {L("Tolak", "Reject")}
                       </button>
                     </div>
@@ -1073,7 +1134,7 @@ export function SuggestionModePanel({
                 type="button"
                 aria-expanded={showFixes}
                 onClick={() => setShowFixes((v) => !v)}
-                className="flex min-h-[40px] w-full items-center gap-1.5 text-left"
+                className="flex min-h-[44px] w-full items-center gap-1.5 text-left"
               >
                 <span className="text-[13px] font-semibold text-ink dark:text-white">
                   {`${L("Perbaikan umum", "Common fixes")} `}
@@ -1099,7 +1160,7 @@ export function SuggestionModePanel({
                         <span className="min-w-0 flex-1 text-[13px] font-medium tabular-nums text-ink dark:text-white">
                           {`${FIX_KIND_LABEL[kind][lang]} · ${rows.length}`}
                         </span>
-                        <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions(kind)} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
+                        <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions(kind)} className="min-h-[44px] rounded-full px-2.5 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                           {L("Buat saran", "Create")}
                         </button>
                       </div>
@@ -1144,8 +1205,10 @@ export function SuggestionModePanel({
                   sg.kind === "suggestion"
                     ? wordDiff(sg.originalText || sg.quotedText, sg.replacementText)
                     : null;
-                const canReply =
-                  isNovelAuthor || (currentUserId !== null && sg.authorId === currentUserId);
+                // Server allows the novel author, the proposer, and
+                // active contracted editors/translators; this panel
+                // only mounts for the author or a contracted guest.
+                const canReply = currentUserId !== null;
                 const replyText = replyDrafts[sg.id] ?? "";
                 const mentionQuery = /@([\p{L}\p{N}_ ]*)$/u.exec(replyText)?.[1] ?? null;
                 return (
@@ -1165,7 +1228,7 @@ export function SuggestionModePanel({
                       <span className={`aks-badge ${
                         sg.kind === "comment"
                           ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                          : "bg-[#fef9c3] text-[#854d0e] dark:bg-yellow-400/15 dark:text-yellow-200"
+                          : "bg-[#fef9c3] text-[#854d0e] dark:bg-warning/15 dark:text-warning-bright"
                       }`}>
                         {sg.kind === "comment" ? L("Komentar", "Comment") : L("Saran", "Suggestion")}
                       </span>
@@ -1193,7 +1256,7 @@ export function SuggestionModePanel({
                             ) : seg.kind === "removed" ? (
                               <del key={i} className="rounded-[3px] bg-danger/15 px-px text-danger line-through dark:bg-danger/25 dark:text-danger-bright">{seg.text}</del>
                             ) : (
-                              <ins key={i} className="rounded-[3px] bg-emerald-200/60 px-px font-semibold text-emerald-900 no-underline dark:bg-emerald-400/25 dark:text-emerald-100">{seg.text}</ins>
+                              <ins key={i} className="rounded-[3px] bg-success/60 px-px font-semibold text-success no-underline dark:bg-success/25 dark:text-success-bright">{seg.text}</ins>
                             ),
                           )}
                           {sg.replacementText === "" && (
@@ -1238,6 +1301,14 @@ export function SuggestionModePanel({
                       </p>
                     )}
 
+                    {!canReply && sg.kind === "comment" && (
+                      <p className="aks-meta mt-1.5">
+                        {L(
+                          "Masuk untuk membalas utas ini.",
+                          "Sign in to reply in this thread.",
+                        )}
+                      </p>
+                    )}
                     {canReply && (
                       <div className="mt-2.5" onClick={(e) => e.stopPropagation()}>
                         {mentionQuery !== null && participants.length > 0 && (
@@ -1267,6 +1338,7 @@ export function SuggestionModePanel({
                         <div className="flex gap-1.5">
                           <input
                             value={replyText}
+                            maxLength={2000}
                             onChange={(e) =>
                               setReplyDrafts((prev) => ({ ...prev, [sg.id]: e.target.value }))
                             }
@@ -1299,13 +1371,13 @@ export function SuggestionModePanel({
         <div
           role="dialog"
           aria-label={L("Usulkan saran", "Propose a suggestion")}
-          className="aks-popover fixed z-[90] w-[320px] max-w-[calc(100vw-24px)] rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
+          className="aks-popover fixed z-popover max-h-[calc(100dvh-24px)] w-[320px] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90"
           style={{ left: draft.x, top: Math.max(12, draft.y) }}
         >
           <p className="max-h-16 overflow-y-auto border-l-2 border-[#eab308] pl-2.5 font-reader text-[15px] italic leading-6 text-ink/75 dark:text-white/75">
             “{draft.text}”
           </p>
-          <div className="mt-3 flex gap-1 rounded-lg border border-ink/10 bg-ink/[0.03] p-1 dark:border-white/10 dark:bg-white/[0.04]">
+          <div className="mt-3 flex gap-1 rounded-full border border-ink/10 bg-ink/[0.03] p-1 dark:border-white/10 dark:bg-white/[0.04]">
             {(
               [
                 ["suggestion", L("Pengganti", "Replacement")],
@@ -1317,7 +1389,7 @@ export function SuggestionModePanel({
                 type="button"
                 aria-pressed={draftKind === kind}
                 onClick={() => setDraftKind(kind)}
-                className={`min-h-[40px] flex-1 rounded-md text-[13px] font-semibold transition-colors ${
+                className={`min-h-[44px] flex-1 rounded-full text-[13px] font-semibold transition-all duration-200 active:scale-[0.98] ${
                   draftKind === kind
                     ? "bg-ice-calm text-white"
                     : "text-ink/65 hover:bg-white hover:text-ink dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-white"
@@ -1333,6 +1405,7 @@ export function SuggestionModePanel({
                 {L("Teks pengganti (kosong = hapus)", "Replacement text (empty = delete)")}
                 <textarea
                   value={draftText}
+                  maxLength={10000}
                   onChange={(e) => setDraftText(e.target.value)}
                   rows={3}
                   autoFocus
@@ -1343,6 +1416,7 @@ export function SuggestionModePanel({
                 {L("Catatan (opsional)", "Note (optional)")}
                 <input
                   value={draftComment}
+                  maxLength={2000}
                   onChange={(e) => setDraftComment(e.target.value)}
                   placeholder={L("Kenapa diubah?", "Why this change?")}
                   className="aks-input text-sm"
@@ -1354,6 +1428,7 @@ export function SuggestionModePanel({
               {L("Komentar", "Comment")}
               <textarea
                 value={draftComment}
+                maxLength={2000}
                 onChange={(e) => setDraftComment(e.target.value)}
                 rows={3}
                 autoFocus

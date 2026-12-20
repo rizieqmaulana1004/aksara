@@ -343,8 +343,8 @@ function CryptoSlide({
                 <span
                   className={`ml-2 font-semibold tabular-nums ${
                     delta >= 0
-                      ? "text-emerald-700 dark:text-emerald-300"
-                      : "text-red-700 dark:text-red-300"
+                      ? "text-success dark:text-success-bright"
+                      : "text-danger dark:text-danger-bright"
                   }`}
                 >
                   {delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}%
@@ -595,7 +595,7 @@ function CryptoCarousel<T extends { id: string; title: string }>({
         ))}
       </div>
       {items.length > 1 && (
-        <div className="mt-3 flex items-center justify-center gap-1">
+        <div className="aks-no-scrollbar mt-3 flex max-w-full items-center justify-start gap-1 overflow-x-auto px-1 sm:justify-center">
           {items.map((item, i) => (
             <button
               key={item.id}
@@ -728,13 +728,14 @@ function Pagination({
   total: number;
   onPage: (page: number) => void;
 }) {
+  const { lang } = useI18n();
   const pages = pageCount(total);
   if (pages <= 1) return null;
   const btn =
     "flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2 text-sm font-semibold tabular-nums transition disabled:opacity-35";
   return (
-    <nav aria-label="Pagination" className="mt-3 flex flex-wrap items-center justify-center gap-1">
-      <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className={btn} aria-label="Previous">
+    <nav aria-label={lang === "id" ? "Halaman" : "Pagination"} className="mt-3 flex flex-wrap items-center justify-center gap-1">
+      <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className={btn} aria-label={lang === "id" ? "Sebelumnya" : "Previous"}>
         ‹
       </button>
       {paginationWindow(page, pages).map((item) => (
@@ -748,7 +749,7 @@ function Pagination({
           {item}
         </button>
       ))}
-      <button type="button" disabled={page >= pages} onClick={() => onPage(page + 1)} className={btn} aria-label="Next">
+      <button type="button" disabled={page >= pages} onClick={() => onPage(page + 1)} className={btn} aria-label={lang === "id" ? "Berikutnya" : "Next"}>
         ›
       </button>
     </nav>
@@ -820,13 +821,13 @@ function WorksTable({
                 </button>
               </span>
               <span className="aks-meta block truncate">
-                {studioGenreLabel(t, novel.genre)} · {chapterCountLabel(novel, lang)} {t.wr2ColChapters.toLowerCase()} · {statusLabel(novel)}
+                {`${studioGenreLabel(t, novel.genre)} · ${chapterCountLabel(novel, lang)} ${t.wr2ColChapters.toLowerCase()} · ${statusLabel(novel)}`}
               </span>
               <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums text-ink/70 dark:text-white/70">
-                <span>◉ {formatCount(novel.readsCount, lang)}</span>
-                <span className="text-red-600 dark:text-red-400">♥ {formatCount(novel.likesCount, lang)}</span>
+                <span>{`◉ ${formatCount(novel.readsCount, lang)} `}</span>
+                <span className="text-danger dark:text-danger-bright">{`♥ ${formatCount(novel.likesCount, lang)} `}</span>
                 <span className="font-semibold text-ice-deep dark:text-ice-bright">
-                  ★ {formatDecimal(novel.likeRating ?? novel.ratingAvg ?? 0, lang, 1)}
+                  ★ {novel.likeRating !== null ? formatDecimal(novel.likeRating, lang, 1) : "—"}
                 </span>
               </span>
             </span>
@@ -894,6 +895,7 @@ function ManageNovelModal({
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState(novel.synopsis ?? "");
   const [chapters, setChapters] = useState<StudioChapterMeta[] | null>(null);
+  const [chaptersError, setChaptersError] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -922,9 +924,13 @@ function ManageNovelModal({
   }, []);
 
   const loadChapters = useCallback(() => {
+    setChaptersError(false);
     fetchStudioChapters(novel.slug)
       .then(setChapters)
-      .catch(() => setChapters([]));
+      .catch(() => {
+        setChapters([]);
+        setChaptersError(true);
+      });
   }, [novel.slug]);
   useEffect(loadChapters, [loadChapters]);
 
@@ -1037,7 +1043,7 @@ function ManageNovelModal({
                 className="aks-input min-h-[44px] w-full"
                 autoFocus
               />
-              <p className={`aks-meta mt-1 tabular-nums ${titleWords > TITLE_MAX_WORDS ? "font-semibold text-red-700 dark:text-red-300" : ""}`}>
+              <p className={`aks-meta mt-1 tabular-nums ${titleWords > TITLE_MAX_WORDS ? "font-semibold text-danger dark:text-danger-bright" : ""}`}>
                 {t.wr2Words.replace("{count}", String(titleWords)).replace("{max}", String(TITLE_MAX_WORDS))}
                 {titleWords > TITLE_MAX_WORDS ? ` · ${t.wr2TitleTooLong.replace("{max}", String(TITLE_MAX_WORDS))}` : ""}
               </p>
@@ -1047,7 +1053,7 @@ function ManageNovelModal({
                   disabled={busy || titleWords === 0 || titleWords > TITLE_MAX_WORDS}
                   onClick={() =>
                     void run(async () => {
-                      const updated = await patchNovel(current.slug, { title: titleDraft });
+                      const updated = await patchNovel(current.slug, { title: titleDraft.trim() });
                       setCurrent(updated);
                       setEditingTitle(false);
                     })
@@ -1124,7 +1130,7 @@ function ManageNovelModal({
               autoFocus
               className="aks-input w-full"
             />
-            <p className={`aks-meta mt-1 tabular-nums ${descWords > SYNOPSIS_MAX_WORDS ? "font-semibold text-red-700 dark:text-red-300" : ""}`}>
+            <p className={`aks-meta mt-1 tabular-nums ${descWords > SYNOPSIS_MAX_WORDS ? "font-semibold text-danger dark:text-danger-bright" : ""}`}>
               {t.wr2Words.replace("{count}", String(descWords)).replace("{max}", String(SYNOPSIS_MAX_WORDS))}
               {descWords > SYNOPSIS_MAX_WORDS ? ` · ${t.wr2DescTooLong.replace("{max}", String(SYNOPSIS_MAX_WORDS))}` : ""}
             </p>
@@ -1134,7 +1140,7 @@ function ManageNovelModal({
                 disabled={busy || descWords > SYNOPSIS_MAX_WORDS}
                 onClick={() =>
                   void run(async () => {
-                    const updated = await patchNovel(current.slug, { synopsis: descDraft });
+                    const updated = await patchNovel(current.slug, { synopsis: descDraft.trim() });
                     setCurrent(updated);
                     setEditingDesc(false);
                   })
@@ -1338,22 +1344,40 @@ function ManageNovelModal({
         </div>
         {chapters === null ? (
           <div aria-hidden="true" className="mt-2 h-20 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5" />
+        ) : chaptersError ? (
+          <p role="alert" className="aks-meta mt-2">
+            {`${t.mpLoadError} `}
+            <button type="button" onClick={loadChapters} className="aks-link font-semibold">
+              {t.wr2Retry}
+            </button>
+          </p>
         ) : chapters.length === 0 ? (
           <p className="aks-meta mt-2">{t.wr2NoChapters}</p>
         ) : (
           <ul className="mt-1 max-h-56 divide-y divide-ink/[0.07] overflow-y-auto overscroll-contain pr-1 dark:divide-white/[0.07]">
             {chapters.map((chapter) => (
-              <li key={chapter.id} className="flex min-w-0 items-center gap-1 py-1">
+              <li key={chapter.id} className="flex min-w-0 flex-wrap items-center gap-1 py-1">
                 <span className="min-w-0 grow truncate text-sm font-semibold text-ink/85 dark:text-white/85">
                   {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                 </span>
                 <span className="sr-only">{" · "}</span>
                 <span className="aks-badge shrink-0">
-                  {chapter.isPublished ? t.wr2Published : t.wr2Draft}
+                  {chapter.scheduledAt &&
+                  new Date(chapter.scheduledAt).getTime() > Date.now()
+                    ? lang === "id"
+                      ? "Terjadwal"
+                      : "Scheduled"
+                    : chapter.hasPendingEdit
+                      ? lang === "id"
+                        ? "Perubahan"
+                        : "Edited"
+                      : chapter.isPublished
+                        ? t.wr2Published
+                        : t.wr2Draft}
                 </span>
                 {confirmDelete === chapter.number ? (
                   <>
-                    <span className="shrink-0 text-sm font-semibold text-red-700 dark:text-red-300">
+                    <span className="shrink-0 text-sm font-semibold text-danger dark:text-danger-bright">
                       {t.wr2ConfirmDeleteChapter}
                     </span>
                     <button
@@ -1389,7 +1413,7 @@ function ManageNovelModal({
                       onClick={() => setConfirmDelete(chapter.number)}
                       aria-label={`${t.wr2DeleteChapter}: ${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}`}
                       title={t.wr2DeleteChapter}
-                      className="aks-icon-btn shrink-0 text-red-700 dark:text-red-300"
+                      className="aks-icon-btn shrink-0 text-danger dark:text-danger-bright"
                     >
                       <Icon d={ICONS.trash} className="h-[18px] w-[18px]" />
                     </button>
@@ -1407,7 +1431,7 @@ function ManageNovelModal({
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-4 text-sm font-semibold text-red-700 dark:text-red-300">
+        <p role="alert" className="mt-4 text-sm font-semibold text-danger dark:text-danger-bright">
           {error}
         </p>
       )}
@@ -1756,24 +1780,30 @@ function FanficPickerModal({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Novel[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       fetchNovels({ q: query.trim() || undefined, limit: 30 })
         .then((rows) => {
           if (!cancelled) {
+            setLoadError(false);
             setResults(rows.filter((n) => n.fanficLicenseEnabled));
           }
         })
         .catch(() => {
-          if (!cancelled) setResults([]);
+          if (!cancelled) {
+            setResults([]);
+            setLoadError(true);
+          }
         });
     }, 300);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, reloadKey]);
   return (
     <ModalShell label={t.wr2FanficPick} onClose={onClose} closeOnBack panelClassName="max-w-lg">
       <div className="p-5 sm:p-6">
@@ -1789,6 +1819,13 @@ function FanficPickerModal({ onClose }: { onClose: () => void }) {
         <div className="mt-3 max-h-[50dvh] overflow-y-auto">
           {results === null ? (
             <p className="aks-meta py-4">…</p>
+          ) : loadError ? (
+            <p role="alert" className="aks-meta py-4">
+              {`${t.mpLoadError} `}
+              <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="aks-link font-semibold">
+                {t.wr2Retry}
+              </button>
+            </p>
           ) : results.length === 0 ? (
             <p className="aks-meta py-4">{t.wr2FanficNone}</p>
           ) : (
@@ -1904,20 +1941,28 @@ function ExportPickerModal({
 function ReleaseSchedule({ onOpen }: { onOpen: (slug: string) => void }) {
   const { t, lang } = useI18n();
   const [rows, setRows] = useState<ScheduledChapter[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(1);
   useEffect(() => {
     let cancelled = false;
     fetchScheduledChapters(100)
       .then((chapters) => {
-        if (!cancelled) setRows(chapters);
+        if (!cancelled) {
+          setLoadError(false);
+          setRows(chapters);
+        }
       })
       .catch(() => {
-        if (!cancelled) setRows([]);
+        if (!cancelled) {
+          setRows([]);
+          setLoadError(true);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
   const current = clampPage(page, rows?.length ?? 0);
   const visible = rows ? pageSlice(rows, current) : [];
   const releaseLabel = (iso: string) =>
@@ -1934,6 +1979,13 @@ function ReleaseSchedule({ onOpen }: { onOpen: (slug: string) => void }) {
       <div className="mt-3 overflow-hidden rounded-2xl border aks-divider bg-white dark:bg-graphite-surface">
         {rows === null ? (
           <p className="aks-meta px-4 py-5">…</p>
+        ) : loadError ? (
+          <p role="alert" className="aks-meta px-4 py-3.5">
+            {`${t.mpLoadError} `}
+            <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="aks-link font-semibold">
+              {t.wr2Retry}
+            </button>
+          </p>
         ) : rows.length === 0 ? (
           <p className="aks-meta px-4 py-3.5">{t.wr2NoScheduled}</p>
         ) : (
@@ -2164,8 +2216,7 @@ export function WriterStudio({
                         {latest.title}
                       </span>
                       <span className="aks-meta block truncate">
-                        {chapterCountLabel(latest, lang)} {t.wr2ColChapters.toLowerCase()}
-                        {latest.draftChapters > 0 ? ` · ${formatCount(latest.draftChapters, lang)} ${t.wr2Draft.toLowerCase()}` : ""}
+                        {`${chapterCountLabel(latest, lang)} ${t.wr2ColChapters.toLowerCase()}${latest.draftChapters > 0 ? ` · ${formatCount(latest.draftChapters, lang)} ${t.wr2Draft.toLowerCase()}` : ""}`}
                       </span>
                     </span>
                     <PendingLink

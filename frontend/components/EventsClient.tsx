@@ -11,6 +11,7 @@
 // category/genre state is kept per tab.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ModalShell } from "@/components/ModalShell";
 import {
   TabPanel,
@@ -117,6 +118,10 @@ function eventTerms(event: CoinEvent, lang: "id" | "en"): string {
 
 export function EventsClient() {
   const { t, lang } = useI18n();
+  // Deep link from the Komunitas sidebar: /acara?event=<id> opens
+  // that event's detail once the ongoing list lands.
+  const deepEventId = useSearchParams().get("event");
+  const deepEventHandledRef = useRef<string | null>(null);
   const {
     user,
     loading: authLoading,
@@ -318,8 +323,11 @@ export function EventsClient() {
     }
   }
 
-  const joinButton = (event: CoinEvent, inModal = false) => {
+  const joinButton = (event: CoinEvent) => {
     const ended = new Date(event.endsAt).getTime() < Date.now();
+    const full =
+      event.maxParticipants !== null &&
+      event.participantsCount >= event.maxParticipants;
     if (event.joined) {
       return (
         <button
@@ -336,11 +344,15 @@ export function EventsClient() {
     return (
       <button
         type="button"
-        disabled={ended || joiningId === event.id}
+        disabled={ended || full || joiningId === event.id}
         onClick={() => void onJoin(event)}
-        className={`${inModal ? "aks-btn-primary" : "aks-btn-primary"} shrink-0`}
+        className="aks-btn-primary shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {joiningId === event.id ? t["ev.joining"] : t["ev.join"]}
+        {joiningId === event.id
+          ? t["ev.joining"]
+          : full
+            ? t["ev.full"]
+            : t["ev.join"]}
       </button>
     );
   };
@@ -461,6 +473,18 @@ export function EventsClient() {
         .catch(() => setContestEntries([]));
     }
   };
+
+  // ?event=<id>: open the linked event once (sidebar links).
+  // Not in the ongoing list (ended/upcoming/unknown) = plain list.
+  useEffect(() => {
+    if (!deepEventId || !events || deepEventHandledRef.current === deepEventId) return;
+    const target = events.find((event) => event.id === deepEventId);
+    if (!target) return;
+    deepEventHandledRef.current = deepEventId;
+    openDetail(target);
+    // openDetail is recreated per render; the ref guards re-entry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepEventId, events]);
 
   const detailButton = (event: CoinEvent, label?: string) => (
     <button
@@ -651,7 +675,7 @@ export function EventsClient() {
     return (
       <li
         key={event.id}
-        className="relative h-full min-w-0 overflow-hidden rounded-2xl bg-[#1b425f] text-white shadow-[0_10px_28px_rgba(15,44,66,0.18)] md:col-span-2 xl:col-span-3"
+        className="relative h-full min-w-0 overflow-hidden rounded-2xl bg-graphite text-white shadow-[0_10px_28px_rgba(15,44,66,0.18)] md:col-span-2 xl:col-span-3"
       >
         {src && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -683,7 +707,7 @@ export function EventsClient() {
             <button
               type="button"
               onClick={() => openDetail(event)}
-              className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-[#12314a] transition hover:bg-[#e3f2fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-graphite transition hover:bg-[#e3f2fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
             >
               {contest ? t["ev.viewRanking"] : t["ev.detail"]}
             </button>
@@ -1065,11 +1089,11 @@ export function EventsClient() {
                 <p className="aks-meta mt-3">{t["ev.rankingEmpty"]}</p>
               ) : (
                 <>
-                  <div className="mt-4 grid grid-cols-3 items-end gap-2.5">
+                  <div className="mt-4 flex items-end justify-center gap-2.5">
                     {[contestEntries[1], contestEntries[0], contestEntries[2]]
                       .filter(Boolean)
                       .map((entry) => (
-                        <div key={entry.postId} className="min-w-0 text-center">
+                        <div key={entry.postId} className="w-1/3 min-w-0 max-w-[180px] shrink-0 text-center">
                           <div
                             className={`relative overflow-hidden rounded-2xl border border-ink/10 bg-ice-soft dark:border-white/10 dark:bg-ice/10 ${
                               entry.rank === 1 ? "" : "mt-6"
@@ -1104,8 +1128,7 @@ export function EventsClient() {
                             {entry.authorName}
                           </p>
                           <p className="text-xs font-medium tabular-nums text-ink/60 dark:text-white/60">
-                            {formatCount(entry.metricValue, lang)}{" "}
-                            {metricLabel(detail.contestMetric)}
+                            {`${formatCount(entry.metricValue, lang)} ${metricLabel(detail.contestMetric)}`}
                           </p>
                         </div>
                       ))}
@@ -1194,7 +1217,7 @@ export function EventsClient() {
                 {claiming ? t["ev.claiming"] : t["ev.claim"]}
               </button>
             ) : null}
-            {joinButton(detail, true)}
+            {joinButton(detail)}
           </div>
         </ModalShell>
       )}

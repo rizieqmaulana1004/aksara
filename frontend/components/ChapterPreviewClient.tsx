@@ -174,7 +174,7 @@ export function ChapterPreviewClient({
           {!isDocument && payload?.isChapter &&
             (payload.isPublished && payload.hasPendingEdit ? (
               <span className="flex shrink-0 items-center gap-2">
-                <span className="aks-badge !rounded-full !px-2.5 !py-1 bg-amber-500/15 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200">
+                <span className="aks-badge !rounded-full !px-2.5 !py-1 bg-warning/15 text-warning dark:bg-warning/15 dark:text-warning-bright max-sm:hidden">
                   {lang === "id"
                     ? "Perubahan belum diterbitkan"
                     : "Unpublished changes"}
@@ -183,7 +183,7 @@ export function ChapterPreviewClient({
                   type="button"
                   disabled={publishing || !Number.isFinite(chapterNumber)}
                   onClick={() => void publishChanges()}
-                  className="aks-btn-primary !min-h-[40px] shrink-0 !rounded-full !px-4 text-[13px]"
+                  className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] disabled:opacity-50 dark:text-ice-bright"
                 >
                   {publishing
                     ? t.wrSaving
@@ -206,7 +206,7 @@ export function ChapterPreviewClient({
                 type="button"
                 disabled={publishing || !Number.isFinite(chapterNumber)}
                 onClick={() => setShowPublish(true)}
-                className="aks-btn-primary !min-h-[40px] shrink-0 !rounded-full !px-4 text-[13px]"
+                className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] disabled:opacity-50 dark:text-ice-bright"
               >
                 {publishing ? t.wrSaving : t.wrPublish}
               </button>

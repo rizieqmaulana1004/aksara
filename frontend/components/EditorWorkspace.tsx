@@ -35,6 +35,7 @@ import {
   type QueueChapter,
 } from "@/lib/editorQueue";
 import { sendContractMessage, type TermbaseEntry } from "@/lib/marketplace";
+import { suggestionParagraphs } from "./SuggestionModePanel";
 import {
   formatDate,
   inputClass,
@@ -51,6 +52,7 @@ export function EditorWorkspace({
   chapter,
   body,
   terms,
+  currentUserId = null,
   onSubmitted,
   onOpenSuggestionMode,
 }: {
@@ -58,6 +60,10 @@ export function EditorWorkspace({
   chapter: QueueChapter;
   body: string;
   terms: TermbaseEntry[];
+  /** Reply rights server-side: novel author, proposer, or an
+   *  active editor/translator contracted on the novel — this
+   *  workspace only mounts for the contracted editor. */
+  currentUserId?: string | null;
   onSubmitted: () => void;
   onOpenSuggestionMode: () => void;
 }) {
@@ -85,6 +91,11 @@ export function EditorWorkspace({
   // moment suggestions were sent (working still differs from the
   // author text) and a second submit duplicated every suggestion.
   const [submittedWorking, setSubmittedWorking] = useState<string | null>(null);
+  // Reset / replace-all / term-fix are one-click destructive on
+  // the working copy: reset asks inline first, the bulk edits
+  // keep a one-step undo snapshot.
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [undoWorking, setUndoWorking] = useState<string | null>(null);
   const restoredForRef = useRef<string | null>(null);
   const storageKey = workingCopyKey(book.contractId, chapter.id);
   const L = (id: string, en: string) => (lang === "id" ? id : en);
@@ -159,14 +170,17 @@ export function EditorWorkspace({
     return () => window.removeEventListener("beforeunload", warn);
   }, [working, body, submittedWorking]);
 
+  const [commentsError, setCommentsError] = useState(false);
   const loadComments = useCallback(async () => {
     try {
       const { suggestions } = await fetchSuggestions(slug, chapter.id, {
         kind: "comment",
       });
       setComments(suggestions);
+      setCommentsError(false);
     } catch {
-      setComments([]);
+      // Never render a failed load as "no comments yet".
+      setCommentsError(true);
     }
   }, [slug, chapter.id]);
 
@@ -180,6 +194,13 @@ export function EditorWorkspace({
   }, [loadComments, slug, chapter.id]);
 
   const paragraphs = useMemo(() => splitParagraphs(body), [body]);
+  // Display text strips alignment markers / text-box markup (the
+  // raw line stays the comment anchor, exactly as the server
+  // counts paragraphs).
+  const displayParagraphs = useMemo(
+    () => suggestionParagraphs(body).map((p) => p.text),
+    [body],
+  );
   const diff = useMemo(() => changedParagraphs(body, working), [body, working]);
   const unsentDiff = useMemo(
     () => unsentChangedParagraphs(body, working, submittedWorking),
@@ -225,6 +246,21 @@ export function EditorWorkspace({
         comment: text,
       });
       setCommentDraft((prev) => ({ ...prev, [paragraphIndex]: "" }));
+      await loadComments();
+    } catch {
+      setError(t["estudio.wsCommentError"]);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function submitReply(comment: ChapterSuggestion) {
+    const text = (replyDraft[comment.id] ?? "").trim();
+    if (!text || busy !== null) return;
+    setBusy(`reply-${comment.id}`);
+    try {
+      await replyToSuggestion(comment.id, text);
+      setReplyDraft((prev) => ({ ...prev, [comment.id]: "" }));
       await loadComments();
     } catch {
       setError(t["estudio.wsCommentError"]);
@@ -328,12 +364,12 @@ export function EditorWorkspace({
         </button>
       </div>
       {notice && (
-        <p role="status" className="border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 text-sm font-semibold text-ice-deep dark:border-ice dark:bg-ice/10 dark:text-ice-bright">
+        <p role="status" className="aks-popover rounded-[24px] border border-ice-calm/40 bg-ice-soft/70 px-4 py-3 text-sm font-semibold text-ice-deep backdrop-blur dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright">
           {notice}
         </p>
       )}
       {error && (
-        <p role="alert" className="border-l-[3px] border-danger bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright">
+        <p role="alert" className="aks-popover rounded-[24px] border border-danger/25 bg-danger-soft/80 px-4 py-3 text-sm font-semibold text-danger backdrop-blur dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
           {error}
         </p>
       )}
@@ -341,7 +377,7 @@ export function EditorWorkspace({
       {staleDraft !== null && (
         <div
           role="alert"
-          className="border-l-[3px] border-coin bg-coin-soft/60 px-4 py-3 text-sm font-semibold text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
+          className="aks-popover rounded-[24px] border border-coin/40 bg-coin-soft/70 px-4 py-3 text-sm font-semibold text-ink backdrop-blur dark:border-coin-bright/30 dark:bg-coin/10 dark:text-coin-bright"
         >
           <p>
             {L(
@@ -433,7 +469,10 @@ export function EditorWorkspace({
             type="button"
             className={secondaryButtonClass}
             disabled={!find || replacePreview.count === 0}
-            onClick={() => setWorking(replacePreview.result)}
+            onClick={() => {
+              setUndoWorking(working);
+              setWorking(replacePreview.result);
+            }}
           >
             {t["estudio.wsReplaceAll"]} ({replacePreview.count})
           </button>
@@ -465,14 +504,56 @@ export function EditorWorkspace({
                 ? L("Sudah Terkirim", "Already Submitted")
                 : `${t["estudio.wsSubmitMilestone"]} (${unsentDiff.changed.length})`}
           </button>
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            disabled={working === body}
-            onClick={() => setWorking(body)}
-          >
-            {t["estudio.wsReset"]}
-          </button>
+          {confirmReset ? (
+            <>
+              <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
+                {L(
+                  "Buang semua perubahan salinan kerja?",
+                  "Discard all working-copy changes?",
+                )}
+              </span>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => {
+                  setUndoWorking(working);
+                  setWorking(body);
+                  setConfirmReset(false);
+                }}
+              >
+                {L("Ya, Buang", "Yes, Discard")}
+              </button>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => setConfirmReset(false)}
+              >
+                {L("Batal", "Cancel")}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={working === body}
+              onClick={() => setConfirmReset(true)}
+            >
+              {t["estudio.wsReset"]}
+            </button>
+          )}
+          {undoWorking !== null && undoWorking !== working && (
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => {
+                setWorking(undoWorking);
+                setUndoWorking(null);
+                setConfirmReset(false);
+              }}
+            >
+              {L("Urungkan", "Undo")}
+            </button>
+          )}
         </div>
       </div>
 
@@ -493,14 +574,15 @@ export function EditorWorkspace({
                 <button
                   type="button"
                   className="aks-link ml-2 inline-flex min-h-[40px] items-center"
-                  onClick={() =>
+                  onClick={() => {
+                    setUndoWorking(working);
                     setWorking(
                       findReplaceLiteral(working, issue.found, issue.preferred, {
                         wholeWord: true,
                         caseSensitive: true,
                       }).result,
-                    )
-                  }
+                    );
+                  }}
                 >
                   {t["estudio.wsTermFix"]}
                 </button>
@@ -516,14 +598,29 @@ export function EditorWorkspace({
           {t["estudio.wsParagraphComments"]}
         </h3>
         <p className="aks-meta mt-1">{t["estudio.wsParagraphHint"]}</p>
+        {commentsError && (
+          <p role="alert" className="aks-popover mt-3 rounded-full border border-danger/25 bg-danger-soft/80 px-4 py-2.5 text-sm font-semibold text-danger backdrop-blur dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
+            {L(
+              "Komentar paragraf gagal dimuat — ini bukan berarti belum ada komentar.",
+              "Paragraph comments failed to load — that does not mean there are none.",
+            )}
+            <button
+              type="button"
+              className="aks-link ml-1"
+              onClick={() => void loadComments()}
+            >
+              {L("Coba lagi", "Retry")}
+            </button>
+          </p>
+        )}
         <ol className="mt-2.5 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {paragraphs.map((paragraph, index) => {
             const rows = commentsByParagraph.get(index) ?? [];
             return (
               <li key={index} className="px-1 py-3">
-                <p className="font-reader text-[16px] leading-[1.65] text-ink/90 dark:text-white/90">
+                <p className="whitespace-pre-wrap break-words font-reader text-[16px] leading-[1.65] text-ink/90 dark:text-white/90">
                   <span className="aks-meta mr-2 font-semibold text-ice-deep dark:text-ice-bright">¶{index + 1}</span>
-                  {paragraph}
+                  {displayParagraphs[index] ?? paragraph}
                 </p>
                 {rows.map((comment) => (
                   <div key={comment.id} className="mt-1.5 border-l-2 border-ice-calm py-0.5 pl-3 text-sm dark:border-ice">
@@ -539,9 +636,17 @@ export function EditorWorkspace({
                         <strong>{`${reply.authorName}: `}</strong>{reply.body}
                       </p>
                     ))}
+                    {currentUserId !== null ? (
                     <div className="mt-1.5 flex gap-2">
                       <input
                         value={replyDraft[comment.id] ?? ""}
+                        maxLength={2000}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void submitReply(comment);
+                          }
+                        }}
                         onChange={(e) => setReplyDraft((prev) => ({ ...prev, [comment.id]: e.target.value }))}
                         placeholder={t["estudio.wsReplyPlaceholder"]}
                         aria-label={t["estudio.wsReplyPlaceholder"]}
@@ -551,27 +656,31 @@ export function EditorWorkspace({
                         type="button"
                         className={`${secondaryButtonClass} shrink-0`}
                         disabled={!(replyDraft[comment.id] ?? "").trim() || busy !== null}
-                        onClick={async () => {
-                          setBusy(`reply-${comment.id}`);
-                          try {
-                            await replyToSuggestion(comment.id, (replyDraft[comment.id] ?? "").trim());
-                            setReplyDraft((prev) => ({ ...prev, [comment.id]: "" }));
-                            await loadComments();
-                          } catch {
-                            setError(t["estudio.wsCommentError"]);
-                          } finally {
-                            setBusy(null);
-                          }
-                        }}
+                        onClick={() => void submitReply(comment)}
                       >
                         {t["estudio.wsReply"]}
                       </button>
                     </div>
+                    ) : (
+                      <p className="aks-meta mt-1.5">
+                        {L(
+                          "Masuk untuk membalas utas ini.",
+                          "Sign in to reply in this thread.",
+                        )}
+                      </p>
+                    )}
                   </div>
                 ))}
                 <div className="mt-1.5 flex gap-2">
                   <input
                     value={commentDraft[index] ?? ""}
+                    maxLength={2000}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void postParagraphComment(index);
+                      }
+                    }}
                     onChange={(e) => setCommentDraft((prev) => ({ ...prev, [index]: e.target.value }))}
                     placeholder={t["estudio.wsCommentPlaceholder"]}
                     aria-label={`${t["estudio.wsCommentPlaceholder"]} ¶${index + 1}`}
@@ -606,7 +715,7 @@ export function EditorWorkspace({
             {versions.map((version) => (
               <li key={version.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                 <span className="min-w-0 flex-1 font-medium text-ink/80 dark:text-white/80">
-                  {`${formatDate(version.createdAt, lang)} · ${version.source} · ${formatCount(version.wordCount, lang)} ${t["estudio.words"]}${version.title ? ` · ${version.title}` : ""}`}
+                  {`${formatDate(version.createdAt, lang)} · ${humanizeKey(version.source, lang)} · ${formatCount(version.wordCount, lang)} ${t["estudio.words"]}${version.title ? ` · ${version.title}` : ""}`}
                 </span>
                 <button
                   type="button"
@@ -631,8 +740,10 @@ export function EditorWorkspace({
             <p className="aks-h3">
               {`${t["estudio.wsVersionReadOnly"]} · ${formatCount(countWords(versionBody), lang)} ${t["estudio.words"]}`}
             </p>
-            <pre className="mt-2 max-h-96 overflow-y-auto whitespace-pre-wrap border-l-[3px] border-ink/15 bg-ink/[0.02] px-4 py-3 font-reader text-[16px] leading-relaxed text-ink/85 dark:border-white/15 dark:bg-white/[0.03] dark:text-white/85">
-              {versionBody}
+            <pre className="mt-2 max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-[24px] border border-ink/10 bg-ink/[0.02] px-4 py-3 font-reader text-[16px] leading-relaxed text-ink/85 dark:border-white/10 dark:bg-white/[0.03] dark:text-white/85">
+              {suggestionParagraphs(versionBody)
+                .map((para) => para.text)
+                .join("\n\n")}
             </pre>
           </div>
         )}

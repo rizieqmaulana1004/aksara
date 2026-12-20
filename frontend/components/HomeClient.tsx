@@ -40,7 +40,7 @@ import {
   resolveFromPools,
   sortByRankMetric,
 } from "@/lib/homeSectionFetch";
-import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
+import { formatCount, formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
 import type { Genre, HomeFeed, Novel } from "@/lib/mock";
 import { genreOptionsFromFacets, tagLabel, type TagFacet } from "@/lib/tags";
 import { newFeedSeed, varyNovelOrder } from "@/lib/feedRank";
@@ -450,6 +450,9 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
     if (custom) return custom;
     const fallback = lang === "id" ? section.titleEn : section.titleId;
     if (fallback) return fallback;
+    // CTA section without an admin title is the marketplace CTA,
+    // never the generic "Populer" grid fallback below.
+    if (section.kind === "cta") return t.marketplaceCtaTitle;
     switch (section.sourceType) {
       case "rating":
         return t.topRated;
@@ -594,6 +597,9 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
       {renderedSections.map(({ section, novels }) => {
         const title = sectionTitle(section);
         if (section.kind === "genre") {
+          // No taxonomy yet: a heading + view-all over an empty
+          // list is a dead zone, drop the section like empty rows.
+          if (genreOptions.length === 0) return null;
           return (
             <div key={section.id}>
                 <Reveal ariaLabel={title} className="mt-10 sm:mt-14">
@@ -702,6 +708,10 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
                 ? "editor"
                 : "grid";
         const metricFor = (novel: Novel) => ({
+          display:
+            section.rankMetric === "rating"
+              ? formatDecimal(rankMetricValue(novel, "rating") / 20, lang)
+              : undefined,
           value:
             section.rankMetric === "rating"
               ? Math.round((rankMetricValue(novel, "rating") / 20) * 10) / 10

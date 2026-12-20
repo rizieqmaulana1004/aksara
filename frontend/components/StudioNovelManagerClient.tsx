@@ -99,11 +99,13 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         if (err instanceof ApiError && err.status === 404) {
           setNotFound(true);
           setChapters([]);
-        } else if (
-          !(err instanceof ApiError && err.status === 401)
-        ) {
+        } else {
           setChapters([]);
-          setError((prev) => prev ?? studioErrorMessage(t, err));
+          if (err instanceof ApiError && err.status === 401) {
+            setNeedsLogin(true);
+          } else {
+            setError((prev) => prev ?? studioErrorMessage(t, err));
+          }
         }
       });
     try {
@@ -358,6 +360,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                           "{date}",
                           new Date(chapter.scheduledAt).toLocaleString(
                             lang === "id" ? "id-ID" : "en-US",
+                            { timeZone: "Asia/Jakarta" },
                           ),
                         )
                       : chapter.isPublished
@@ -366,6 +369,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                     {chapter.isLocked
                       ? ` · ${t.unlockFor} ${chapter.unlockCostCoins} ${t.coins}`
                       : ` · ${t.free}`}
+                    {chapter.hasPendingEdit &&
+                      ` · ${lang === "id" ? "ada perubahan belum diterbitkan" : "unpublished changes"}`}
                   </span>
                 </span>
                 <span className="flex w-full items-center gap-1 sm:w-auto">
@@ -386,7 +391,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                     type="button"
                     aria-label={`${t.studioDeleteChapter}: ${chapter.number}`}
                     onClick={() => void onDeleteChapter(chapter)}
-                    className="inline-flex min-h-[40px] items-center px-2 text-sm font-semibold text-red-700/80 transition hover:text-red-700 dark:text-red-300/80 dark:hover:text-red-300"
+                    className="inline-flex min-h-[40px] items-center px-2 text-sm font-semibold text-danger/80 transition hover:text-danger dark:text-danger-bright/80 dark:hover:text-danger-bright"
                   >
                     {t.studioDelete}
                   </button>
@@ -427,7 +432,13 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 );
                 setEditing(null);
                 setEditingNumber(null);
-                setNotice(t.studioChapterSaved);
+                setNotice(
+                  updated.hasPendingEdit
+                    ? lang === "id"
+                      ? "Tersimpan sebagai draf perubahan — pembaca masih membaca versi terbit. Terbitkan perubahan dari editor."
+                      : "Saved as a pending draft — readers still see the published version. Publish the changes from the editor."
+                    : t.studioChapterSaved,
+                );
               }}
             />
           </div>
@@ -561,7 +572,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                         setSavingMeta(false);
                       }
                     }}
-                    className="min-h-[40px] rounded-lg border border-ink/15 bg-transparent px-2 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+                    className="min-h-[40px] rounded-full border border-ink/15 bg-transparent px-3 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
                   >
                     <option value="ongoing">{t.ongoing}</option>
                     <option value="completed">{t.completed}</option>
@@ -595,7 +606,21 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               </button>
               <button
                 type="button"
-                onClick={() => setEditingDetail(false)}
+                onClick={() => {
+                  if (novel) {
+                    setForm({
+                      title: novel.title,
+                      synopsis: novel.synopsis,
+                      genre: novel.genre,
+                      language: novel.language,
+                      country: novel.country,
+                      status: novel.status,
+                      coverUrl: novel.coverUrl ?? "",
+                      tags: novel.tags.map((tag) => tag.slug),
+                    });
+                  }
+                  setEditingDetail(false);
+                }}
                 className="inline-flex min-h-[44px] items-center px-1 text-sm font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
               >
                 {t.studioCancel}
@@ -721,13 +746,13 @@ function AccordionSection({
           )}
           <span
             aria-hidden="true"
-            className={`text-ice-deep transition-transform dark:text-ice-bright ${open ? "rotate-180" : ""}`}
+            className={`text-ice-deep transition-transform duration-300 ease-out dark:text-ice-bright ${open ? "rotate-180" : ""}`}
           >
             ▾
           </span>
         </span>
       </button>
-      {open && <div className="min-w-0 pb-5">{children}</div>}
+      {open && <div className="aks-fade-in min-w-0 pb-5">{children}</div>}
     </section>
   );
 }

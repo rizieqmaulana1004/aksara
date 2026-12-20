@@ -66,6 +66,7 @@ export function AuthorTodayQueue({
     // items carry whole days and get a relative phrase.
     if (item.kind === "scheduled" && typeof vars.when === "string" && vars.when) {
       vars.when = new Intl.DateTimeFormat(lang === "en" ? "en-US" : "id-ID", {
+        timeZone: "Asia/Jakarta",
         weekday: "short",
         day: "numeric",
         month: "short",
@@ -95,7 +96,7 @@ export function AuthorTodayQueue({
       {failed && !result ? (
         <div
           role="alert"
-          className="mt-4 border-l-[3px] border-danger bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright"
+          className="aks-fade-in mt-4 rounded-[20px] border border-danger/25 bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
         >
           <p>{tx("astudio.partialError")}</p>
           <button

@@ -26,39 +26,24 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  ApiError,
-  downloadNovelExport,
-  fetchAuthorComments,
-  fetchAuthorStats,
-  markAuthorCommentRead,
-  replyToAuthorComment,
-  type AuthorInboxComment,
-  type AuthorStats,
-  type NovelExportFormat,
-} from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { chapterStockpile } from "@/lib/authorHelpers";
 import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, useI18n } from "@/lib/i18n";
 import type { ImportedChapter } from "@/lib/manuscriptImport";
 import {
   createChapter,
-  fetchDocuments,
   fetchMyAudiobookProjects,
   fetchMyCapabilities,
   fetchMyCoverContracts,
-  fetchEarningsBreakdown,
   fetchEarningsSeries,
   fetchMyFanficOffers,
   fetchMyNovels,
   fetchScheduledChapters,
   fetchStudioChapters,
-  type EarningsBreakdown,
   type EarningsRange,
   type EarningsSeries,
   type FanficOffer,
-  type NovelDocument,
   type ScheduledChapter,
   type StudioChapterMeta,
   type StudioNovel,
@@ -84,8 +69,6 @@ import type {
   AudiobookProject,
   CoverContract,
 } from "@/lib/studio";
-import { CommentsInbox, type StudioInboxComment } from "./CommentsInbox";
-import { AuthorTodayQueue } from "./AuthorTodayQueue";
 import { useHub2Text } from "./StudioQueue";
 import {
   activeHubSections,
@@ -95,17 +78,7 @@ import {
 import { ImportManuscriptModal } from "./ImportManuscriptModal";
 import { ErrorBox, LoginPrompt, filterSelectClass } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
-import { FanficOffersInbox } from "./FanficUi";
-import {
-  StudioDashboard,
-  type StudioDashboardDocument,
-} from "./StudioDashboard";
-import { StudioAnalytics } from "./StudioAnalytics";
-import { StudioReleaseCalendar } from "./StudioReleaseCalendar";
-import { ManuscriptCheck } from "./ManuscriptCheck";
-import { TermbaseManager } from "./TermbaseManager";
-import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
-import { PayoutLinkCard } from "./PayoutPanel";
+import { useStudio2Text } from "./StudioEmptyState";
 import { WriterStudio } from "./WriterStudio";
 import {
   legacyFanshubChatUrl,
@@ -117,10 +90,6 @@ import { hubLegacyRedirect, type StudioRole } from "@/lib/studioShell";
 import {
   LoadingCards,
   StudioHeader,
-  formatDate,
-  kindLabel,
-  primaryButtonClass,
-  studioErrorMessage,
   studioPageClass,
 } from "./StudioUi";
 
@@ -195,32 +164,6 @@ interface NovelChapters {
   chapters: StudioChapterMeta[];
 }
 
-const DAILY_TARGET_KEY = "novelovia:dailyWordTarget";
-
-function toInboxComment(comment: AuthorInboxComment): StudioInboxComment {
-  return {
-    id: comment.id,
-    authorName: comment.author.displayName,
-    body: comment.body,
-    createdAt: comment.createdAt,
-    isRead: comment.isRead,
-    novelTitle: comment.novelTitle || undefined,
-    chapterLabel:
-      comment.chapterNumber !== null
-        ? `${comment.chapterLabel} ${comment.chapterNumber}`
-        : undefined,
-    chapterTitle: comment.chapterTitle || undefined,
-    replyCount: comment.replyCount,
-    replies: comment.replies.map((r) => ({
-      id: r.id, authorName: r.author.displayName, body: r.body, createdAt: r.createdAt,
-    })),
-    href:
-      (comment.novelId || comment.novelSlug) && comment.chapterNumber !== null
-        ? `/novel/${encodeURIComponent(comment.novelId || comment.novelSlug)}/chapter/${comment.chapterNumber}?comment=${encodeURIComponent(comment.id)}${comment.paragraphIndex !== null ? `&paragraph=${comment.paragraphIndex}` : ""}#comment-${encodeURIComponent(comment.id)}`
-        : undefined,
-  };
-}
-
 /** Last-edited novel/chapter for THIS account (editor writes
  *  novelovia:lastWrite:<userId>; the old unscoped key is ignored so
  *  another account on this device is never routed into it). Used
@@ -255,59 +198,6 @@ function writerLocationFromUrl(): WriterLocation {
   );
 }
 
-/**
- * Secondary writer tools: on mobile/tablet (<xl) each tool folds
- * into a one-open accordion so the writer page is not a wall of
- * stacked sections; on desktop (xl, two-column grids) everything
- * is expanded as before. The inner section title is hidden below
- * xl (hideTitleOnMobile) so it is not duplicated by the header.
- */
-function WriterTool({
-  id,
-  title,
-  summary,
-  openTool,
-  onToggle,
-  children,
-}: {
-  id: string;
-  title: string;
-  summary?: string;
-  openTool: string | null;
-  onToggle: (id: string) => void;
-  children: ReactNode;
-}) {
-  const open = openTool === id;
-  return (
-    <div className="min-w-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => onToggle(id)}
-        className="mt-3 flex min-h-[52px] w-full items-center gap-3 border-t aks-divider py-3 text-left xl:hidden"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="aks-h3 block truncate">
-            {title}
-          </span>
-          {summary && (
-            <span className="block truncate aks-meta font-semibold">
-              {summary}
-            </span>
-          )}
-        </span>
-        <span
-          aria-hidden="true"
-          className={`shrink-0 text-ice-deep transition-transform dark:text-ice-bright ${open ? "rotate-180" : ""}`}
-        >
-          ▾
-        </span>
-      </button>
-      <div className={open ? "block" : "hidden xl:block"}>{children}</div>
-    </div>
-  );
-}
-
 export function StudioHubClient({
   mode = "hub",
 }: {
@@ -317,43 +207,19 @@ export function StudioHubClient({
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
   const h2 = useHub2Text();
-  const { user, loading: authLoading, balance, setBalance } = useAuth();
+  const { user, loading: authLoading, balance } = useAuth();
   const { href: creatorHrefForHost } = useStudioHost();
   const router = useRouter();
   const [writerLoc, setWriterLoc] = useState<WriterLocation>({
     tab: "home",
     part: null,
   });
-  // Mobile writer tools accordion: one open at a time, all closed
-  // by default so Lanjut Menulis/stats/quick actions lead.
-  const [openWriterTool, setOpenWriterTool] = useState<string | null>(null);
-  const toggleWriterTool = (id: string) =>
-    setOpenWriterTool((prev) => (prev === id ? null : id));
   const [novels, setNovels] = useState<StudioNovel[] | null>(null);
   const [novelChapters, setNovelChapters] = useState<NovelChapters[]>([]);
-  const [documents, setDocuments] = useState<
-    { novel: StudioNovel; doc: NovelDocument }[]
-  >([]);
-  const [stats, setStats] = useState<AuthorStats | null>(null);
-  const [dailyTarget, setDailyTarget] = useState(500);
-  const [comments, setComments] = useState<AuthorInboxComment[]>([]);
-  const [commentsLoaded, setCommentsLoaded] = useState(false);
-  const [commentsError, setCommentsError] = useState(false);
-  const [unreadComments, setUnreadComments] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [importSlug, setImportSlug] = useState<string>("");
   const [importBusy, setImportBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [exporting, setExporting] = useState<string | null>(null);
-  const [exportStatus, setExportStatus] = useState<
-    Record<string, { kind: "success" | "error"; message: string }>
-  >({});
-  const [draftTarget, setDraftTarget] = useState("500");
-  const [targetSaved, setTargetSaved] = useState(false);
-  const [earnings, setEarnings] = useState<EarningsBreakdown | null>(null);
-  const [earningsError, setEarningsError] = useState<string | null>(null);
-  // Universal earnings chart: range 7/14/30/90/365/all, category
-  // filter defaulting to Total (all categories stacked).
   const [seriesRange, setSeriesRange] = useState<EarningsRange>(30);
   const [categoryFilter, setCategoryFilter] =
     useState<EarningsCategoryFilter>("total");
@@ -431,50 +297,22 @@ export function StudioHubClient({
         return;
       }
       setWriterLoc(writerLocationFromUrl());
+      if (query.get("part") === "fanfic") {
+        window.setTimeout(() => {
+          document
+            .getElementById("writer-part-fanfic")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 350);
+      }
     };
     apply();
     window.addEventListener("popstate", apply);
-    try {
-      const saved = Number.parseInt(
-        localStorage.getItem(DAILY_TARGET_KEY) ?? "",
-        10,
-      );
-      if (Number.isFinite(saved) && saved > 0) {
-        setDailyTarget(saved);
-        setDraftTarget(String(saved));
-      }
-    } catch {
-      // Default target stays.
-    }
     return () => window.removeEventListener("popstate", apply);
   }, [isWriterStudio, router, scrollToEarnings]);
-
-  const loadEarnings = useCallback(async () => {
-    setEarningsError(null);
-    setNeedsLogin(false);
-    try {
-      const value = await fetchEarningsBreakdown();
-      setEarnings(value);
-      setBalance(value.balance);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setNeedsLogin(true);
-      } else {
-        setEarningsError(studioErrorMessage(t, err));
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reloadKey, setBalance]);
 
   // Keyed by user id, not the user object: a /me roles refresh for
   // the same account must not refetch the whole hub.
   const userId = user?.id ?? null;
-  useEffect(() => {
-    // Hub shows the earnings chart only; the breakdown (balance,
-    // by-role, entries) renders in the writer studio Penghasilan.
-    if (userId && isWriterStudio) void loadEarnings();
-  }, [userId, isWriterStudio, loadEarnings]);
-
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
@@ -492,24 +330,6 @@ export function StudioHubClient({
   }, [userId, seriesRange, reloadKey]);
 
   const loadDashboard = useCallback(async () => {
-    // Writer stats + comment inbox only render in /studio/writer;
-    // the general hub does not fetch them.
-    if (isWriterStudio) {
-      fetchAuthorStats()
-        .then(setStats)
-        .catch(() => setStats(null));
-      setCommentsError(false);
-      fetchAuthorComments({ limit: 100 })
-        .then(({ comments: rows, unreadCount }) => {
-          setComments(rows);
-          setUnreadComments(unreadCount);
-          setCommentsLoaded(true);
-        })
-        .catch(() => {
-          setCommentsLoaded(true);
-          setCommentsError(true);
-        });
-    }
     try {
       const mine = await fetchMyNovels();
       setNovels(mine);
@@ -520,14 +340,11 @@ export function StudioHubClient({
         setImportSlug((prev) => prev || recent[0].slug);
       }
       // Hub only needs the novel list (writer-card active status);
-      // chapters/documents feed writer-studio blocks only.
+      // chapters feed the continue-writing target only.
       if (!isWriterStudio) return;
-      const [chapterResults, docResults] = await Promise.all([
-        Promise.allSettled(mine.map((novel) => fetchStudioChapters(novel.slug))),
-        Promise.allSettled(
-          recent.slice(0, 3).map((novel) => fetchDocuments(novel.slug)),
-        ),
-      ]);
+      const chapterResults = await Promise.allSettled(
+        mine.map((novel) => fetchStudioChapters(novel.slug)),
+      );
       setNovelChapters(
         mine.map((novel, i) => ({
           novel,
@@ -536,13 +353,6 @@ export function StudioHubClient({
               ? chapterResults[i].value
               : [],
         })),
-      );
-      setDocuments(
-        recent.slice(0, 3).flatMap((novel, i) =>
-          docResults[i].status === "fulfilled"
-            ? docResults[i].value.map((doc) => ({ novel, doc }))
-            : [],
-        ),
       );
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setNeedsLogin(true);
@@ -674,66 +484,6 @@ export function StudioHubClient({
     return { novel, meta, chapter: chapter ?? (meta ? String(meta.number) : "new") };
   }, [novels, novelChapters, user?.id]);
 
-  const recentDocuments = useMemo<StudioDashboardDocument[]>(() => {
-    const chapterDocs: (StudioDashboardDocument & { slug: string; num: number })[] =
-      novelChapters.flatMap(({ novel, chapters }) =>
-        chapters.map((chapter) => ({
-          id: `chapter-${chapter.id}`,
-          title: formatChapterTitle(
-            chapter.chapterLabel,
-            chapter.number,
-            chapter.title,
-          ),
-          kind: "chapter",
-          novelTitle: novel.title,
-          wordCount: chapter.wordCount,
-          updatedAt: chapter.updatedAt || novel.updatedAt,
-          status:
-            chapter.scheduledAt &&
-            new Date(chapter.scheduledAt).getTime() > Date.now()
-              ? "scheduled"
-              : chapter.isPublished
-                ? "published"
-                : "draft",
-          slug: novel.slug,
-          num: chapter.number,
-        })),
-      );
-    const privateDocs: (StudioDashboardDocument & { slug: string; num: number })[] =
-      documents.map(({ novel, doc }) => ({
-        id: `doc-${doc.id}`,
-        title: doc.title,
-        kind: doc.kind,
-        novelTitle: novel.title,
-        updatedAt: doc.updatedAt,
-        slug: novel.slug,
-        num: -1,
-      }));
-    return [...chapterDocs, ...privateDocs]
-      .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))
-      .slice(0, 8);
-  }, [novelChapters, documents]);
-
-  // Scheduled chapters are is_published=true with a future
-  // scheduled_at server-side; chapterStockpile counts unpublished
-  // scheduled rows, so map future-scheduled chapters to unpublished.
-  const stockpile = useMemo(() => {
-    const now = Date.now();
-    return chapterStockpile(
-      novelChapters.flatMap(({ chapters }) =>
-        chapters.map((chapter) => ({
-          scheduledAt: chapter.scheduledAt,
-          isPublished:
-            chapter.isPublished &&
-            !(
-              chapter.scheduledAt &&
-              new Date(chapter.scheduledAt).getTime() > now
-            ),
-        })),
-      ),
-    );
-  }, [novelChapters]);
-
   const importNovel = novels?.find((n) => n.slug === importSlug) ?? null;
 
   async function handleImport(
@@ -806,65 +556,6 @@ export function StudioHubClient({
     } finally {
       setImportBusy(false);
     }
-  }
-
-  async function handleExport(novel: StudioNovel, format: NovelExportFormat) {
-    setExporting(`${novel.slug}-${format}`);
-    setExportStatus((prev) => {
-      const next = { ...prev };
-      delete next[novel.slug];
-      return next;
-    });
-    try {
-      const { blob, filename } = await downloadNovelExport(novel.slug, format);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filename;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      setExportStatus((prev) => ({
-        ...prev,
-        [novel.slug]: {
-          kind: "success",
-          message: s2(
-            "exportDone",
-            "Terunduh: {file}",
-            "Downloaded: {file}",
-            { file: filename },
-          ),
-        },
-      }));
-    } catch {
-      setExportStatus((prev) => ({
-        ...prev,
-        [novel.slug]: {
-          kind: "error",
-          message: s2(
-            "exportError",
-            "Ekspor gagal. Coba lagi sebentar lagi.",
-            "Export failed. Please try again in a moment.",
-          ),
-        },
-      }));
-    } finally {
-      setExporting(null);
-    }
-  }
-
-  function saveDailyTarget() {
-    const next = Math.max(
-      0,
-      Math.min(100000, Math.round(Number.parseInt(draftTarget, 10) || 0)),
-    );
-    setDailyTarget(next);
-    setDraftTarget(String(next));
-    try {
-      localStorage.setItem(DAILY_TARGET_KEY, String(next));
-    } catch {
-      // Session-only target.
-    }
-    setTargetSaved(true);
   }
 
   const pageTitle = isWriterStudio
@@ -949,19 +640,6 @@ export function StudioHubClient({
       openLabel: t.studioOpenVoice,
     },
   ];
-  const byRole = earnings
-    ? [
-        { label: t.studioRoleWriter, value: earnings.byRole.writer },
-        { label: t.mpTranslator, value: earnings.byRole.translator },
-        { label: t.mpTypeEditor, value: earnings.byRole.editor },
-        { label: t.studioRoleVoice, value: earnings.byRole.voiceOver },
-        { label: t.studioRoleIllustrator, value: earnings.byRole.illustrator },
-        { label: t.hubEarningsCategoryGift, value: earnings.byRole.gift },
-        { label: t.fanficOriginalAuthor, value: earnings.byRole.originalAuthor },
-        { label: t.studioRoleOther, value: earnings.byRole.other },
-      ]
-    : [];
-
   // Penghasilan lives on the Ringkasan dashboard now (Maulana,
   // 2026-12-15). Layout: header (title + range + CSV export),
   // chart beside balance/by-role, recent entries beside payout —
@@ -1184,12 +862,9 @@ export function StudioHubClient({
     </>
   );
 
-  const earningsBlockFor = (hubLayout: boolean) => {
-    if (hubLayout) {
-      // Hub earnings: universal chart only — no balance, by-role,
-      // recent entries, payout card, or CSV export (those live in
-      // the writer studio Penghasilan section).
-      return (
+  // Hub earnings: universal chart only — no balance, by-role,
+  // recent entries, payout card, or CSV export.
+  const earningsBlock = (
         <section
           ref={earningsBlockRef}
           id="studio-earnings"
@@ -1203,188 +878,7 @@ export function StudioHubClient({
           </div>
           <div className="mt-5 min-w-0">{earningsChart}</div>
         </section>
-      );
-    }
-    return (
-    <section
-      ref={earningsBlockRef}
-      id="studio-earnings"
-      aria-label={t.studioEarningsTitle}
-      className={
-        hubLayout
-          ? "mt-10 scroll-mt-24 border-t aks-divider pt-6"
-          : "scroll-mt-24"
-      }
-    >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className={hubLayout ? "aks-h2" : "aks-section-title"}>
-          {t.studioEarningsTitle}
-        </h2>
-        <span className="aks-stat-label">
-          {t.hubEarningsChartTitle}
-        </span>
-        {earningsRangeToggle}
-        <button
-          type="button"
-          onClick={async () => {
-            const { API_URL, fetchSessionResponse } = await import("@/lib/api");
-            const res = await fetchSessionResponse(
-              `${API_URL}/api/v1/me/earnings/export.csv`,
-            );
-            if (!res.ok) return;
-            const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "novelovia-earnings.csv";
-            link.click();
-            URL.revokeObjectURL(url);
-          }}
-          className="aks-btn-secondary"
-        >
-          {t.studioExportEarnings}
-        </button>
-      </div>
-
-      <div className="mt-5 grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0">
-      {earningsChart}
-        </div>
-        <div className="min-w-0">
-        {earningsError ? (
-          <div>
-            <ErrorBox
-              message={earningsError}
-              onRetry={() => setReloadKey((k) => k + 1)}
-            />
-          </div>
-        ) : earnings === null ? (
-          <LoadingCards count={3} />
-        ) : (
-          <>
-            <dl className="grid grid-cols-3 gap-x-4 gap-y-3 border-y aks-divider py-4">
-              {[
-                { label: t.yourBalance, value: earnings.balance },
-                { label: t.ctTotalEarned, value: earnings.totalEarned },
-                { label: t.ctTotalSpent, value: earnings.totalSpent },
-              ].map((stat) => (
-                <div key={stat.label} className="min-w-0">
-                  <dt className="aks-stat-label">
-                    {stat.label}
-                  </dt>
-                  <dd className="aks-stat-num mt-1 break-words !text-[17px] leading-tight">
-                    {`${formatCount(stat.value, lang)} `}
-                    <span className="aks-meta block font-semibold">
-                      {t.coins}
-                    </span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-
-            {earnings.totalEarned === 0 && earnings.totalSpent === 0 ? (
-              <details className="group mt-4">
-                <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center text-sm font-semibold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright [&::-webkit-details-marker]:hidden">
-                  {lang === "id"
-                    ? "Belum ada penghasilan — lihat cara koin masuk"
-                    : "No earnings yet — see how coins come in"}
-                  <span aria-hidden="true" className="ml-1.5 transition group-open:rotate-180">{" ↓"}</span>
-                </summary>
-                <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
-                  {lang === "id"
-                    ? "Penghasilan berasal dari bab berbayar yang dibuka pembaca dan dari kontrak Pekerjaan (terjemahan, penyuntingan, cover, pengisi suara). Biaya platform 30% dipotong dari setiap transaksi; sisanya dibagi sesuai kesepakatan. Dana kontrak ditahan (escrow) sampai pekerjaan diterima."
-                    : "Earnings come from paid chapters readers unlock and from job contracts (translation, editing, covers, voice work). A 30% platform fee is deducted from each transaction; the rest is split as agreed. Contract funds are held in escrow until the work is accepted."}
-                </p>
-              </details>
-            ) : (
-              <>
-                <h3 className="aks-h3 mt-6">
-                  {t.studioByRole}
-                </h3>
-                <dl className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
-                  {byRole
-                    .filter((row) => row.value !== 0)
-                    .map((row) => (
-                      <div key={row.label} className="flex items-baseline justify-between gap-4 py-2.5">
-                        <dt className="min-w-0 break-words text-sm font-semibold text-ink/70 dark:text-white/70">
-                          {row.label}
-                        </dt>
-                        <dd className="aks-stat-num shrink-0 !text-lg">
-                          {`${formatCount(row.value, lang)} `}
-                          <span className="aks-meta font-semibold">{t.coins}</span>
-                        </dd>
-                      </div>
-                    ))}
-                </dl>
-              </>
-            )}
-
-            <p className="aks-meta mt-3 max-w-2xl">
-              {lang === "id"
-                ? "Penghasilan kreator hanya menghitung koin dari karya dan kontrak. Aktivitas di bawah mencakup semua koin (absen harian, imbalan membaca, buka bab), sehingga totalnya berbeda."
-                : "Creator earnings count only coins from your work and contracts. The activity below covers all coins (daily check-ins, reading rewards, chapter unlocks), so the totals differ."}
-            </p>
-          </>
-        )}
-        </div>
-      </div>
-
-      <div
-        className={`mt-8 grid items-start gap-x-10 gap-y-8 ${
-          earnings && !earningsError ? "lg:grid-cols-2" : ""
-        }`}
-      >
-        {earnings && !earningsError && (
-          <div className="min-w-0">
-            <h3 className="aks-h3">{t.ctRecentEntries}</h3>
-            {earnings.entries.length === 0 ? (
-              <div className="mt-3">
-                <StudioEmptyState
-                  compact
-                  title={t.studioNoEntries}
-                  hint={s2(
-                    "earningsEmptyHint",
-                    "Koin dari bab berbayar dan kontrak akan muncul di sini.",
-                    "Coins from paid chapters and contracts will show up here.",
-                  )}
-                />
-              </div>
-            ) : (
-              <div className="mt-2 overflow-x-auto">
-                <table className="aks-table [&_td:first-child]:pl-0 [&_td:last-child]:pr-0">
-                  <tbody>
-                    {earnings.entries.slice(0, 15).map((entry) => (
-                      <tr key={entry.id}>
-                        <td className="font-semibold text-ink/85 dark:text-white/85">
-                          {kindLabel(t, entry.kind, lang)}
-                        </td>
-                        <td className="aks-meta hidden whitespace-nowrap min-[480px]:table-cell">
-                          {formatDate(entry.createdAt, lang)}
-                        </td>
-                        <td
-                          className={`whitespace-nowrap text-right font-semibold tabular-nums ${
-                            entry.amount >= 0
-                              ? "text-emerald-700 dark:text-emerald-300"
-                              : "text-red-700 dark:text-red-300"
-                          }`}
-                        >
-                          {entry.amount >= 0 ? "+" : "−"}
-                          {`${formatCount(Math.abs(entry.amount), lang)} ${t.coins}`}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-        <PayoutLinkCard embedded />
-      </div>
-    </section>
-    );
-  };
-
+  );
   // --- Ringkasan dashboard blocks (Maulana, 2026-12-15) ---
   // Real data only: author stats, own novels, own contracts.
   const totals = novelTotals(novels ?? []);
@@ -1396,8 +890,6 @@ export function StudioHubClient({
   const openAudio = (dashAudiobooks ?? []).filter((c) =>
     ["active", "disputed"].includes(c.status),
   );
-  const contractsLoading =
-    dashContracts === null && queues !== "error";
   const contractStatusLabel = (status: string) =>
     status === "disputed"
       ? t.ctStatusDisputed
@@ -1412,57 +904,6 @@ export function StudioHubClient({
       return t.hubDashDeadlineOverdue.replace("{days}", String(-days));
     return t.hubDashDeadlineIn.replace("{days}", String(days));
   };
-
-  const todayBlock = activeSections.writer ? (
-    <section aria-label={t.hubDashTodayTitle} className="mt-8">
-      <h3 className="aks-h2">{t.hubDashTodayTitle}</h3>
-      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4 border-y aks-divider py-4 lg:grid-cols-4">
-        {[
-          {
-            label: t.hubDashWordsToday,
-            value: formatCount(stats?.wordsToday ?? 0, lang),
-          },
-          {
-            label: t.hubDashDailyTarget,
-            value: formatCount(dailyTarget, lang),
-          },
-          {
-            label: t.hubDashStreak,
-            value: t.hubDashStreakDays.replace(
-              "{count}",
-              String(stats?.currentStreak ?? 0),
-            ),
-          },
-          {
-            label: t.hubDashUnreadComments,
-            value: formatCount(unreadComments, lang),
-          },
-        ].map((stat) => (
-          <div key={stat.label} className="min-w-0">
-            <dt className="aks-stat-label">{stat.label}</dt>
-            <dd className="aks-stat-num mt-1 tabular-nums">{stat.value}</dd>
-          </div>
-        ))}
-      </dl>
-      {dailyTarget > 0 && (
-        <div
-          role="progressbar"
-          aria-label={t.hubDashDailyTarget}
-          aria-valuemin={0}
-          aria-valuemax={dailyTarget}
-          aria-valuenow={Math.min(stats?.wordsToday ?? 0, dailyTarget)}
-          className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10"
-        >
-          <div
-            className="h-full rounded-full bg-ice-calm aks-progress-fill"
-            style={{
-              width: `${Math.min(100, ((stats?.wordsToday ?? 0) / dailyTarget) * 100)}%`,
-            }}
-          />
-        </div>
-      )}
-    </section>
-  ) : null;
 
   const novelPerfBlock = activeSections.writer ? (
     <section aria-label={t.hubDashNovelsTitle} className="mt-10">
@@ -1541,130 +982,6 @@ export function StudioHubClient({
       )}
     </section>
   ) : null;
-
-  const contractsBlock = (
-    <section aria-label={t.hubDashContractsTitle} className="mt-10">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h3 className="aks-h2">{t.hubDashContractsTitle}</h3>
-        <PendingLink
-          href="/contracts"
-          className="aks-link ml-auto text-sm font-semibold"
-        >
-          {t.hubDashViewAllContracts}
-        </PendingLink>
-      </div>
-      {queues === "error" ? (
-        <div className="mt-4">
-          <ErrorBox
-            message={t.hubEarningsChartError}
-            onRetry={() => setReloadKey((k) => k + 1)}
-          />
-        </div>
-      ) : contractsLoading ? (
-        <LoadingCards count={2} />
-      ) : openContracts.length === 0 &&
-        openCover.length === 0 &&
-        openAudio.length === 0 ? (
-        <p className="aks-empty mt-4 py-5">
-          <span className="aks-empty-title">{t.hubDashNoContracts}</span>
-        </p>
-      ) : (
-        <ul className="mt-4 grid gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3">
-          {openContracts.map((contract) => (
-            <li key={contract.id}>
-              <PendingLink
-                href={`/contracts/${contract.id}`}
-                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
-                    {contract.novel.title}
-                  </span>
-                  <span className="aks-meta block truncate">
-                    {contract.type === "editor"
-                      ? t.mpTypeEditor
-                      : t.mpTranslator}
-                    {" · "}
-                    {contract.writer.id === user.id
-                      ? t.hubDashAsWriter
-                      : t.hubDashAsWorker}
-                  </span>
-                </span>
-                <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
-                <span className="aks-badge">{contractStatusLabel(contract.status)}</span>
-                <span
-                  className={`text-sm font-semibold tabular-nums ${
-                    (deadlineDays(contract.deadlineAt) ?? 1) < 0
-                      ? "text-danger dark:text-danger-bright"
-                      : "text-ink/70 dark:text-white/70"
-                  }`}
-                >
-                  {deadlineLabel(contract.deadlineAt)}
-                </span>
-                </span>
-              </PendingLink>
-            </li>
-          ))}
-          {openCover.map((contract) => (
-            <li key={contract.id}>
-              <PendingLink
-                href="/studio/illustrator"
-                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
-                    {contract.novel.title}
-                  </span>
-                  <span className="aks-meta block truncate">
-                    {t.hubDashCoverContract}
-                    {" · "}
-                    {contract.writer.id === user.id
-                      ? t.hubDashAsWriter
-                      : t.hubDashAsWorker}
-                  </span>
-                </span>
-                <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
-                <span className="aks-badge">{contractStatusLabel(contract.status)}</span>
-                <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
-                  {t.hubDashNoDeadline}
-                </span>
-                </span>
-              </PendingLink>
-            </li>
-          ))}
-          {openAudio.map((project) => (
-            <li key={project.id}>
-              <PendingLink
-                href="/studio/voice"
-                className="flex min-h-[52px] items-center gap-x-3 px-1 py-2.5 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
-                    {project.novel.title}
-                  </span>
-                  <span className="aks-meta block truncate">
-                    {t.hubDashAudiobook}
-                    {" · "}
-                    {project.writer.id === user.id
-                      ? t.hubDashAsWriter
-                      : t.hubDashAsWorker}
-                    {" · "}
-                    {`${formatCount(project.deliveredChapters, lang)}/${formatCount(project.chaptersCount, lang)} ${t.chapters}`}
-                  </span>
-                </span>
-                <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
-                <span className="aks-badge">{contractStatusLabel(project.status)}</span>
-                <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
-                  {t.hubDashNoDeadline}
-                </span>
-                </span>
-              </PendingLink>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
 
   // Creator gateway A+B+C (Rizieq, 2026-12-20): greeting, month
   // earnings card + Tarik, continue writing, active role boxes
@@ -1931,7 +1248,7 @@ export function StudioHubClient({
   const activeRoles = hubRoles.filter((role) => role.active);
   const inactiveRoles = hubRoles.filter((role) => !role.active);
   const sidebarLinkClass =
-    "flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-ink/75 transition hover:bg-ice-soft/50 hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.05] dark:hover:text-white";
+    "flex min-h-[44px] items-center gap-3 rounded-full px-3.5 py-2 text-sm font-semibold text-ink/75 transition hover:bg-ice-soft/50 hover:text-ink active:scale-[0.99] dark:text-white/75 dark:hover:bg-white/[0.05] dark:hover:text-white";
   const summaryContent = (
     <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:items-start lg:gap-12">
       {/* Desktop sidebar (C): roles + menu; HP uses the cards. */}
@@ -1939,7 +1256,7 @@ export function StudioHubClient({
         <nav aria-label={t.navStudio} className="aks-card p-2">
           <span
             aria-current="page"
-            className="flex min-h-[44px] items-center gap-3 rounded-xl bg-ice-soft px-3 py-2 text-sm font-bold text-ice-deep dark:bg-white/[0.07] dark:text-ice-bright"
+            className="flex min-h-[44px] items-center gap-3 rounded-full bg-ice-soft px-3.5 py-2 text-sm font-bold text-ice-deep dark:bg-white/[0.07] dark:text-ice-bright"
           >
             {t.navStudio}
           </span>
@@ -2208,7 +1525,7 @@ export function StudioHubClient({
           </ul>
 
           {showOtherRoles && inactiveRoles.length > 0 && (
-            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            <ul className="aks-fade-in mt-3 grid gap-2 sm:grid-cols-2">
               {inactiveRoles.map((role) => (
                 <li key={role.section} className="min-w-0">
                   <PendingLink
@@ -2239,79 +1556,7 @@ export function StudioHubClient({
           </div>
         )}
 
-        {earningsBlockFor(true)}
-      </div>
-    </div>
-  );
-
-  const commentsContent = (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="aks-section-title">
-            {s2("quickComments", "Komentar Pembaca", "Reader Comments")}
-          </h2>
-        </div>
-
-      </div>
-      <div className="mt-6">
-        {!commentsLoaded ? (
-          <LoadingCards count={2} />
-        ) : commentsError && comments.length === 0 ? (
-          <ErrorBox
-            message={s2(
-              "commentsLoadError",
-              "Komentar gagal dimuat. Coba lagi sebentar lagi.",
-              "Comments failed to load. Please try again in a moment.",
-            )}
-            onRetry={() => {
-              setCommentsLoaded(false);
-              setReloadKey((k) => k + 1);
-            }}
-          />
-        ) : (
-          <CommentsInbox
-            hideTitle
-            comments={comments.map(toInboxComment)}
-            onReply={async (comment, text) => {
-              const reply = await replyToAuthorComment(comment.id, text);
-              setComments((prev) =>
-                prev.map((c) =>
-                  c.id === comment.id
-                    ? { ...c, isRead: true, replies: [...c.replies, reply], replyCount: c.replyCount + 1 }
-                    : c,
-                ),
-              );
-              setUnreadComments((n) => Math.max(0, n - 1));
-            }}
-            onMarkRead={async (comment) => {
-              await markAuthorCommentRead(comment.id);
-              setComments((prev) =>
-                prev.map((c) =>
-                  c.id === comment.id ? { ...c, isRead: true } : c,
-                ),
-              );
-              setUnreadComments((n) => Math.max(0, n - 1));
-            }}
-            onMarkAllRead={async () => {
-              const unread = comments.filter((c) => !c.isRead);
-              await Promise.all(
-                unread.map((c) => markAuthorCommentRead(c.id)),
-              );
-              setComments((prev) => prev.map((c) => ({ ...c, isRead: true })));
-              setUnreadComments(0);
-            }}
-            onOpenComment={(comment) => {
-              const full = comments.find((c) => c.id === comment.id);
-              if ((full?.novelId || full?.novelSlug) && full.chapterNumber !== null) {
-                router.push(
-                  comment.href ??
-                    `/novel/${full.novelId || full.novelSlug}/chapter/${full.chapterNumber}`,
-                );
-              }
-            }}
-          />
-        )}
+        {earningsBlock}
       </div>
     </div>
   );
@@ -2349,6 +1594,14 @@ export function StudioHubClient({
   if (isWriterStudio) {
     return (
       <>
+        {notice && (
+          <p
+            role="status"
+            className="aks-fade-in mx-auto mt-4 w-full max-w-[880px] rounded-full border border-ice/40 bg-ice-soft px-4 py-2.5 text-center text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright lg:max-w-[1200px]"
+          >
+            {notice}
+          </p>
+        )}
         {novels === null ? (
           <div className={studioPageClass}>
             <LoadingCards />

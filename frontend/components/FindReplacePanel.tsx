@@ -271,21 +271,21 @@ export function FindReplacePanel({
       </div>
 
       {notice && (
-        <p className="mt-4 rounded-lg border border-ice-deep/20 bg-ice-soft/60 px-3.5 py-2.5 text-sm font-medium leading-6 text-ice-deep dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright">
+        <p className="aks-fade-in mt-4 rounded-[20px] border border-ice-deep/20 bg-ice-soft/60 px-3.5 py-2.5 text-sm font-medium leading-6 text-ice-deep dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright">
           {notice}
         </p>
       )}
       {error && (
         <p
           role="alert"
-          className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+          className="aks-fade-in mt-4 rounded-[20px] border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
         >
           {error}
         </p>
       )}
 
       {confirming ? (
-        <div className="mt-5 rounded-lg border border-ice-deep/25 bg-ice-soft/50 p-4 dark:border-ice/25 dark:bg-ice/[0.08]">
+        <div className="aks-fade-in mt-5 rounded-[20px] border border-ice-deep/25 bg-ice-soft/50 p-4 dark:border-ice/25 dark:bg-ice/[0.08]">
           <p className="text-sm font-medium leading-6 text-ink dark:text-white">
             {replacement.length === 0
               ? s2(
@@ -328,7 +328,7 @@ export function FindReplacePanel({
           </div>
         </div>
       ) : (
-        <div className="sticky bottom-0 mt-5 flex flex-wrap justify-end gap-2 border-t border-ink/[0.08] bg-white py-3 dark:border-white/10 dark:bg-graphite">
+        <div className="sticky bottom-0 mt-5 flex flex-wrap justify-end gap-2 border-t border-ink/[0.08] bg-white/85 py-3 backdrop-blur dark:border-white/10 dark:bg-graphite/85">
           <button
             type="button"
             disabled={!canReplace}

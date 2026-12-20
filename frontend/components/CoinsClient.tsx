@@ -805,7 +805,8 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
         </p>
       ) : (
       <div className="relative mt-6 overflow-hidden rounded-[20px] bg-navy p-5 text-white shadow-card sm:p-6">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(95,180,225,0.5),transparent_55%)]" />
+        <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-12 h-40 w-40 rounded-full bg-ice/40 blur-2xl" />
+        <span aria-hidden="true" className="pointer-events-none absolute -bottom-14 left-16 h-32 w-32 rounded-full bg-ice-bright/25 blur-2xl" />
         <div className="relative">
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ice-bright">
             {t["cn.balance"]}
@@ -1033,7 +1034,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
             {claimNotice && (
               <p
                 role="status"
-                className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+                className="mt-4 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm font-semibold text-success dark:border-success-bright/30 dark:bg-success/10 dark:text-success-bright"
               >
                 {claimNotice}
               </p>
@@ -1438,7 +1439,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
             {streakNotice && (
               <p
                 role="status"
-                className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+                className="mt-4 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm font-semibold text-success dark:border-success-bright/30 dark:bg-success/10 dark:text-success-bright"
               >
                 {streakNotice}
               </p>
@@ -1666,7 +1667,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                   return (
                   <li key={order.id} className="flex items-center gap-3 py-3.5">
                     <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${paid ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"}`}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M12 5v14M5 12h14" /></svg>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">{paid ? <path d="M20 6 9 17l-5-5" /> : order.status === "pending" || order.status === "unpaid" ? <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> : <path d="M6 6l12 12M18 6 6 18" />}</svg>
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-bold text-ink dark:text-white">
@@ -1681,7 +1682,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1.5">
                       <strong className={`text-sm tabular-nums ${paid ? "text-ice-deep dark:text-ice-bright" : "text-ink/50 dark:text-white/50"}`}>
-                        {`+${formatCount(order.coins, lang)}`}
+                        {paid ? `+${formatCount(order.coins, lang)}` : formatCount(order.coins, lang)}
                       </strong>
                       {(order.status === "pending" || order.status === "unpaid") && (
                         <span className="flex flex-wrap justify-end gap-1.5">

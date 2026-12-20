@@ -99,12 +99,14 @@ function Avatar({
   small?: boolean;
 }) {
   const size = small ? "h-10 w-10" : "h-12 w-12";
-  if (url) {
+  const [failed, setFailed] = useState(false);
+  if (url && !failed) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={url}
         alt=""
+        onError={() => setFailed(true)}
         className={`${size} shrink-0 rounded-full object-cover`}
       />
     );
@@ -835,7 +837,10 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
           {!admin &&
             !conversations.some((c) => c.kind === "support") &&
             (!debouncedQuery ||
-              "admin novelovia".includes(debouncedQuery.toLowerCase())) && (
+              "admin novelovia".includes(debouncedQuery.toLowerCase()) ||
+              t["chat.support"]
+                .toLowerCase()
+                .includes(debouncedQuery.toLowerCase())) && (
               <button
                 type="button"
                 disabled={supportPending}

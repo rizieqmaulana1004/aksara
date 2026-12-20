@@ -417,7 +417,7 @@ export function CommunityClient() {
               : ""}
           </p>
           <Link
-            href="/acara"
+            href={`/acara?event=${encodeURIComponent(sidebarContest.id)}`}
             className="mt-2 inline-flex min-h-[40px] items-center text-sm font-bold text-ice-deep hover:underline dark:text-ice-bright"
           >
             {t["ev.viewRanking"]} ›
@@ -445,7 +445,7 @@ export function CommunityClient() {
                   <NovelCover
                     title={novel.title}
                     author={novel.author.displayName}
-                    genre={novel.genre}
+                    genre={genreLabel(t, novel.genre)}
                     coverUrl={novel.coverUrl}
                     coverTone=""
                     compact
@@ -456,9 +456,7 @@ export function CommunityClient() {
                       {novel.title}
                     </span>
                     <span className="aks-meta block truncate">
-                      {novel.author.displayName} ·{" "}
-                      {formatCount(novel.readsCount, lang)}{" "}
-                      {t.readersLabel.toLowerCase()}
+                      {`${novel.author.displayName} · ${formatCount(novel.readsCount, lang)} ${t.readersLabel.toLowerCase()}`}
                     </span>
                   </span>
                 </Link>
@@ -477,7 +475,7 @@ export function CommunityClient() {
             {sidebarOtherEvents.map((event) => (
               <li key={event.id}>
                 <Link
-                  href="/acara"
+                  href={`/acara?event=${encodeURIComponent(event.id)}`}
                   className="flex min-h-[52px] min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06]"
                 >
                   <span className="min-w-0 grow basis-0">
@@ -666,7 +664,7 @@ export function CommunityClient() {
               <NovelCover
                 title={attachedNovel.title}
                 author={attachedNovel.author.displayName}
-                genre={attachedNovel.genre}
+                genre={genreLabel(t, attachedNovel.genre)}
                 coverUrl={attachedNovel.coverUrl}
                 coverTone=""
                 compact
@@ -738,7 +736,7 @@ export function CommunityClient() {
                           <NovelCover
                             title={novel.title}
                             author={novel.author.displayName}
-                            genre={novel.genre}
+                            genre={genreLabel(t, novel.genre)}
                             coverUrl={novel.coverUrl}
                             coverTone=""
                             compact

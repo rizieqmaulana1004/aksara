@@ -58,6 +58,38 @@ export function CommentsInbox({
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [errorId, setErrorId] = useState<string | null>(null);
   const [sentId, setSentId] = useState<string | null>(null);
+  // Mark-read used to fire-and-forget: a failed request left the
+  // unread dot in place with no explanation (and an unhandled
+  // rejection), and mark-all could be double-fired.
+  const [markingId, setMarkingId] = useState<string | null>(null);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [markError, setMarkError] = useState(false);
+
+  async function handleMarkRead(comment: StudioInboxComment) {
+    if (markingId) return;
+    setMarkingId(comment.id);
+    setMarkError(false);
+    try {
+      await onMarkRead(comment);
+    } catch {
+      setMarkError(true);
+    } finally {
+      setMarkingId(null);
+    }
+  }
+
+  async function handleMarkAllRead() {
+    if (!onMarkAllRead || markingAll) return;
+    setMarkingAll(true);
+    setMarkError(false);
+    try {
+      await onMarkAllRead();
+    } catch {
+      setMarkError(true);
+    } finally {
+      setMarkingAll(false);
+    }
+  }
 
   const unreadCount = comments.filter((c) => !c.isRead).length;
   const visible = useMemo(
@@ -78,7 +110,15 @@ export function CommentsInbox({
       setDrafts((prev) => ({ ...prev, [comment.id]: "" }));
       setReplyOpenId(null);
       setSentId(comment.id);
-      if (!comment.isRead) void onMarkRead(comment);
+      // The reply already landed; a mark-read failure must not
+      // surface as an unhandled rejection or undo the sent state.
+      if (!comment.isRead) {
+        try {
+          await onMarkRead(comment);
+        } catch {
+          setMarkError(true);
+        }
+      }
     } catch {
       setErrorId(comment.id);
     } finally {
@@ -87,7 +127,7 @@ export function CommentsInbox({
   }
 
   const tabClass = (active: boolean) =>
-    `aks-pill min-h-[40px] px-4 text-sm ${active ? "aks-pill-active" : ""}`;
+    `aks-pill px-4 text-sm ${active ? "aks-pill-active" : ""}`;
 
   return (
     <section
@@ -124,13 +164,26 @@ export function CommentsInbox({
         {onMarkAllRead && unreadCount > 0 && (
           <button
             type="button"
-            onClick={() => void onMarkAllRead()}
+            disabled={markingAll}
+            onClick={() => void handleMarkAllRead()}
             className="aks-btn-secondary"
           >
             {s2("commentsMarkAllRead", "Tandai Semua Dibaca", "Mark All Read")}
           </button>
         )}
       </div>
+      {markError && (
+        <p
+          role="alert"
+          className="aks-popover mt-3 rounded-full border border-danger/25 bg-danger-soft/80 px-4 py-2.5 text-sm font-semibold text-danger backdrop-blur dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+        >
+          {s2(
+            "commentsMarkReadError",
+            "Gagal menandai dibaca. Coba lagi.",
+            "Failed to mark as read. Try again.",
+          )}
+        </p>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label={s2("commentsFilterLabel", "Saring komentar", "Filter comments")}>
         <button
@@ -178,7 +231,7 @@ export function CommentsInbox({
           />
         </div>
       ) : (
-        <ul className="mt-4 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
+        <ul className="aks-stagger aks-stagger-in mt-4 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {visible.map((comment) => {
             const replyOpen = replyOpenId === comment.id;
             const draft = drafts[comment.id] ?? "";
@@ -206,6 +259,7 @@ export function CommentsInbox({
                     <img
                       src={comment.authorAvatarUrl}
                       alt=""
+                      loading="lazy"
                       className="h-10 w-10 shrink-0 rounded-full object-cover"
                     />
                   ) : (
@@ -277,7 +331,8 @@ export function CommentsInbox({
                       {!comment.isRead && (
                         <button
                           type="button"
-                          onClick={() => void onMarkRead(comment)}
+                          disabled={markingId === comment.id}
+                          onClick={() => void handleMarkRead(comment)}
                           className="aks-btn-secondary aks-btn-sm"
                         >
                           {s2("commentMarkRead", "Tandai Dibaca", "Mark Read")}

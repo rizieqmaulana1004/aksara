@@ -100,7 +100,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
     return (
       <section aria-label={t.fanficLicenseTitle} className="aks-card aks-card-pad">
         <h2 className="aks-h2">{t.fanficLicenseTitle}</h2>
-        <div role="alert" className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger-soft0/10 dark:text-danger-bright">
+        <div role="alert" className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
           <p>
             {lang === "id"
               ? "Pengaturan lisensi gagal dimuat. Pengaturanmu tidak berubah — coba muat ulang."
@@ -600,7 +600,7 @@ export function FanficOffersInbox() {
     return (
       <section aria-label={t.fanficOffersTitle} className="aks-card aks-card-pad">
         <h2 className="aks-h2">{t.fanficOffersTitle}</h2>
-        <div role="alert" className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger-soft0/10 dark:text-danger-bright">
+        <div role="alert" className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
           <p>{t.fanficError}</p>
           <button
             type="button"

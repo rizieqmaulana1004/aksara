@@ -318,7 +318,15 @@ test("flex meta rows carry their space in the text node (AST)", () => {
             }
             return c.getText(sf).replace(/<[^>]+>/g, "").trim().length > 0;
           });
-          if (!hasLayoutChild && textKids.length >= 2) {
+          // Stacked block lines (title over meta), button rows, and
+          // icon-stat rows are layout, not an inline meta join:
+          // their children are separate lines/actions, so a glued
+          // textContent reading is not copy anyone sees joined.
+          const stackedOrActions = textKids.some((c) =>
+            /\b(block|line-clamp-\d|truncate)\b/.test(c.getText(sf)) ||
+            /\b(detailButton|claimButton|joinButton)\(/.test(c.getText(sf)),
+          );
+          if (!hasLayoutChild && !stackedOrActions && textKids.length >= 2) {
             const first = textKids[0].getText(sf);
             const second = textKids[1].getText(sf);
             const carriesSpace =
@@ -327,6 +335,7 @@ test("flex meta rows carry their space in the text node (AST)", () => {
               /["'`] · ["'`]/.test(second) || // "Label · value" split
               /·/.test(first) ||
               /\.icon\b/.test(first) || // icon + value, no copy join
+              /^[<\s\w"={}.-]*[◉♥★]/.test(first) || // glyph stat row
               /aria-hidden/.test(first); // decorative bar/number + value
             if (!carriesSpace) {
               const line =

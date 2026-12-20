@@ -143,14 +143,14 @@ export function StudioNovelsClient() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t.studioSearchMyNovels}
               aria-label={t.studioSearchMyNovels}
-              className="min-h-[40px] w-full rounded-lg border border-ink/15 bg-transparent px-3 text-sm font-semibold text-ink outline-none transition focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:text-white sm:max-w-xs"
+              className="min-h-[44px] w-full rounded-full border border-ink/15 bg-transparent px-3 text-sm font-semibold text-ink outline-none transition focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:text-white sm:max-w-xs"
             />
             <div className="flex gap-2">
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 aria-label={t.statusLabel}
-                className="min-h-[40px] flex-1 rounded-lg border border-ink/15 bg-transparent px-2 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white sm:flex-none"
+                className="min-h-[44px] flex-1 rounded-full border border-ink/15 bg-transparent px-3 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white sm:flex-none"
               >
                 <option value="all">{t.studioFilterAll}</option>
                 <option value="ongoing">{t.ongoing}</option>
@@ -162,7 +162,7 @@ export function StudioNovelsClient() {
                 value={sort}
                 onChange={(e) => setSort(e.target.value)}
                 aria-label={t.studioSortUpdated}
-                className="min-h-[40px] flex-1 rounded-lg border border-ink/15 bg-transparent px-2 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white sm:flex-none"
+                className="min-h-[44px] flex-1 rounded-full border border-ink/15 bg-transparent px-3 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white sm:flex-none"
               >
                 <option value="updated">{t.studioSortUpdated}</option>
                 <option value="readers">{t.studioSortReaders}</option>
@@ -180,7 +180,7 @@ export function StudioNovelsClient() {
           ) : (
             <ul className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
               {visible.map((novel) => (
-                <li key={novel.id} className="flex items-center gap-4 py-3.5">
+                <li key={novel.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
                   <NovelCover
                     title={novel.title}
                     author={user?.displayName}
@@ -189,7 +189,7 @@ export function StudioNovelsClient() {
                     coverTone={COVER_TONE}
                     bare
                     compact
-                    className="aspect-[3/4] w-10 shrink-0 sm:w-12"
+                    className="aspect-[2/3] w-10 shrink-0 sm:w-12"
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -218,7 +218,7 @@ export function StudioNovelsClient() {
                       {` · ${t.studioUpdatedAt} ${formatDate(novel.updatedAt, lang)}`}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1 max-sm:ml-14">
                     <PendingLink
                       href={`/studio/write/${encodeURIComponent(novel.slug)}/${novel.latestChapterNumber ?? "new"}`}
                       className={`${primaryButtonClass} aks-btn-sm`}

@@ -129,6 +129,7 @@ type heroNovelInfo struct {
 	Genre    string  `json:"genre"`
 	Synopsis string  `json:"synopsis"`
 	CoverURL *string `json:"cover_url"`
+	IsAdult  bool    `json:"is_adult"`
 }
 
 // adminHeroSlide adds scheduling + audit fields for the admin UI.
@@ -158,7 +159,7 @@ const heroSlideAdminCols = heroSlidePublicCols + `,
 
 // Novel join columns appended in list queries (never in RETURNING).
 const heroNovelJoinCols = `, n.id::text, n.slug, n.title, u.display_name, n.genre,
-	n.synopsis, n.cover_url`
+	n.synopsis, n.cover_url, (` + adultNovelPredicate + `)`
 
 const heroNovelJoin = ` LEFT JOIN novels n ON n.slug = hero_slides.novel_slug
 	LEFT JOIN users u ON u.id = n.author_id`
@@ -167,16 +168,18 @@ func scanPublicSlide(row pgx.Row) (heroSlide, error) {
 	var sl heroSlide
 	var novelID, slug, title, author, genre, synopsis *string
 	var cover *string
+	var isAdult *bool
 	err := row.Scan(&sl.ID, &sl.Kind, &sl.KickerID, &sl.KickerEN,
 		&sl.TitleID, &sl.TitleEN, &sl.BodyID, &sl.BodyEN,
 		&sl.CTALabelID, &sl.CTALabelEN, &sl.CTAHref,
 		&sl.SecondaryLabelID, &sl.SecondaryLabelEN, &sl.SecondaryHref,
 		&sl.NovelSlug, &sl.ImageURL, &sl.Glyph, &sl.SortOrder,
-		&novelID, &slug, &title, &author, &genre, &synopsis, &cover)
+		&novelID, &slug, &title, &author, &genre, &synopsis, &cover, &isAdult)
 	if err == nil && slug != nil && title != nil {
 		sl.Novel = &heroNovelInfo{ID: strOrEmpty(novelID), Slug: *slug, Title: *title,
 			Author: strOrEmpty(author), Genre: strOrEmpty(genre),
-			Synopsis: strOrEmpty(synopsis), CoverURL: cover}
+			Synopsis: strOrEmpty(synopsis), CoverURL: cover,
+			IsAdult: isAdult != nil && *isAdult}
 	}
 	return sl, err
 }
@@ -217,6 +220,7 @@ func collectAdminSlidesJoined(rows pgx.Rows) ([]adminHeroSlide, error) {
 	for rows.Next() {
 		var sl adminHeroSlide
 		var novelID, slug, title, author, genre, synopsis, cover *string
+		var isAdult *bool
 		err := rows.Scan(&sl.ID, &sl.Kind, &sl.KickerID, &sl.KickerEN,
 			&sl.TitleID, &sl.TitleEN, &sl.BodyID, &sl.BodyEN,
 			&sl.CTALabelID, &sl.CTALabelEN, &sl.CTAHref,
@@ -224,14 +228,15 @@ func collectAdminSlidesJoined(rows pgx.Rows) ([]adminHeroSlide, error) {
 			&sl.NovelSlug, &sl.ImageURL, &sl.Glyph, &sl.SortOrder,
 			&sl.IsActive, &sl.StartsAt, &sl.EndsAt,
 			&sl.CreatedBy, &sl.UpdatedBy, &sl.CreatedAt, &sl.UpdatedAt,
-			&novelID, &slug, &title, &author, &genre, &synopsis, &cover)
+			&novelID, &slug, &title, &author, &genre, &synopsis, &cover, &isAdult)
 		if err != nil {
 			return nil, err
 		}
 		if slug != nil && title != nil {
 			sl.Novel = &heroNovelInfo{ID: strOrEmpty(novelID), Slug: *slug, Title: *title,
 				Author: strOrEmpty(author), Genre: strOrEmpty(genre),
-				Synopsis: strOrEmpty(synopsis), CoverURL: cover}
+				Synopsis: strOrEmpty(synopsis), CoverURL: cover,
+				IsAdult: isAdult != nil && *isAdult}
 		}
 		slides = append(slides, sl)
 	}
@@ -246,11 +251,12 @@ func (s *server) enrichHeroNovel(ctx context.Context, sl *adminHeroSlide) {
 	}
 	var info heroNovelInfo
 	err := s.pool.QueryRow(ctx,
-		`SELECT n.id::text, n.slug, n.title, u.display_name, n.genre, n.synopsis, n.cover_url
+		`SELECT n.id::text, n.slug, n.title, u.display_name, n.genre, n.synopsis, n.cover_url,
+		        (`+adultNovelPredicate+`)
 		   FROM novels n JOIN users u ON u.id = n.author_id
 		  WHERE n.slug = $1`, *sl.NovelSlug).
 		Scan(&info.ID, &info.Slug, &info.Title, &info.Author, &info.Genre,
-			&info.Synopsis, &info.CoverURL)
+			&info.Synopsis, &info.CoverURL, &info.IsAdult)
 	if err == nil {
 		sl.Novel = &info
 	}

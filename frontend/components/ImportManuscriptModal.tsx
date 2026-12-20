@@ -259,7 +259,7 @@ export function ImportManuscriptModal({
               const file = e.dataTransfer.files?.[0];
               if (file) void handleFile(file);
             }}
-            className={`cursor-pointer rounded-lg border border-dashed px-5 py-7 text-center transition-colors ${
+            className={`cursor-pointer rounded-[24px] border border-dashed transition active:scale-[0.99] px-5 py-7 text-center transition-colors ${
               dragging
                 ? "border-ice-deep bg-ice-soft/70 dark:border-ice dark:bg-ice/10"
                 : "border-ink/25 hover:border-ice-deep/50 hover:bg-ice-soft/40 dark:border-white/25 dark:hover:border-ice/50 dark:hover:bg-white/[0.04]"
@@ -308,7 +308,7 @@ export function ImportManuscriptModal({
           {error && (
             <p
               role="alert"
-              className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+              className="aks-fade-in mt-4 rounded-[20px] border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
             >
               {error}
             </p>
@@ -329,7 +329,12 @@ export function ImportManuscriptModal({
                   <button
                     type="button"
                     onClick={() =>
-                      setRows((prev) => prev.map((r) => ({ ...r, included: true })))
+                      setRows((prev) =>
+                        prev.map((r) => ({
+                          ...r,
+                          included: r.chapter.body.trim().length > 0,
+                        })),
+                      )
                     }
                     className="aks-btn-ghost aks-btn-sm"
                   >
@@ -352,10 +357,11 @@ export function ImportManuscriptModal({
                     key={`${row.chapter.label}-${row.chapter.number}-${index}`}
                     className={`py-3 ${row.included ? "" : "opacity-55"}`}
                   >
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <input
                         type="checkbox"
                         checked={row.included}
+                        disabled={!row.chapter.body.trim()}
                         aria-label={s2(
                           "importIncludeChapter",
                           "Impor {heading}",
@@ -396,7 +402,7 @@ export function ImportManuscriptModal({
                             ),
                           )
                         }
-                        className="aks-input !mt-0 min-w-0 flex-1"
+                        className="aks-input !mt-0 min-w-[140px] flex-1"
                       />
                       <span className="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-ink/55 dark:text-white/55">
                         {`${formatCount(row.chapter.wordCount, lang)} ${t.words}`}

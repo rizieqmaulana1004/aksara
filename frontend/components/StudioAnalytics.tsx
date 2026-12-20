@@ -6,7 +6,7 @@
 // number row, a daily bar series, per-novel table, and a per-chapter
 // funnel with drop-off so the author sees where readers stop.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchAuthorAnalytics,
   type AuthorAnalytics,
@@ -24,9 +24,12 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
   const [data, setData] = useState<AuthorAnalytics | null>(null);
   const [error, setError] = useState(false);
 
+  const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const next = await fetchAuthorAnalytics(days, slug || undefined);
+      if (seq !== loadSeqRef.current) return;
       setData(next);
       setError(false);
       if (!slug && next.novels.length > 0) {
@@ -37,7 +40,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
         if (busiest && busiest.publishedChapters > 0) setSlug(busiest.slug);
       }
     } catch {
-      setError(true);
+      if (seq === loadSeqRef.current) setError(true);
     }
   }, [days, slug]);
 
@@ -74,7 +77,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
         <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
           {t.mpLoading}
         </p>
-        <div className="aks-skeleton mt-3 h-40 rounded-lg" aria-hidden="true" />
+        <div className="aks-skeleton mt-3 h-40 rounded-[20px]" aria-hidden="true" />
       </StudioSection>
     );
   }
@@ -113,7 +116,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
           {t.studioAnalyticsHint}
         </p>
         <div
-          className="flex overflow-hidden rounded-lg border border-ink/15 dark:border-white/15"
+          className="flex overflow-hidden rounded-full border border-ink/15 bg-white/70 p-1 backdrop-blur dark:border-white/15 dark:bg-white/[0.04]"
           role="group"
           aria-label={t.studioAnalyticsTitle}
         >
@@ -123,9 +126,9 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
               type="button"
               aria-pressed={days === option}
               onClick={() => setDays(option)}
-              className={`min-h-[44px] px-4 text-sm font-semibold transition ${
+              className={`min-h-[40px] rounded-full px-4 text-sm font-semibold transition active:scale-95 ${
                 days === option
-                  ? "bg-ice-calm text-white"
+                  ? "bg-ice-calm text-white shadow-sm"
                   : "text-ink/70 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.05] dark:hover:text-white"
               }`}
             >

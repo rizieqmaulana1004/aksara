@@ -64,7 +64,7 @@ export function NovelCard({
   const adult = isAdultNovel(novel);
   // Rating always shows (Maulana 2026-12-16): a novel with no
   // likes yet reads 0,0 top-right instead of vanishing.
-  const rating = formatLikeRating(novel) ?? formatDecimal(0, lang);
+  const rating = formatLikeRating(novel, lang) ?? formatDecimal(0, lang);
   const statusLabel =
     novel.status === "completed"
       ? t.completed
@@ -157,7 +157,7 @@ export function NovelCard({
           </span>
           <span className="mt-auto flex items-center justify-between gap-2 pt-1.5 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
             <span className="flex items-center gap-1.5">
-              <HeartIcon filled className="h-4 w-4 shrink-0 text-rose-500" />
+              <HeartIcon filled className="h-4 w-4 shrink-0 text-danger" />
               {formatCount(novel.likesCount, lang)}
             </span>
             <span className="flex items-center gap-1.5">

@@ -429,7 +429,7 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio in profile menu", () 
   // dihapus, Pengaturan paling bawah di atas Keluar (Rizieq,
   // 2026-12-20).
   assert.ok(
-    shell.includes("href={profileHref(user.username, user.id)}") &&
+    shell.includes("href={rootHref(profileHref(user.username, user.id))}") &&
       shell.includes('aria-label={t.hubMyProfile}'),
     "profile header link missing",
   );

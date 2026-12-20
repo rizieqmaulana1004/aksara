@@ -93,7 +93,7 @@ export function ReportButton({
         href={`/login?next=${encodeURIComponent(pathname)}`}
         className={
           menuItem
-            ? `flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-danger transition-colors duration-150 hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger-soft0/10 ${className}`
+            ? `flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-danger transition-colors duration-150 hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10 ${className}`
             : `inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline ${triggerClass} ${className}`
         }
       >
@@ -125,7 +125,7 @@ export function ReportButton({
         onClick={() => setOpen(true)}
         className={
           menuItem
-            ? `flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-danger transition-colors duration-150 hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger-soft0/10 ${className}`
+            ? `flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-danger transition-colors duration-150 hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10 ${className}`
             : `inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline ${triggerClass} ${className}`
         }
       >

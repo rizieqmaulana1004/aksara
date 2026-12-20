@@ -31,6 +31,8 @@ export interface ChapterVersion {
 }
 
 export interface VersionHistoryPanelProps {
+  /** Inside the editor right panel: no card chrome / duplicate title. */
+  embedded?: boolean;
   versions: ChapterVersion[];
   /** Word count of the live text; diffs are version - current. */
   currentWordCount: number;
@@ -52,6 +54,7 @@ const SOURCE_FALLBACK: Record<string, [string, string]> = {
 };
 
 export function VersionHistoryPanel({
+  embedded = false,
   versions,
   currentWordCount,
   currentVersionId,
@@ -92,14 +95,16 @@ export function VersionHistoryPanel({
 
   return (
     <section
-      className="aks-card aks-card-pad"
+      className={embedded ? "" : "aks-card aks-card-pad"}
       aria-label={s2("versionHistoryTitle", "Riwayat Versi", "Version History")}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-reader text-[20px] font-bold leading-tight text-ink dark:text-white">
-            {s2("versionHistoryTitle", "Riwayat Versi", "Version History")}
-          </h2>
+          {!embedded && (
+            <h2 className="font-reader text-[20px] font-bold leading-tight text-ink dark:text-white">
+              {s2("versionHistoryTitle", "Riwayat Versi", "Version History")}
+            </h2>
+          )}
           <p className="aks-meta mt-1 max-w-prose">
             {s2(
               "versionHistoryHint",
@@ -119,7 +124,7 @@ export function VersionHistoryPanel({
       {error && (
         <p
           role="alert"
-          className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+          className="aks-fade-in mt-4 rounded-[20px] border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
         >
           {error}
         </p>
@@ -163,7 +168,7 @@ export function VersionHistoryPanel({
                 key={version.id}
                 className={`py-3 ${
                   previewId === version.id
-                    ? "-mx-2 rounded-lg bg-ice-soft/50 px-2 dark:bg-ice/[0.08]"
+                    ? "-mx-2 rounded-[20px] bg-ice-soft/50 px-2 dark:bg-ice/[0.08]"
                     : ""
                 }`}
               >
@@ -242,7 +247,7 @@ export function VersionHistoryPanel({
                   </div>
                 </div>
                 {confirming && (
-                  <div className="mt-3 rounded-lg border border-ice-deep/25 bg-ice-soft/50 p-4 dark:border-ice/25 dark:bg-ice/[0.08]">
+                  <div className="aks-fade-in mt-3 rounded-[20px] border border-ice-deep/25 bg-ice-soft/50 p-4 dark:border-ice/25 dark:bg-ice/[0.08]">
                     <p className="text-sm font-medium leading-6 text-ink dark:text-white">
                       {s2(
                         "versionRestoreConfirm",

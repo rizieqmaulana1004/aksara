@@ -90,7 +90,11 @@ test("event desktop grid + pill tab bar, community desktop sidebar", () => {
   assert.ok(events.includes("md:col-span-2 xl:col-span-3"), "banner membentang");
   const tabs = read("components/MarketplaceUi.tsx");
   assert.ok(tabs.includes('variant = "underline"'), "pemakai lain tidak berubah");
-  assert.ok(tabs.includes("bg-ice-calm text-white"), "tab aktif ice blue");
+  assert.ok(
+    tabs.includes("aks-slide-indicator") && tabs.includes("bg-ice-calm") &&
+      tabs.includes('isActive\n                  ? "text-white"'),
+    "tab aktif ice blue (indikator geser + teks putih)",
+  );
   const community = read("components/CommunityClient.tsx");
   assert.ok(community.includes("lg:grid-cols-[minmax(0,1fr)_320px]"), "feed + sidebar");
   assert.ok(community.includes("sticky top-24 hidden"), "sidebar sticky desktop saja");

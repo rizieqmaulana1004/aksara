@@ -149,7 +149,7 @@ function OutlineForm({
           return (
             <div
               key={i}
-              className="space-y-3 rounded-[20px] border border-ice-deep/10 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-graphite/60"
+              className="aks-fade-in space-y-3 rounded-[20px] border border-ice-deep/10 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-graphite/60"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -207,7 +207,7 @@ function OutlineForm({
           return (
             <div
               key={i}
-              className="space-y-3 rounded-[20px] border border-ice-deep/10 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-graphite/60"
+              className="aks-fade-in space-y-3 rounded-[20px] border border-ice-deep/10 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-graphite/60"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -261,7 +261,7 @@ function OutlineForm({
           return (
             <div
               key={i}
-              className="space-y-3 rounded-[20px] border border-ice-deep/10 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-graphite/60"
+              className="aks-fade-in space-y-3 rounded-[20px] border border-ice-deep/10 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-graphite/60"
             >
               <div className="flex items-center gap-2">
                 <label className="flex items-center gap-2 text-[13px] font-semibold text-ink/75 dark:text-white/75">

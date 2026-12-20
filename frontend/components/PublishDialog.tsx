@@ -89,7 +89,7 @@ export function PublishDialog({
     });
 
   const optionClass = (active: boolean) =>
-    `flex w-full items-start gap-3 rounded-lg border p-4 text-left transition ${
+    `flex w-full items-start gap-3 rounded-[20px] border p-4 text-left transition active:scale-[0.99] ${
       active
         ? "border-ice-deep/60 bg-ice-soft/60 dark:border-ice/50 dark:bg-ice/10"
         : "border-ink/15 hover:border-ink/30 dark:border-white/15 dark:hover:border-white/35"
@@ -135,9 +135,9 @@ export function PublishDialog({
         </p>
         <p
           role={missing > 0 ? "alert" : undefined}
-          className={`mt-4 rounded-lg border px-3 py-2.5 text-sm font-medium leading-6 ${
+          className={`mt-4 rounded-[20px] border px-3.5 py-2.5 text-sm font-medium leading-6 ${
             missing > 0
-              ? "border-amber-600/25 bg-amber-50 text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200"
+              ? "border-warning/25 bg-warning-soft text-warning dark:border-warning-bright/25 dark:bg-warning/10 dark:text-warning-bright"
               : "border-ice-deep/20 bg-ice-soft/60 text-ice-deep dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright"
           }`}
         >
@@ -188,7 +188,7 @@ export function PublishDialog({
         </div>
 
         {mode === "schedule" && (
-          <div className="mt-4">
+          <div className="aks-fade-in mt-4">
             <div className="grid grid-cols-3 gap-2">
               {pickerField(
                 t.pubDate,
@@ -234,10 +234,10 @@ export function PublishDialog({
             </div>
             <p
               role={scheduleValid ? undefined : "alert"}
-              className={`mt-3 rounded-lg border px-3 py-2.5 text-sm font-medium leading-6 ${
+              className={`mt-3 rounded-[20px] border px-3.5 py-2.5 text-sm font-medium leading-6 ${
                 scheduleValid
                   ? "border-ice-deep/20 bg-ice-soft/60 text-ice-deep dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright"
-                  : "border-amber-600/25 bg-amber-50 text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200"
+                  : "border-warning/25 bg-warning-soft text-warning dark:border-warning-bright/25 dark:bg-warning/10 dark:text-warning-bright"
               }`}
             >
               {scheduleValid && summary
@@ -285,7 +285,7 @@ export function PublishDialog({
           </button>
         </div>
         {locked && (
-          <label className="mt-4 block">
+          <label className="aks-fade-in mt-4 block">
             <span className="aks-label">{t.pubPrice}</span>
             <input
               type="number"

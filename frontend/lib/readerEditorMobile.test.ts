@@ -462,7 +462,7 @@ test("sidebar elegan + animasi halus ala iPhone", () => {
   assert.ok(editor.includes("min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-ice-calm"), "+ Tambah pill ringkas");
   // Badge status pill lembut, baris bab membulat.
   assert.ok(editor.includes("aks-badge !rounded-full !px-2 !py-[3px]"), "status badge pill");
-  assert.ok(editor.includes("bg-emerald-500/10 text-emerald-700"), "published badge soft");
+  assert.ok(editor.includes("bg-success/10 text-success"), "published badge soft");
   // Alat Tulis/Novel Ini: accordion smooth + item ikon+label.
   assert.ok(editor.includes("aks-accordion grid transition-[grid-template-rows,opacity]"), "accordion smooth");
   assert.ok(editor.includes("grid-rows-[1fr] opacity-100"), "accordion open state");
