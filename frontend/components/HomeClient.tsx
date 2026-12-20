@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
 import { NovelCard } from "@/components/NovelCard";
+import { RankingRow } from "@/components/RankingList";
 import { NovelCover } from "@/components/NovelCover";
 import { Reveal } from "@/components/Reveal";
 import {
@@ -145,48 +146,6 @@ function GenreIcon({ genre }: { genre: Genre }) {
     </svg>
   );
 }
-
-/** Top-10 row: rank + cover + title + author/genre; click opens the
- *  novel detail page, same as every other cover. */
-function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
-  const { t } = useI18n();
-  return (
-    <Link
-      href={`/novel/${novel.id}`}
-      aria-label={`${novel.title} — ${t.viewDetail}`}
-      className="group flex w-full items-center gap-4 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/[0.04]"
-    >
-      <span
-        aria-hidden="true"
-        className={`w-8 shrink-0 text-center font-reader text-[26px] font-bold tabular-nums leading-none ${
-          rank <= 3 ? "text-ice-deep dark:text-ice-bright" : "text-ink/30 dark:text-white/30"
-        }`}
-      >
-        {rank}
-      </span>
-      <NovelCover
-        title={novel.title}
-        author={novel.author.displayName}
-        genre={genreLabel(t, novel.genre)}
-        coverUrl={novel.coverUrl}
-        coverTone={novel.coverTone}
-        bare
-        compact
-        alt=""
-        className="aspect-[3/4] w-14 shrink-0"
-      />
-      <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 break-words font-reader text-[17px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-          {`${novel.title} `}
-        </span>
-        <span className="aks-meta mt-0.5 block truncate">
-          {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
-        </span>
-      </span>
-    </Link>
-  );
-}
-
 
 /** How many grid cards each breakpoint shows: full rows only, so a
  *  10-title section is 3 rows of 2 on a 390px phone, 2 rows of 4 on
@@ -697,10 +656,10 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
           return (
             <Reveal key={section.id} ariaLabel={title} className="mt-10 sm:mt-14">
               <SectionHeading title={title} viewAllHref={sectionViewAll(section)} />
-              <div className="aks-stagger mt-4 grid gap-x-10 border-y border-ink/10 py-2 dark:border-white/10 lg:grid-cols-2">
+              <div className="aks-stagger mt-4 grid gap-2.5 lg:grid-cols-2 lg:gap-x-6">
                 {[novels.slice(0, half), novels.slice(half)].map((column, col) =>
                   column.length === 0 ? null : (
-                    <ol key={col} start={col * half + 1} className="min-w-0">
+                    <ol key={col} start={col * half + 1} className="grid min-w-0 content-start gap-2.5">
                       {column.map((novel, i) => (
                         <li key={novel.id}>
                           <RankingRow novel={novel} rank={col * half + i + 1} />
