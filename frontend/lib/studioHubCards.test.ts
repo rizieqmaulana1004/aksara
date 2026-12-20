@@ -17,6 +17,13 @@ const section = hub.slice(
 
 test("gateway boxes: active roles only + Peran lain + Pekerjaan", () => {
   assert.ok(section.includes("aspect-[16/10]"), "boxes are 16:10, not too tall");
+  // Rizieq 2026-12-20: isi kotak peran rata tengah.
+  assert.equal(
+    (section.match(/flex-col items-center justify-center/g) ?? []).length,
+    3,
+    "all three gateway boxes center their content",
+  );
+  assert.ok(!section.includes("text-left"), "no left-aligned gateway box");
   assert.ok(section.includes("grid-cols-2"), "phones get two columns");
   assert.ok(section.includes("sm:grid-cols-3"), "wider gets three columns");
   assert.ok(hub.includes("activeRoles.map"), "only active roles get boxes");

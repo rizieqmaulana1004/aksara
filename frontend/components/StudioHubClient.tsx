@@ -2126,7 +2126,7 @@ export function StudioHubClient({
                   <PendingLink
                     href={creatorHrefForHost(role.studioHref)}
                     aria-label={role.openLabel}
-                    className="aks-card relative flex aspect-[16/10] min-w-0 flex-col justify-center gap-2 border-2 border-ice-calm px-4 py-4 transition hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-ice dark:hover:bg-white/[0.04]"
+                    className="aks-card relative flex aspect-[16/10] min-w-0 flex-col items-center justify-center gap-2 border-2 border-ice-calm px-4 py-4 text-center transition hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-ice dark:hover:bg-white/[0.04]"
                   >
                     {queue && queue.open > 0 && (
                       <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
@@ -2139,7 +2139,7 @@ export function StudioHubClient({
                         className="h-8 w-8 shrink-0"
                       />
                     </span>
-                    <span className="min-w-0">
+                    <span className="w-full min-w-0">
                       <span className="aks-h3 block truncate leading-tight">
                         {role.title}
                       </span>
@@ -2157,12 +2157,12 @@ export function StudioHubClient({
                   type="button"
                   aria-expanded={showOtherRoles}
                   onClick={() => setShowOtherRoles((v) => !v)}
-                  className="flex aspect-[16/10] w-full min-w-0 flex-col justify-center gap-2 rounded-2xl border border-dashed border-ink/25 px-4 py-4 text-left text-ink/60 transition hover:border-ice-calm hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-white/25 dark:text-white/60 dark:hover:text-white"
+                  className="flex aspect-[16/10] w-full min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-ink/25 px-4 py-4 text-center text-ink/60 transition hover:border-ice-calm hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-white/25 dark:text-white/60 dark:hover:text-white"
                 >
                   <span aria-hidden="true" className="text-[28px] font-light leading-none">
                     +
                   </span>
-                  <span className="min-w-0">
+                  <span className="w-full min-w-0">
                     <span className="aks-h3 block truncate leading-tight">
                       {s2("hubOtherRoles", "Peran lain", "Other roles")}
                     </span>
@@ -2177,7 +2177,7 @@ export function StudioHubClient({
               <PendingLink
                 href={creatorHrefForHost("/jobs")}
                 aria-label={t.navMarketplace}
-                className="aks-card relative flex aspect-[16/10] min-w-0 flex-col justify-center gap-2 px-4 py-4 transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
+                className="aks-card relative flex aspect-[16/10] min-w-0 flex-col items-center justify-center gap-2 px-4 py-4 text-center transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
               >
                 {incomingBidCount > 0 && (
                   <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
@@ -2187,7 +2187,7 @@ export function StudioHubClient({
                 <span aria-hidden="true" className="text-ice-deep dark:text-ice-bright">
                   <HubRoleIcon section="marketplace" className="h-8 w-8 shrink-0" />
                 </span>
-                <span className="min-w-0">
+                <span className="w-full min-w-0">
                   <span className="aks-h3 block truncate leading-tight">
                     {t.navMarketplace}
                   </span>
