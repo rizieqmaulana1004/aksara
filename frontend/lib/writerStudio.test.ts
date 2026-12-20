@@ -16,16 +16,16 @@ const read = (path: string) =>
   readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", () => {
-  // Fanshub moved to Chat (2026-12-18): legacy links redirect
-  // there; resolveWriterLocation only keeps a sensible fallback.
-  assert.equal(legacyFanshubChatUrl(null, "queue", null), "/chat?tab=fanshub");
+  // Fanshub left Pesan (2026-12-20): legacy links land on
+  // the plain inbox; resolveWriterLocation only keeps a sensible fallback.
+  assert.equal(legacyFanshubChatUrl(null, "queue", null), "/chat");
   assert.equal(
     legacyFanshubChatUrl(null, null, "comments"),
-    "/chat?tab=fanshub",
+    "/chat",
   );
   assert.equal(
     legacyFanshubChatUrl("fanshub", null, null),
-    "/chat?tab=fanshub",
+    "/chat",
   );
   assert.equal(legacyFanshubChatUrl("manage", "workspace", null), null);
   assert.deepEqual(resolveWriterLocation(null, null, "queue", null), {
@@ -185,6 +185,29 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
     home.includes("lg:mt-0 lg:col-span-2"),
     "statistik pendapatan baris berikutnya penuh",
   );
+  // Desktop Statistik: 1 baris 2 section seperti Beranda
+  // (Statistik Pembaca | Analisis Pembaca, Statistik Pendapatan |
+  // Analisis Pendapatan); HP satu kolom, divider semula.
+  const stats = writer.slice(writer.indexOf('{tab === "stats"'));
+  assert.ok(
+    stats.includes("lg:mt-6 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10"),
+    "statistik desktop grid 2 kolom",
+  );
+  assert.equal(
+    (stats.match(/lg:mt-0 lg:border-t-0 lg:pt-0/g) ?? []).length,
+    3,
+    "tiga section statistik divider HP saja",
+  );
+  const statsOrder = [
+    'id="writer-part-readers"',
+    'id="writer-part-reader-analysis"',
+    'id="writer-part-income"',
+    'id="writer-part-analysis"',
+  ].map((id) => stats.indexOf(id));
+  assert.ok(
+    statsOrder.every((pos, i) => pos >= 0 && (i === 0 || pos > statsOrder[i - 1])),
+    "statistik section order",
+  );
   assert.ok(writer.includes("ModalShell"), "manage modal");
   assert.ok(writer.includes("uploadNovelCover"), "cover upload");
   assert.ok(writer.includes("removeNovelCover"), "cover remove");
@@ -233,12 +256,9 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   assert.ok(writer.includes("lg:grid-cols-4"), "actions one row on desktop");
   assert.ok(writer.includes("fetchScheduledChapters"), "jadwal rilis real rows");
   assert.ok(!writer.includes("fetchAuthorComments"), "fanshub left writer studio");
-  const fanshub = read("components/FanshubPanel.tsx");
-  assert.ok(fanshub.includes("fetchAuthorComments"), "fanshub real inbox in chat");
-  assert.ok(fanshub.includes("replyToAuthorComment"), "fanshub inline reply in chat");
   const chat = read("components/ChatClient.tsx");
-  assert.ok(chat.includes("FanshubPanel"), "chat renders fanshub tab");
-  assert.ok(chat.includes("chat.tabFanshub"), "chat fanshub tab label");
+  assert.ok(!chat.includes("FanshubPanel"), "fanshub tab removed from Pesan");
+  assert.ok(!chat.includes("chat.tabFanshub"), "no fanshub tab label in Pesan");
   assert.ok(writer.includes("CreateFanficButton"), "fanfic existing flow");
   assert.ok(writer.includes("downloadNovelExport"), "export existing formats");
   const hub = read("components/StudioHubClient.tsx");

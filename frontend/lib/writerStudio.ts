@@ -76,9 +76,9 @@ function isWriterPart(value: string | null): value is WriterPart {
 
 /**
  * Legacy Fanshub deep links (section=queue, view=comments,
- * part=fanshub) now live in Chat's Fanshub tab (Rizieq,
- * 2026-12-18). Returns the chat URL, or null when the params
- * are not a Fanshub link.
+ * part=fanshub). Fanshub left Pesan (Rizieq, 2026-12-20), so
+ * they land on the plain inbox. Returns the chat URL, or null
+ * when the params are not a Fanshub link.
  */
 export function legacyFanshubChatUrl(
   partParam: string | null,
@@ -90,7 +90,7 @@ export function legacyFanshubChatUrl(
     sectionParam === "queue" ||
     viewParam === "comments"
   ) {
-    return "/chat?tab=fanshub";
+    return "/chat";
   }
   return null;
 }

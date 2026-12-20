@@ -53,8 +53,6 @@ import {
 } from "@/lib/chatHelpers";
 import { useI18n } from "@/lib/i18n";
 import { ModalShell } from "@/components/ModalShell";
-import { UnderlineTabs } from "@/components/MarketplaceUi";
-import { FanshubPanel } from "@/components/FanshubPanel";
 
 const INBOX_LIMIT = 30;
 const MAX_BODY = 2000;
@@ -100,7 +98,7 @@ function Avatar({
   url?: string | null;
   small?: boolean;
 }) {
-  const size = small ? "h-10 w-10" : "h-11 w-11";
+  const size = small ? "h-10 w-10" : "h-12 w-12";
   if (url) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -289,16 +287,8 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const selectedId = searchParams.get("c");
-  // Fanshub merged into Chat (Rizieq, 2026-12-18): second tab
-  // beside conversations, authors only (deep link still lands
-  // on the panel with its honest empty state for non-authors).
-  const chatTab: "messages" | "fanshub" =
-    !admin && searchParams.get("tab") === "fanshub" ? "fanshub" : "messages";
-  const isAuthor = (user?.roles ?? []).includes("author");
-  const showTabs = !admin && (isAuthor || chatTab === "fanshub");
-  const selectChatTab = (next: "messages" | "fanshub") => {
-    router.replace(next === "fanshub" ? "/chat?tab=fanshub" : "/chat");
-  };
+  // Fanshub removed from Pesan (Rizieq, 2026-12-20): readers
+  // and creators share this inbox, so no Fanshub tab here.
 
   // Inbox: server search (debounced) + 30-per-page pagination.
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -790,57 +780,20 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
   );
 
   return (
-    <div>
-      {showTabs && (
-        <div className="mb-4">
-          <UnderlineTabs
-            idPrefix="chat"
-            label={t["chat.title"]}
-            tabs={[
-              {
-                key: "messages" as const,
-                label: t["chat.tabMessages"],
-                icon: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z",
-              },
-              {
-                key: "fanshub" as const,
-                label: t["chat.tabFanshub"],
-                icon: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z",
-              },
-            ]}
-            active={chatTab}
-            onChange={selectChatTab}
-          />
-        </div>
-      )}
-      {chatTab === "fanshub" ? (
-        <div role="tabpanel" id="chat-panel-fanshub" aria-labelledby="chat-tab-fanshub">
-          <FanshubPanel />
-        </div>
-      ) : (
-    <div className="grid gap-4 lg:h-[calc(100dvh-12.5rem)] lg:min-h-[520px] lg:grid-cols-[340px_minmax(0,1fr)]">
+    <div className="grid lg:h-[calc(100dvh-12.5rem)] lg:min-h-[520px] lg:grid-cols-[360px_minmax(0,1fr)] lg:overflow-hidden lg:rounded-2xl lg:border lg:border-ink/10 lg:bg-white lg:shadow-card dark:lg:border-white/10 dark:lg:bg-graphite-surface">
       {/* Inbox */}
       <section
         aria-label={t["chat.title"]}
-        className={`aks-card h-[calc(100dvh-12.5rem)] min-h-[440px] flex-col overflow-hidden lg:h-full ${
+        className={`h-[calc(100dvh-12.5rem)] min-h-[440px] flex-col overflow-hidden lg:h-full lg:border-r lg:border-ink/[0.07] dark:lg:border-white/[0.07] ${
           selectedId ? "hidden lg:flex" : "flex"
         }`}
       >
-        <div className="shrink-0 border-b border-ink/[0.07] px-4 py-3 dark:border-white/[0.07]">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="aks-h3 min-w-0 truncate">{t["chat.title"]}</h2>
-            {!admin && (
-              <button
-                type="button"
-                onClick={() => setNewMessageOpen(true)}
-                className="aks-btn-primary shrink-0 px-3.5 text-sm"
-              >
-                {t["chat.newMessage"]}
-              </button>
-            )}
-          </div>
-          <div className="mt-2.5 flex items-center gap-2">
+        <div className="shrink-0 px-4 pb-2 pt-3">
+          <div className="flex items-center gap-2">
             <div className="relative min-w-0 flex-1">
+              <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/40 dark:text-white/40">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+              </span>
               <input
                 type="search"
                 value={query}
@@ -848,7 +801,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                 placeholder={t["chat.searchPlaceholder"]}
                 aria-label={t["chat.searchLabel"]}
                 autoComplete="off"
-                className={`aks-input !mt-0 ${query ? "pr-12" : ""}`}
+                className={`aks-input !mt-0 !rounded-full !pl-11 ${query ? "!pr-12" : ""}`}
               />
               {query && (
                 <button
@@ -858,7 +811,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                     setQuery("");
                     setDebouncedQuery("");
                   }}
-                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
                 >
                   ×
                 </button>
@@ -867,17 +820,41 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
             {!admin && (
               <button
                 type="button"
-                disabled={supportPending}
-                onClick={() => void openSupport()}
-                className="aks-btn-secondary shrink-0 px-3 text-sm"
+                onClick={() => setNewMessageOpen(true)}
+                aria-label={t["chat.newMessage"]}
+                title={t["chat.newMessage"]}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ice-calm text-[22px] font-light leading-none text-white transition hover:bg-ice-calmHover active:scale-[0.97]"
               >
-                {supportPending ? t.submitting : t["chat.newSupport"]}
+                +
               </button>
             )}
           </div>
         </div>
         {inboxBanner}
         <div className="min-h-0 flex-1 overflow-y-auto">
+          {!admin &&
+            !conversations.some((c) => c.kind === "support") &&
+            (!debouncedQuery ||
+              "admin novelovia".includes(debouncedQuery.toLowerCase())) && (
+              <button
+                type="button"
+                disabled={supportPending}
+                onClick={() => void openSupport()}
+                className="flex min-h-[68px] w-full items-center gap-3 border-b border-ink/[0.05] px-4 py-3 text-left transition-colors hover:bg-ink/[0.03] disabled:opacity-60 dark:border-white/[0.05] dark:hover:bg-white/[0.04]"
+              >
+                <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-graphite font-reader text-lg font-bold text-white dark:bg-white/10">
+                  N
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                    {t["chat.support"]}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[13px] text-ink/60 dark:text-white/60">
+                    {supportPending ? t.submitting : t["chat.supportSub"]}
+                  </span>
+                </span>
+              </button>
+            )}
           {inboxLoading && conversations.length === 0 ? (
             <div role="status" aria-label={t["chat.loading"]} className="px-4 py-3">
               {[0, 1, 2, 3, 4].map((i) => (
@@ -937,7 +914,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                       type="button"
                       onClick={() => select(c.id)}
                       aria-current={selectedId === c.id ? "true" : undefined}
-                      className={`flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${
+                      className={`flex min-h-[68px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${
                         selectedId === c.id ? "bg-ice-soft/60 dark:bg-ice/10" : ""
                       }`}
                     >
@@ -965,20 +942,12 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                                 "{count}",
                                 String(c.unreadCount),
                               )}
-                              className="inline-flex min-h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-ice-deep px-1 text-[10px] font-bold text-white"
+                              className="inline-flex min-h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-ice-calm px-1 text-[10px] font-bold text-white"
                             >
                               {c.unreadCount > 99 ? "99+" : c.unreadCount}
                             </span>
                           )}
                         </span>
-                        {c.peer && c.kind === "direct" && (
-                          <span className="block truncate text-[11px] font-semibold text-ice-deep/70 dark:text-ice-bright/70">
-                            {c.peer.username ? `@${c.peer.username} · ` : ""}
-                            {c.peer.classification === "creator"
-                              ? t["chat.creator"]
-                              : t["chat.reader"]}
-                          </span>
-                        )}
                       </span>
                     </button>
                   </li>
@@ -1079,7 +1048,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
       {/* Thread */}
       <section
         aria-label={active ? peerName(active) : t["chat.title"]}
-        className={`aks-card relative h-[calc(100dvh-12.5rem)] min-h-[440px] flex-col overflow-hidden lg:h-full ${
+        className={`relative h-[calc(100dvh-12.5rem)] min-h-[440px] flex-col overflow-hidden lg:h-full ${
           selectedId ? "flex" : "hidden lg:flex"
         }`}
       >
@@ -1132,7 +1101,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
           </div>
         ) : (
           <>
-            <header className="flex shrink-0 items-center gap-2 border-b border-ink/[0.07] px-3 py-2.5 dark:border-white/[0.07] sm:px-4">
+            <header className="z-10 flex shrink-0 items-center gap-2 border-b border-ink/[0.07] bg-white/80 px-3 py-2.5 backdrop-blur dark:border-white/[0.07] dark:bg-graphite/80 sm:px-4">
               <button
                 type="button"
                 onClick={() => select(null)}
@@ -1312,7 +1281,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                         <div
                           className={`relative max-w-[82%] px-3 py-2 shadow-sm sm:max-w-[70%] ${
                             mine
-                              ? "rounded-2xl rounded-br-sm bg-ice-deep text-white"
+                              ? "rounded-2xl rounded-br-sm bg-ice-calm text-white"
                               : "rounded-2xl rounded-bl-sm bg-white text-ink dark:bg-graphite-surface dark:text-white"
                           }`}
                         >
@@ -1391,7 +1360,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
               </p>
             ) : (
               <form
-                className="flex shrink-0 items-end gap-2 border-t border-ink/[0.07] px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/[0.07]"
+                className="flex shrink-0 items-end gap-2 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void onSend();
@@ -1421,7 +1390,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                     maxLength={MAX_BODY}
                     placeholder={t["chat.placeholder"]}
                     aria-label={t["chat.placeholder"]}
-                    className={`aks-input !mt-0 max-h-[140px] min-h-[44px] resize-none overflow-y-auto rounded-2xl px-4 py-2.5 ${
+                    className={`aks-input !mt-0 max-h-[140px] min-h-[48px] resize-none overflow-y-auto !rounded-[24px] px-5 py-3 shadow-card ${
                       draft.length > 1800 ? "!pb-6" : ""
                     }`}
                   />
@@ -1441,9 +1410,15 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                 <button
                   type="submit"
                   disabled={sendingId !== null || !draft.trim()}
-                  className="aks-btn-primary min-h-[44px] shrink-0 whitespace-nowrap rounded-full px-5"
+                  aria-label={t["chat.send"]}
+                  title={t["chat.send"]}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ice-calm text-white transition hover:bg-ice-calmHover active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink/40 dark:disabled:bg-white/10 dark:disabled:text-white/40"
                 >
-                  {sendingId ? t.submitting : t["chat.send"]}
+                  {sendingId ? (
+                    <span aria-hidden="true" className="text-sm">…</span>
+                  ) : (
+                    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
+                  )}
                 </button>
               </form>
             )}
@@ -1546,8 +1521,6 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
             </button>
           </div>
         </ModalShell>
-      )}
-    </div>
       )}
     </div>
   );
