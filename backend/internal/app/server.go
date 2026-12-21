@@ -559,7 +559,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// actively contracted editor/translator propose + list
 			// (chapter UUID in the {number} segment, like versions);
 			// decide/accept-all are novel-author only, replies are
-			// author-or-proposer — all checked in handlers.
+			// author-or-proposer, cancel is proposer-only while
+			// pending — all checked in handlers.
 			r.Post("/author/novels/{slug}/chapters/{number}/suggestions",
 				s.createSuggestion)
 			r.Get("/author/novels/{slug}/chapters/{number}/suggestions",
@@ -568,6 +569,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				s.acceptAllSuggestions)
 			r.Post("/author/suggestions/{id}/decide", s.decideSuggestion)
 			r.Post("/author/suggestions/{id}/reply", s.replySuggestion)
+			r.Delete("/author/suggestions/{id}", s.cancelSuggestion)
 			// Editor comments per novel target (000083): cover,
 			// synopsis, title, structure, outline, detail — author
 			// or active editor contract, checked in handlers.

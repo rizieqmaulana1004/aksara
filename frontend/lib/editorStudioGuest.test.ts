@@ -317,6 +317,55 @@ test("navbar ruang tamu: Riwayat ganti Kembali + Mode tamu, daftar di drawer kan
   assert.ok(panel.includes("onHistoryOpenChange?.(true)"));
 });
 
+test("editor batalkan komentar/saran sendiri yang menunggu dari Riwayat", () => {
+  // Rizieq, 2026-12-21: komentar editor di sidebar Riwayat harus
+  // bisa dibatalkan. Tombol Batalkan ringkas hanya di kartu milik
+  // sendiri yang masih menunggu (bukan penulis, bukan kartu orang),
+  // konfirmasi dulu, lalu DELETE proposer-only di server.
+  const panel = readFileSync(
+    join(root, "components/SuggestionModePanel.tsx"),
+    "utf8",
+  );
+  const api = readFileSync(join(root, "lib/api.ts"), "utf8");
+  assert.ok(panel.includes('L("Batalkan", "Cancel")'), "Batalkan button");
+  assert.ok(
+    panel.includes("sg.authorId === currentUserId"),
+    "button only on own card",
+  );
+  assert.ok(
+    panel.includes('sg.status === "pending" && !isNovelAuthor'),
+    "button only while pending, never for the author surface",
+  );
+  assert.ok(panel.includes("cancelOwn(sg)"), "button wires cancelOwn");
+  assert.ok(panel.includes("useConfirm"), "confirm dialog, not window.confirm");
+  assert.ok(
+    panel.includes('L("Batalkan komentar?", "Cancel this comment?")'),
+    "confirm title for comments",
+  );
+  assert.ok(
+    panel.includes('L("Batalkan saran?", "Cancel this suggestion?")'),
+    "confirm title for suggestions",
+  );
+  assert.ok(panel.includes("destructive: true"), "destructive confirm");
+  assert.ok(
+    panel.includes("cancelSuggestion(sg.id)"),
+    "calls the cancel endpoint",
+  );
+  assert.ok(
+    panel.includes("prev.filter((row) => row.id !== sg.id)"),
+    "card removed after cancel",
+  );
+  assert.ok(
+    api.includes("export async function cancelSuggestion"),
+    "api client exports cancelSuggestion",
+  );
+  assert.ok(
+    api.includes("`/api/v1/author/suggestions/${encodeURIComponent(suggestionId)}`"),
+    "DELETE suggestion route",
+  );
+  assert.ok(api.includes('{ method: "DELETE" }'), "DELETE method");
+});
+
 test("sidebar ruang tamu nempel atas full height", () => {
   // Rizieq, 2026-12-21: sidebar terlalu turun — naikkan nempel
   // atas, full height dari atas, spacing atas ringkas. Header

@@ -606,3 +606,106 @@ func TestSuggestionErrorTypes(t *testing.T) {
 		t.Fatalf("delete accept kept span: %q", chapterBody)
 	}
 }
+
+// Cancel own pending comment/suggestion (Rizieq, 2026-12-21): from
+// the guest-room Riwayat drawer the editor withdraws their own
+// still-pending row. Proposer-only server-side — the novel author
+// cannot delete an editor's comment — and decided rows stay history.
+func TestCancelOwnSuggestion(t *testing.T) {
+	setup(t)
+	authorToken, _, author := register(t, "author", "id")
+	authorID, _ := author["id"].(string)
+	body1 := "Nirmala membuka pintu gudang. Angin laut masuk perlahan.\n" +
+		"Ia menghitung peti satu per satu. Lonceng berbunyi jauh."
+	slug, ch1 := makeSuggestionNovel(t, authorToken, "id", body1)
+	novelID := novelIDBySlug(t, slug)
+	editorToken, _, editor := register(t, "reader", "id")
+	editorID, _ := editor["id"].(string)
+	insertContract(t, "editor", authorID, editorID, novelID, nil)
+	strangerToken, _, _ := register(t, "reader", "id")
+
+	commentSg := propose(t, editorToken, slug, ch1, map[string]any{
+		"kind": "comment", "paragraph_index": 0,
+		"quoted_text": "Angin laut masuk perlahan.",
+		"comment":     "uay",
+	})
+	suggestionSg := propose(t, editorToken, slug, ch1, map[string]any{
+		"kind": "suggestion", "error_type": "typo", "paragraph_index": 1,
+		"quoted_text":      "Lonceng berbunyi jauh.",
+		"replacement_text": "Lonceng berbunyi sangat jauh.",
+	})
+	decidedSg := propose(t, editorToken, slug, ch1, map[string]any{
+		"kind": "comment", "paragraph_index": 0,
+		"quoted_text": "Nirmala membuka pintu gudang.",
+		"comment":     "pembuka oke",
+	})
+	cancelPath := func(sg map[string]any) string {
+		return "/api/v1/author/suggestions/" + sg["id"].(string)
+	}
+	// A reply rides along: cancelling cascades it away.
+	if res := do(t, "POST", cancelPath(suggestionSg)+"/reply", authorToken,
+		map[string]any{"body": "nanti kupikir"}); res.status != 201 {
+		t.Fatalf("author reply before cancel: %d %s", res.status, res.raw)
+	}
+
+	// Only the proposer may cancel: author and stranger get 403,
+	// anonymous 401, and the row survives every attempt.
+	if res := do(t, "DELETE", cancelPath(commentSg), authorToken, nil); res.status != 403 {
+		t.Fatalf("author cancel editor comment: %d %s, want 403", res.status, res.raw)
+	}
+	if res := do(t, "DELETE", cancelPath(commentSg), strangerToken, nil); res.status != 403 {
+		t.Fatalf("stranger cancel: %d, want 403", res.status)
+	}
+	if res := do(t, "DELETE", cancelPath(commentSg), "", nil); res.status != 401 {
+		t.Fatalf("anonymous cancel: %d, want 401", res.status)
+	}
+	if res := do(t, "DELETE",
+		"/api/v1/author/suggestions/123e4567-e89b-12d3-a456-426614174000",
+		editorToken, nil); res.status != 404 {
+		t.Fatalf("unknown cancel: %d, want 404", res.status)
+	}
+	if res := do(t, "DELETE", "/api/v1/author/suggestions/bukan-uuid",
+		editorToken, nil); res.status != 404 {
+		t.Fatalf("malformed cancel: %d, want 404", res.status)
+	}
+
+	// Decided rows are history: reject first, then cancel 409s.
+	if res := do(t, "POST", cancelPath(decidedSg)+"/decide", authorToken,
+		map[string]any{"action": "reject"}); res.status != 200 {
+		t.Fatalf("reject before cancel: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "DELETE", cancelPath(decidedSg), editorToken, nil); res.status != 409 ||
+		res.body["error"] != "suggestion_not_pending" {
+		t.Fatalf("cancel decided: %d %s, want 409 suggestion_not_pending", res.status, res.raw)
+	}
+
+	// Owner cancels own pending comment + suggestion: 204, gone
+	// from the list, pending count drops, replies cascade.
+	if res := do(t, "DELETE", cancelPath(commentSg), editorToken, nil); res.status != 204 {
+		t.Fatalf("cancel own comment: %d %s, want 204", res.status, res.raw)
+	}
+	if res := do(t, "DELETE", cancelPath(commentSg), editorToken, nil); res.status != 404 {
+		t.Fatalf("re-cancel: %d, want 404", res.status)
+	}
+	if res := do(t, "DELETE", cancelPath(suggestionSg), editorToken, nil); res.status != 204 {
+		t.Fatalf("cancel own suggestion: %d %s, want 204", res.status, res.raw)
+	}
+	res := do(t, "GET", suggestPath(slug, ch1), authorToken, nil)
+	list := itemsOf(t, res, "suggestions")
+	if len(list) != 1 || list[0]["id"] != decidedSg["id"] {
+		t.Fatalf("list after cancel: %s", res.raw)
+	}
+	if counts, _ := res.body["counts"].(map[string]any); counts["pending"] != float64(0) ||
+		counts["rejected"] != float64(1) {
+		t.Fatalf("counts after cancel: %v", counts)
+	}
+	var repliesLeft int
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT COUNT(*) FROM suggestion_replies WHERE suggestion_id = $1`,
+		suggestionSg["id"]).Scan(&repliesLeft); err != nil {
+		t.Fatalf("count replies: %v", err)
+	}
+	if repliesLeft != 0 {
+		t.Fatalf("replies after cancel = %d, want 0 (cascade)", repliesLeft)
+	}
+}

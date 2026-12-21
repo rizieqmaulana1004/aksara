@@ -19,6 +19,8 @@ package app
 //     exactly 'active', like editChapter). Staff get no special pass.
 //   - Decide / accept-all: the novel author ONLY (not the proposer,
 //     not staff).
+//   - Cancel (delete): the proposer ONLY, and only while pending —
+//     the novel author cannot delete an editor's comment/suggestion.
 //   - Reply: the novel author or the proposer.
 // Everyone else is 403; unknown novel/chapter/suggestion is 404.
 //
@@ -911,6 +913,56 @@ func (s *server) replySuggestion(w http.ResponseWriter, r *http.Request) {
 	}
 	rep.Author.ID = rep.UserID
 	writeJSON(w, http.StatusCreated, map[string]any{"reply": rep})
+}
+
+// cancelSuggestion: DELETE /author/suggestions/{id} — the proposer
+// withdraws their own comment/suggestion while it is still pending
+// (Rizieq, 2026-12-21, from the guest-room Riwayat drawer). Only the
+// owner may cancel: the novel author gets 403 on an editor's row,
+// exactly like a stranger. Once decided (accepted/rejected/orphaned)
+// the row is history and stays: 409. Replies cascade with the row.
+// The row lock serializes against a concurrent decide, so a cancel
+// can never delete a suggestion the author just accepted.
+func (s *server) cancelSuggestion(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "suggestion_not_found")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	sg, _, err := loadSuggestionTarget(r, tx, id, true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "suggestion_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if sg.AuthorID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if sg.Status != "pending" {
+		writeError(w, http.StatusConflict, "suggestion_not_pending")
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`DELETE FROM chapter_suggestions WHERE id = $1`, id); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // acceptAllSuggestions: POST /author/novels/{slug}/suggestions/accept-all

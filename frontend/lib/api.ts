@@ -3881,6 +3881,7 @@ export async function markAuthorCommentRead(commentId: string): Promise<void> {
 //   GET  /author/novels/{slug}/chapters/{chapterId}/suggestions?status=&kind=
 //   POST /author/suggestions/{id}/decide        {action: accept|reject}
 //   POST /author/suggestions/{id}/reply         {body}
+//   DELETE /author/suggestions/{id}             (proposer, pending only)
 //   POST /author/novels/{slug}/suggestions/accept-all
 //   GET  /author/editor-dashboard
 // The {chapterId} segment carries the chapter UUID (not its number).
@@ -3891,7 +3892,9 @@ export async function markAuthorCommentRead(commentId: string): Promise<void> {
 // accept returns 409 {error:"suggestion_orphaned", suggestion}.
 // Authz: create/list = novel author or active contracted editor (on
 // the novel) / translator (on the translated novel); decide/accept-all
-// = novel author only; reply = novel author or proposer.
+// = novel author only; reply = novel author or proposer; cancel =
+// proposer only while pending (the author cannot delete an editor's
+// comment/suggestion).
 // ---------------------------------------------------------------------------
 
 export type SuggestionKind = "suggestion" | "comment";
@@ -4121,6 +4124,17 @@ export async function decideSuggestion(
     chapterBody: data.chapter?.body ?? null,
     hasPendingEdit: Boolean(data.chapter?.has_pending_edit),
   };
+}
+
+/**
+ * Withdraw your own pending comment/suggestion (proposer only,
+ * server-enforced; decided rows return 409 suggestion_not_pending).
+ */
+export async function cancelSuggestion(suggestionId: string): Promise<void> {
+  await authFetch<void>(
+    `/api/v1/author/suggestions/${encodeURIComponent(suggestionId)}`,
+    { method: "DELETE" },
+  );
 }
 
 /** Reply in a suggestion thread (novel author or proposer). */

@@ -9,7 +9,8 @@
 // replacement/comment form, and the right
 // list is anchored to the same spans (click highlight ⇄ scroll card).
 // The novel author accepts/rejects/replies and can accept-all or
-// batch-decide by type; editors/translators propose + reply. The same
+// batch-decide by type; editors/translators propose + reply and can
+// cancel their own still-pending rows from the Riwayat drawer. The same
 // panel serves author, editor, and translator (translated chapters).
 //
 // Anchor contract (backend 000018): paragraphIndex counts non-empty
@@ -29,6 +30,7 @@ import {
 import {
   ApiError,
   acceptAllSuggestions,
+  cancelSuggestion,
   createSuggestion,
   decideSuggestion,
   fetchSuggestions,
@@ -40,6 +42,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { chapterTooShortDetail } from "@/lib/chapterPublish";
 import { SkeletonLines } from "@/components/LogoLoader";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { suggestBatchGroups } from "@/lib/editorChecks";
 import { alignClass, parseAlignPrefix } from "@/lib/alignment";
 import {
@@ -317,6 +320,7 @@ export function SuggestionModePanel({
   onHistoryOpenChange,
 }: SuggestionModePanelProps) {
   const { lang } = useI18n();
+  const confirm = useConfirm();
   const L = useCallback(
     (id: string, en: string) => (lang === "id" ? id : en),
     [lang],
@@ -787,6 +791,71 @@ export function SuggestionModePanel({
       setReplyDrafts((prev) => ({ ...prev, [sg.id]: "" }));
     } catch {
       setNotice(L("Balasan gagal terkirim.", "Reply failed to send."));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // --- Cancel own pending comment/suggestion ---------------------------------
+  // Guest Riwayat drawer (Rizieq, 2026-12-21): the editor withdraws
+  // their own still-pending row. Confirm first; the server enforces
+  // proposer-only + pending-only, so a race with the author's
+  // decision surfaces as a notice + reload, never a silent delete.
+  const cancelOwn = async (sg: ChapterSuggestion) => {
+    if (busyId) return;
+    const ok = await confirm(
+      sg.kind === "comment"
+        ? L(
+            "Komentar ini dihapus dan penulis tidak bisa melihatnya lagi.",
+            "This comment will be deleted and the author will no longer see it.",
+          )
+        : L(
+            "Saran ini dihapus dan penulis tidak bisa melihatnya lagi.",
+            "This suggestion will be deleted and the author will no longer see it.",
+          ),
+      {
+        title:
+          sg.kind === "comment"
+            ? L("Batalkan komentar?", "Cancel this comment?")
+            : L("Batalkan saran?", "Cancel this suggestion?"),
+        confirmLabel: L("Ya, batalkan", "Yes, cancel it"),
+        destructive: true,
+      },
+    );
+    if (!ok) return;
+    setBusyId(sg.id);
+    try {
+      await cancelSuggestion(sg.id);
+      setSuggestions((prev) => prev.filter((row) => row.id !== sg.id));
+      setCounts((prev) => ({
+        ...prev,
+        pending: Math.max(0, prev.pending - 1),
+      }));
+      onPendingChange?.(Math.max(0, counts.pending - 1));
+      if (selectedId === sg.id) setSelectedId(null);
+      setNotice(
+        sg.kind === "comment"
+          ? L("Komentar dibatalkan.", "Comment cancelled.")
+          : L("Saran dibatalkan.", "Suggestion cancelled."),
+      );
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.data.error === "suggestion_not_pending" ||
+          err.data.error === "suggestion_not_found")
+      ) {
+        setNotice(
+          L(
+            "Sudah diputuskan penulis, tidak bisa dibatalkan.",
+            "Already decided by the author; it can no longer be cancelled.",
+          ),
+        );
+        void load();
+      } else {
+        setNotice(
+          L("Gagal membatalkan. Coba lagi.", "Failed to cancel. Try again."),
+        );
+      }
     } finally {
       setBusyId(null);
     }
@@ -1514,9 +1583,27 @@ export function SuggestionModePanel({
                       </div>
                     )}
                     {sg.status === "pending" && !isNovelAuthor && (
-                      <p className="aks-meta mt-1.5">
-                        {L("Keputusan akhir di penulis novel.", "The novel author decides.")}
-                      </p>
+                      <div
+                        className="mt-1.5 flex items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <p className="aks-meta min-w-0 flex-1">
+                          {L("Keputusan akhir di penulis novel.", "The novel author decides.")}
+                        </p>
+                        {currentUserId !== null &&
+                          sg.authorId === currentUserId && (
+                            <button
+                              type="button"
+                              disabled={busyId === sg.id}
+                              onClick={() => void cancelOwn(sg)}
+                              className="min-h-[44px] shrink-0 rounded-full px-2.5 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10"
+                            >
+                              {busyId === sg.id
+                                ? L("Membatalkan…", "Cancelling…")
+                                : L("Batalkan", "Cancel")}
+                            </button>
+                          )}
+                      </div>
                     )}
 
                     {!canReply && sg.kind === "comment" && (
