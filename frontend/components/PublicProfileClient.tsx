@@ -24,6 +24,8 @@ import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
 import { ModalShell } from "@/components/ModalShell";
 import { ProfilePosts } from "@/components/ProfilePosts";
+import { AchievementsSection } from "@/components/AchievementsSection";
+import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { PublicReadingLists } from "@/components/ReadingLists";
 import { Alert, StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
@@ -442,18 +444,19 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             stacked full-width, action row, stats. Only the
             actions differ (Ubah profil + Buka Studio for self,
             Ikuti + Pesan + Hadiah for others). */}
+        <FramedAvatar summary={profile.achievements} className="-mt-[34px] ml-1 sm:-mt-10">
         {profile.avatarUrl && !avatarFailed ? (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={profile.avatarUrl}
             alt=""
             onError={() => setAvatarFailed(true)}
-            className="relative -mt-[34px] ml-1 h-[68px] w-[68px] shrink-0 rounded-full border-4 border-white object-cover dark:border-graphite sm:-mt-10 sm:h-20 sm:w-20"
+            className="relative h-[68px] w-[68px] shrink-0 rounded-full border-4 border-white object-cover dark:border-graphite sm:h-20 sm:w-20"
           />
         ) : (
           <span
             aria-hidden="true"
-            className="relative -mt-[34px] ml-1 flex h-[68px] w-[68px] shrink-0 items-center justify-center rounded-full border-4 border-white bg-ice-calm text-[22px] font-extrabold tracking-wide text-white dark:border-graphite sm:-mt-10 sm:h-20 sm:w-20 sm:text-2xl"
+            className="relative flex h-[68px] w-[68px] shrink-0 items-center justify-center rounded-full border-4 border-white bg-ice-calm text-[22px] font-extrabold tracking-wide text-white dark:border-graphite sm:h-20 sm:w-20 sm:text-2xl"
           >
             {(profile.penName || profile.displayName)
               .trim()
@@ -463,8 +466,10 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               .join("") || "?"}
           </span>
         )}
-        <h1 className="mt-2 break-words text-[22px] font-extrabold leading-[1.15] text-ink dark:text-white sm:text-[28px]">
-          {profile.penName || profile.displayName}
+        </FramedAvatar>
+        <h1 className="mt-2 flex flex-wrap items-center gap-2 break-words text-[22px] font-extrabold leading-[1.15] text-ink dark:text-white sm:text-[28px]">
+          <span>{profile.penName || profile.displayName}</span>
+          <NameBadges summary={profile.achievements} />
         </h1>
         <p className="aks-meta mt-1 break-words">
           {[
@@ -931,6 +936,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           </div>
         </section>
       )}
+
+      <AchievementsSection isSelf={isSelf} summary={profile.achievements} />
 
       <section aria-label={t.profWorks} className="mt-12">
         <h2 className="aks-section-title">{t.profWorks}</h2>

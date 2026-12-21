@@ -193,6 +193,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 
 		r.With(s.requireAuth, s.rateLimit("me", 300, time.Minute, userKey)).Get("/me", s.me)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("achievements", 60, time.Minute, userKey)).Get("/me/achievements", s.myAchievements)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("ad-unlock", 30, time.Minute, userKey)).Post("/me/ad-unlock/chapters/{id}", s.adUnlockChapter)
 		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
 			Post("/reports", s.createReport)
 		// Original-author plagiarism claims (plagiarism.go): login
@@ -845,6 +847,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/coin-events/{id}/pay-winners", s.payContestWinners)
 			r.Get("/admin/coin-packages", s.listAdminCoinPackages)
 			r.Get("/admin/platform-settings", s.getPlatformSettings)
+			r.Get("/admin/achievements", s.adminAchievementConfig)
+			r.Patch("/admin/achievements", s.patchAchievementConfig)
 			r.Get("/admin/rates", s.getPlatformSettings)
 			r.Get("/admin/novels", s.listAdminNovels)
 			r.Post("/admin/novels/{slug}/takedown", s.adminNovelTakedown)
@@ -1007,6 +1011,8 @@ var errorMessagesID = map[string]string{
 	"staff_cannot_join_event":          "Akun staf tidak dapat mengikuti Event sebagai peserta.",
 	"watermark_not_found":              "Tanda air tidak ditemukan.",
 	"invalid_body":                     "Ada isian yang belum valid. Periksa kembali.",
+	"ad_provider_unavailable":          "Iklan belum tersedia. Bab ini belum bisa dibuka lewat iklan.",
+	"rate_above_tier_cap":              "Tarif melebihi batas gelar kamu. Naik tingkat untuk tarif lebih tinggi.",
 	"suspicious_link":                  "Tautan itu mencurigakan dan tidak bisa diposting. Periksa kembali alamatnya.",
 	"invalid_query":                    "Permintaan tidak valid.",
 	"invalid_status":                   "Status tidak dikenal.",

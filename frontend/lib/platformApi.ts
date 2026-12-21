@@ -67,6 +67,10 @@ import {
 } from "./roleWorkflows";
 import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
 import { LONG_OPERATION_TIMEOUT_MS } from "./apiRetry";
+import {
+  toAchievementSummary,
+  type AchievementSummary,
+} from "./achievements.ts";
 
 export type { TalentPackage };
 
@@ -308,6 +312,7 @@ export interface PublicProfile {
   illustratorProfile: PublicIllustratorProfile | null;
   novels: PublicNovel[];
   joinedAt: string | null;
+  achievements?: AchievementSummary | null;
 }
 
 interface ApiPublicProfile {
@@ -387,6 +392,7 @@ interface ApiPublicProfile {
     chapter_count?: number;
   }[];
   joined_at?: string | null;
+  achievements?: unknown;
 }
 
 export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
@@ -476,6 +482,7 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
       chapterCount: novel.chapter_count ?? 0,
     })),
     joinedAt: p.joined_at ?? null,
+    achievements: toAchievementSummary(p.achievements),
   };
 }
 

@@ -23,6 +23,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { ModalShell } from "@/components/ModalShell";
 import { NovelCover } from "@/components/NovelCover";
 import { CoinIcon, GiftButton } from "@/components/GiftButton";
+import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { ApiError, blockChatUser, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, formatDecimal, genreLabel, relativeTime, useI18n } from "@/lib/i18n";
@@ -97,28 +98,34 @@ export function PostAvatar({
   name,
   avatarUrl,
   className = "h-10 w-10 text-sm",
+  achievements,
 }: {
   name: string;
   avatarUrl: string | null;
   className?: string;
+  achievements?: import("@/lib/achievements").AchievementSummary | null;
 }) {
   if (avatarUrl) {
     return (
-      /* eslint-disable-next-line @next/next/no-img-element */
+      <FramedAvatar summary={achievements}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={avatarUrl}
         alt=""
-        className={`${className} shrink-0 rounded-full object-cover ring-1 ring-ink/10 dark:ring-white/15`}
+        className={`${className} shrink-0 rounded-full object-cover`}
       />
+      </FramedAvatar>
     );
   }
   return (
+    <FramedAvatar summary={achievements}>
     <span
       aria-hidden="true"
       className={`${className} flex shrink-0 items-center justify-center rounded-full bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright`}
     >
       {(name.trim()[0] ?? "?").toUpperCase()}
     </span>
+    </FramedAvatar>
   );
 }
 
@@ -467,12 +474,14 @@ export function PostCard({
               <PostAvatar
                 name={post.author.displayName}
                 avatarUrl={post.author.avatarUrl}
+                achievements={post.author.achievements}
               />
             </Link>
           ) : (
             <PostAvatar
               name={post.author.displayName}
               avatarUrl={post.author.avatarUrl}
+              achievements={post.author.achievements}
             />
           )}
           <div className="min-w-0 flex-1">
@@ -489,6 +498,7 @@ export function PostCard({
                   {post.author.displayName}
                 </span>
               )}
+              <NameBadges summary={post.author.achievements} />
               {post.kind !== "post" && (
                 <span className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                   {post.kind === "fansart"
@@ -830,6 +840,7 @@ export function PostCard({
                     <PostAvatar
                       name={comment.author.displayName}
                       avatarUrl={comment.author.avatarUrl}
+                      achievements={comment.author.achievements}
                       className="h-8 w-8 text-xs"
                     />
                     <div className="min-w-0 flex-1 rounded-lg bg-ink/[0.035] px-3 py-2 dark:bg-white/[0.05]">
@@ -846,6 +857,7 @@ export function PostCard({
                             {comment.author.displayName}
                           </span>
                         )}
+                        <NameBadges summary={comment.author.achievements} />
                         <span className="aks-meta">
                           {relativeTime(comment.createdAt, lang)}
                         </span>

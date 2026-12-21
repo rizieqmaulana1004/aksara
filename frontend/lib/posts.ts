@@ -8,12 +8,18 @@
 // so the console keeps working if the backend names a field
 // slightly differently. Pure module: node --test covers it.
 
+import {
+  toAchievementSummary,
+  type AchievementSummary,
+} from "./achievements.ts";
+
 export interface PostAuthor {
   id: string;
   displayName: string;
   username: string | null;
   avatarUrl: string | null;
   classification: string | null;
+  achievements?: AchievementSummary | null;
 }
 
 export interface PostNovel {
@@ -94,6 +100,7 @@ export function toPostAuthor(raw: unknown): PostAuthor {
     username: strOrNull(a.username),
     avatarUrl: strOrNull(a.avatar_url),
     classification: strOrNull(a.classification),
+    achievements: toAchievementSummary(a.achievements),
   };
 }
 

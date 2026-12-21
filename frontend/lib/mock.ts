@@ -46,9 +46,12 @@ export const GENRES: Genre[] = [
 ];
 export const LANGUAGES: Language[] = ["id", "en"];
 
+import type { AchievementSummary } from "./achievements.ts";
+
 export interface Author {
   id: string;
   displayName: string;
+  achievements?: AchievementSummary | null;
 }
 
 export interface Novel {

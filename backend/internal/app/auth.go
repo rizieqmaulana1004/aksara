@@ -1051,6 +1051,11 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		u.EmailVerified = boolPtr(verifiedAt.Valid)
 	}
 	_ = s.enrichProfileUser(r.Context(), &u)
+	if !u.IsStaff {
+		if sum, _, err := s.achievementsFor(r.Context(), u.ID, true); err == nil {
+			u.Achievements = &sum
+		}
+	}
 	u = decorateUser(u)
 	// Echo the CSRF token so a reloaded tab (or studio.localhost,
 	// where the cookie is not JS-readable) can hold it in memory

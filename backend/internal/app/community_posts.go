@@ -40,11 +40,12 @@ import (
 )
 
 type postAuthor struct {
-	ID             string  `json:"id"`
-	DisplayName    string  `json:"display_name"`
-	Username       *string `json:"username"`
-	AvatarURL      *string `json:"avatar_url"`
-	Classification string  `json:"classification"`
+	ID             string              `json:"id"`
+	DisplayName    string              `json:"display_name"`
+	Username       *string             `json:"username"`
+	AvatarURL      *string             `json:"avatar_url"`
+	Classification string              `json:"classification"`
+	Achievements   *achievementSummary `json:"achievements,omitempty"`
 }
 
 type postNovel struct {
@@ -594,6 +595,18 @@ func (s *server) listPosts(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	{
+		ids := []string{}
+		for _, post := range posts {
+			ids = append(ids, post.Author.ID)
+		}
+		sums := s.achievementSummariesFor(r.Context(), ids)
+		for i := range posts {
+			if sum, ok := sums[posts[i].Author.ID]; ok {
+				posts[i].Author.Achievements = &sum
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"posts": posts, "total": total,
 		"has_more": int64(offset+len(posts)) < total,
@@ -887,6 +900,18 @@ func (s *server) listPostComments(w http.ResponseWriter, r *http.Request) {
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	{
+		ids := []string{}
+		for _, c := range comments {
+			ids = append(ids, c.Author.ID)
+		}
+		sums := s.achievementSummariesFor(r.Context(), ids)
+		for i := range comments {
+			if sum, ok := sums[comments[i].Author.ID]; ok {
+				comments[i].Author.Achievements = &sum
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"comments": comments, "total": total,

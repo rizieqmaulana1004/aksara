@@ -32,8 +32,9 @@ var (
 )
 
 type authorRef struct {
-	ID          string `json:"id"`
-	DisplayName string `json:"display_name"`
+	ID           string              `json:"id"`
+	DisplayName  string              `json:"display_name"`
+	Achievements *achievementSummary `json:"achievements,omitempty"`
 }
 
 type novel struct {
@@ -539,6 +540,8 @@ func (s *server) getNovel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redactFanficLicenseForAnon(r, &n)
+	sum := s.achievementSummaryFor(r.Context(), n.Author.ID)
+	n.Author.Achievements = &sum
 	writeJSON(w, http.StatusOK, map[string]any{"novel": n})
 }
 

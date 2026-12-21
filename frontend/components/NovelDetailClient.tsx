@@ -8,6 +8,7 @@ import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { useLibrary } from "@/lib/library";
 import { ShareNovelButton } from "@/components/ShareNovel";
 import { AdultBadge } from "@/components/AdultBadge";
+import { NameBadges } from "@/components/AchievementBadge";
 import { CreateFanficButton, MENU_ITEM_CLASS } from "@/components/FanficUi";
 import { ServiceOfferDialog } from "@/components/ServiceOffer";
 import { AudiobookPlayer } from "@/components/AudiobookPlayer";
@@ -515,6 +516,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     {novel.author.displayName}
                   </span>
                 )}
+                <NameBadges summary={novel.author.achievements} />
               </p>
               {novel.fanficOf && (
                 <p className="mt-1 break-words text-sm font-semibold text-ice-bright">

@@ -78,10 +78,11 @@ type user struct {
 	// Permissions is the granular admin grant set (000047), loaded
 	// per request for admin accounts. nil = default employee set;
 	// non-nil (possibly empty) = exactly these grants.
-	Permissions []string `json:"permissions,omitempty"`
-	IsStaff     bool     `json:"is_staff,omitempty"`
-	ConsoleOnly bool     `json:"console_only,omitempty"`
-	LandingPath string   `json:"landing_path,omitempty"`
+	Permissions  []string            `json:"permissions,omitempty"`
+	IsStaff      bool                `json:"is_staff,omitempty"`
+	ConsoleOnly  bool                `json:"console_only,omitempty"`
+	LandingPath  string              `json:"landing_path,omitempty"`
+	Achievements *achievementSummary `json:"achievements,omitempty"`
 }
 
 func userFromContext(ctx context.Context) (user, bool) {

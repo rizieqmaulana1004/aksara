@@ -958,6 +958,9 @@ func (s *server) putVoiceProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	if !s.enforcePackageRates(w, r, u.ID, "voice", packages) {
+		return
+	}
 	packagesRaw, err := json.Marshal(packages)
 	if err != nil {
 		s.serverError(w, err)
@@ -1337,6 +1340,18 @@ func (s *server) applyAudiobookJob(w http.ResponseWriter, r *http.Request) {
 		body.ProposedRevenuePercent = nil
 	} else {
 		body.ProposedPriceCoins = nil
+	}
+	{
+		var coins, percent int64
+		if body.ProposedPriceCoins != nil {
+			coins = int64(*body.ProposedPriceCoins)
+		}
+		if body.ProposedRevenuePercent != nil {
+			percent = int64(*body.ProposedRevenuePercent)
+		}
+		if !s.enforceCreatorRate(w, r, u.ID, "voice", coins, percent) {
+			return
+		}
 	}
 	var appID string
 	err := s.pool.QueryRow(r.Context(),

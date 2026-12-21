@@ -43,6 +43,7 @@ import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ChatBadgeLink } from "@/components/ChatBadgeLink";
 import { LegalLinks } from "@/components/LegalPage";
+import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { PendingLink } from "@/components/PendingLink";
 import { API_URL, isAdminRole, resolveCoverUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -916,15 +917,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </>
                       )}
                       <div className="relative flex items-center gap-3.5">
+                      <FramedAvatar summary={user.achievements}>
                       <span
                         aria-hidden="true"
-                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-calm text-xl font-bold text-white ring-[3px] ring-white/70"
+                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-calm text-xl font-bold text-white ring-2 ring-white/70"
                       >
                         {user.displayName.trim().charAt(0).toUpperCase() || "A"}
                       </span>
+                      </FramedAvatar>
                       <span className="min-w-0">
-                        <span className="block truncate text-[17px] font-bold leading-tight text-white">
-                          {user.displayName}
+                        <span className="flex min-w-0 items-center gap-1.5 text-[17px] font-bold leading-tight text-white">
+                          <span className="truncate">{user.displayName}</span>
+                          <NameBadges summary={user.achievements} />
                         </span>
                         <span className="mt-0.5 block truncate text-[13px] text-ice-bright">
                           {(user.roles && user.roles.length > 0 ? user.roles : [user.role])
@@ -988,15 +992,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </>
                       )}
                       <div className="relative flex items-center gap-3.5">
+                      <FramedAvatar summary={user.achievements}>
                       <span
                         aria-hidden="true"
-                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-calm text-xl font-bold text-white ring-[3px] ring-white/70"
+                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-calm text-xl font-bold text-white ring-2 ring-white/70"
                       >
                         {user.displayName.trim().charAt(0).toUpperCase() || "A"}
                       </span>
+                      </FramedAvatar>
                       <span className="min-w-0">
-                        <span className="block truncate text-[17px] font-bold leading-tight text-white">
-                          {user.displayName}
+                        <span className="flex min-w-0 items-center gap-1.5 text-[17px] font-bold leading-tight text-white">
+                          <span className="truncate">{user.displayName}</span>
+                          <NameBadges summary={user.achievements} />
                         </span>
                         <span className="mt-0.5 block truncate text-[13px] text-ice-bright">
                           {(user.roles && user.roles.length > 0 ? user.roles : [user.role])

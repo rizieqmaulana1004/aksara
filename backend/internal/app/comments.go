@@ -38,8 +38,9 @@ type commentJSON struct {
 }
 
 type userRef struct {
-	ID          string `json:"id"`
-	DisplayName string `json:"display_name"`
+	ID           string              `json:"id"`
+	DisplayName  string              `json:"display_name"`
+	Achievements *achievementSummary `json:"achievements,omitempty"`
 }
 
 const commentCols = `c.id::text, c.chapter_id::text, c.parent_id::text, c.paragraph_index,
@@ -205,6 +206,18 @@ func (s *server) queryCommentsPage(r *http.Request, chapterID string, para *int,
 	}
 	if err := rows.Err(); err != nil {
 		return page, err
+	}
+	{
+		ids := []string{}
+		for _, c := range page.comments {
+			ids = append(ids, c.Author.ID)
+		}
+		sums := s.achievementSummariesFor(r.Context(), ids)
+		for i := range page.comments {
+			if sum, ok := sums[page.comments[i].Author.ID]; ok {
+				page.comments[i].Author.Achievements = &sum
+			}
+		}
 	}
 	if len(page.comments) > limit {
 		page.comments = page.comments[:limit]

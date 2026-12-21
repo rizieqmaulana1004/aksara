@@ -40,6 +40,7 @@ import { GiftButton } from "@/components/GiftButton";
 import { ShareNovelButton } from "@/components/ShareNovel";
 import { NovelCard } from "@/components/NovelCard";
 import { ReportButton } from "@/components/ReportButton";
+import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { useAuth } from "@/lib/auth";
 import {
   FormattedParagraph,
@@ -270,17 +271,20 @@ function CommentList({
               : ""
           }`}
         >
+          <FramedAvatar summary={c.author.achievements}>
           <span
             aria-hidden="true"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink/[0.05] font-reader text-sm font-semibold text-ink/70 dark:bg-white/[0.08] dark:text-white/75"
           >
             {(c.author.displayName.trim()[0] ?? "?").toUpperCase()}
           </span>
+          </FramedAvatar>
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
               <strong className="font-semibold text-ink dark:text-white">
                 {c.author.displayName}
               </strong>
+              <NameBadges summary={c.author.achievements} />
               <time className="aks-meta">
                 {fmt.format(new Date(c.createdAt))}
               </time>

@@ -174,6 +174,9 @@ func (s *server) putIllustratorProfile(w http.ResponseWriter, r *http.Request) {
 		invalid()
 		return
 	}
+	if !s.enforcePackageRates(w, r, u.ID, "ilustrator", packages) {
+		return
+	}
 	packagesRaw, err := json.Marshal(packages)
 	if err != nil {
 		s.serverError(w, err)
@@ -509,6 +512,9 @@ func (s *server) createCoverBid(w http.ResponseWriter, r *http.Request) {
 	}
 	if j.Status != "open" {
 		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if !s.enforceCreatorRate(w, r, u.ID, "ilustrator", int64(body.PriceCoins), 0) {
 		return
 	}
 	var bidID string

@@ -57,6 +57,12 @@ import {
 } from "./apiRetry";
 import { normalizeCheckInGranted } from "./checkInToast";
 import { getDeviceSignalHeaders } from "./deviceSignals";
+import {
+  toAchievementSummary,
+  toMyAchievements,
+  type AchievementSummary,
+  type MyAchievements,
+} from "./achievements.ts";
 import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
 import {
   googleStartUrl as buildGoogleStartUrl,
@@ -158,6 +164,7 @@ export interface User {
   /** "Tampilkan cerita dewasa (18+)": opt-in, default false. 18+
    *  stories stay hidden from catalog/search/detail until enabled. */
   showAdultContent: boolean;
+  achievements?: AchievementSummary | null;
 }
 
 export interface AuthResponse {
@@ -204,6 +211,7 @@ export class ApiError extends Error {
 interface ApiAuthor {
   id: string;
   display_name: string;
+  achievements?: unknown;
 }
 
 interface ApiNovel {
@@ -288,6 +296,7 @@ interface ApiUser {
   preferred_language: string;
   email_verified?: boolean;
   show_adult_content?: boolean;
+  achievements?: unknown;
 }
 
 interface ApiAuth {
@@ -356,6 +365,7 @@ function toNovel(api: ApiNovel): Novel {
     author: {
       id: api.author?.id ?? "",
       displayName: api.author?.display_name ?? "Novelovia",
+      achievements: toAchievementSummary(api.author?.achievements),
     },
     genre,
     language: api.language === "en" ? "en" : "id",
@@ -466,6 +476,7 @@ function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
     preferredLanguage: api.preferred_language === "en" ? "en" : "id",
     emailVerified: api.email_verified ?? emailVerifiedFallback,
     showAdultContent: api.show_adult_content ?? false,
+    achievements: toAchievementSummary(api.achievements),
   };
 }
 
@@ -2130,7 +2141,7 @@ export interface ChapterComment {
   /** null = chapter-level; otherwise 0-based rendered paragraph index. */
   paragraphIndex: number | null;
   body: string;
-  author: { id: string; displayName: string };
+  author: { id: string; displayName: string; achievements?: AchievementSummary | null };
   createdAt: string;
 }
 
@@ -2140,7 +2151,7 @@ interface ApiComment {
   parent_id?: string | null;
   paragraph_index: number | null;
   body: string;
-  author: { id: string; display_name: string };
+  author: { id: string; display_name: string; achievements?: unknown };
   created_at: string;
 }
 
@@ -2151,7 +2162,11 @@ function toComment(c: ApiComment): ChapterComment {
     parentId: c.parent_id ?? null,
     paragraphIndex: c.paragraph_index ?? null,
     body: c.body,
-    author: { id: c.author.id, displayName: c.author.display_name },
+    author: {
+      id: c.author.id,
+      displayName: c.author.display_name,
+      achievements: toAchievementSummary(c.author.achievements),
+    },
     createdAt: c.created_at,
   };
 }
@@ -5045,4 +5060,9 @@ export async function adminMoveHomeSection(
     { method: "POST", body: JSON.stringify({ direction }) },
   );
   return (data.sections ?? []).map(toHomeSection);
+}
+
+export async function fetchMyAchievements(): Promise<MyAchievements> {
+  const data = await authFetch<unknown>("/api/v1/me/achievements");
+  return toMyAchievements(data);
 }

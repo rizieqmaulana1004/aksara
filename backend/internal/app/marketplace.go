@@ -555,6 +555,21 @@ func (s *server) createBid(w http.ResponseWriter, r *http.Request) {
 		body.PricePer1000Words, body.RevenueSharePercent = nil, nil
 		body.RetainerCoinsPerMonth = nil
 	}
+	{
+		var coins, percent int64
+		if body.PricePer1000Words != nil {
+			coins = int64(*body.PricePer1000Words)
+		}
+		if body.RetainerCoinsPerMonth != nil && int64(*body.RetainerCoinsPerMonth) > coins {
+			coins = int64(*body.RetainerCoinsPerMonth)
+		}
+		if body.RevenueSharePercent != nil {
+			percent = int64(*body.RevenueSharePercent)
+		}
+		if !s.enforceCreatorRate(w, r, u.ID, capability, coins, percent) {
+			return
+		}
+	}
 	var bidID string
 	err = s.pool.QueryRow(r.Context(),
 		`INSERT INTO job_bids (job_id, bidder_id, price_per_1000_words,
@@ -2358,23 +2373,28 @@ func (s *server) rateContract(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if u.ID != c.Writer.ID && u.ID != c.Worker.ID {
-		// Staff can view contracts, but only the parties rate them.
+	// Only the employer rates the worker, once, after a completed
+	// PAID contract (editor: ongoing allowed once retainer/revenue
+	// actually paid). Cancelled/unpaid = no rating (anti fake).
+	if u.ID != c.Writer.ID {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	// Rateable after completion/cancellation; editor contracts can also
-	// be rated while ongoing (the editor is responsible throughout).
-	rateable := c.Status == "completed" || c.Status == "cancelled" ||
-		(c.Type == "editor" && (c.Status == "active" || c.Status == "payment_failed"))
+	paid := c.Escrow.Released > 0
+	if !paid {
+		_ = s.pool.QueryRow(r.Context(), `
+			SELECT EXISTS (SELECT 1 FROM coin_ledger
+			  WHERE user_id = $1 AND amount > 0
+			    AND kind IN ('escrow_release','revenue_share','retainer')
+			    AND ref_id = $2)`, c.Worker.ID, c.ID).Scan(&paid)
+	}
+	rateable := paid && (c.Status == "completed" ||
+		(c.Type == "editor" && c.Status == "active"))
 	if !rateable {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
 	ratee := c.Worker.ID
-	if u.ID == c.Worker.ID {
-		ratee = c.Writer.ID
-	}
 	var id string
 	var createdAt time.Time
 	err := s.pool.QueryRow(r.Context(),

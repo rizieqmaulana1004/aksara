@@ -272,26 +272,33 @@ func (s *server) rateStudioDeal(w http.ResponseWriter, r *http.Request) {
 		table, workerCol = "audiobook_projects", "voice_actor_id"
 	}
 	var writerID, workerID, status string
+	var escrowReleased int64
 	err := s.pool.QueryRow(r.Context(), `
-		SELECT writer_id::text, `+workerCol+`::text, status
+		SELECT writer_id::text, `+workerCol+`::text, status, escrow_released
 		  FROM `+table+` WHERE id = $1`, id).
-		Scan(&writerID, &workerID, &status)
+		Scan(&writerID, &workerID, &status, &escrowReleased)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	if u.ID != writerID && u.ID != workerID {
+	// Employer -> worker only, completed + paid, once per contract.
+	if u.ID != writerID {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if status != "completed" && status != "cancelled" {
+	paid := escrowReleased > 0
+	if !paid {
+		_ = s.pool.QueryRow(r.Context(), `
+			SELECT EXISTS (SELECT 1 FROM coin_ledger
+			  WHERE user_id = $1 AND amount > 0
+			    AND kind IN ('escrow_release','revenue_share','retainer')
+			    AND ref_id = $2)`, workerID, id).Scan(&paid)
+	}
+	if status != "completed" || !paid {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
 	ratee := workerID
-	if u.ID == workerID {
-		ratee = writerID
-	}
 	_, err = s.pool.Exec(r.Context(), `
 		INSERT INTO studio_ratings
 		  (ref_type, ref_id, rater_id, ratee_id, stars, comment)

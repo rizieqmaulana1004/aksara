@@ -146,6 +146,9 @@ func (s *server) putWorkerProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	if !s.enforcePackageRates(w, r, u.ID, capability, packages) {
+		return
+	}
 	packagesRaw, err := json.Marshal(packages)
 	if err != nil {
 		s.serverError(w, err)

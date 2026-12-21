@@ -667,6 +667,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		"reviews": reviews, "worker_profiles": workerProfiles,
 		"voice_profile": voice, "illustrator_profile": illustrator,
 		"novels": novels, "joined_at": p.JoinedAt,
+		"achievements": s.achievementSummaryFor(r.Context(), p.ID),
 	}})
 }
 

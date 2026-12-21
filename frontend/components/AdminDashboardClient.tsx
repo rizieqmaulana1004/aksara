@@ -56,6 +56,7 @@ import {
   PayoutsSection,
   TaxonomySection,
 } from "@/components/AdminDynamicSections";
+import { AdminAchievementsSection } from "@/components/AdminAchievementsSection";
 import { AdminMonitoringSection } from "@/components/AdminMonitoringSection";
 import { AdminPostReportsSection } from "@/components/AdminPostReportsSection";
 import { overviewCounters } from "@/components/AdminOperationsClient";
@@ -2366,7 +2367,7 @@ function AdminConsoleInner({ section }: { section: AdminSection }) {
       {config.section === "coin-orders" && <CoinOrdersSection />}
       {config.section === "ledger" && <LedgerSection />}
       {config.section === "packages" && <PackagesSection />}
-      {config.section === "rates" && <RatesSection />}
+      {config.section === "rates" && (<><RatesSection /><AdminAchievementsSection /></>)}
       {config.section === "payment" && <PaymentSection />}
       {config.section === "finance" && <FinanceSection />}
       {config.section === "taxonomy" && <TaxonomySection />}
