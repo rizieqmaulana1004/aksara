@@ -1,7 +1,8 @@
 package app_test
 
-// Editor target comments (migration 000083): active editor comments
-// on cover/synopsis/title/structure/outline/detail, author replies,
+// Editor target comments (migrations 000083 + 000086): active editor
+// comments on cover/synopsis/title/tag/structure/outline/detail
+// (clicked node/tag context stored server-side), author replies,
 // strangers and non-editor contracts stay out.
 
 import (
@@ -53,7 +54,8 @@ func TestNovelTargetCommentsFlow(t *testing.T) {
 	// Editor comments on every target.
 	ids := map[string]string{}
 	for _, target := range []string{
-		"title", "cover", "synopsis", "detail", "outline", "structure",
+		"title", "cover", "synopsis", "tag", "detail", "outline", "structure",
+		"notes", "character",
 	} {
 		res := do(t, "POST", path, editorToken, map[string]any{
 			"target": target, "body": "catatan editor soal " + target,
@@ -71,8 +73,8 @@ func TestNovelTargetCommentsFlow(t *testing.T) {
 
 	// List all + filter one target, author and editor both see them.
 	list := itemsOf(t, do(t, "GET", path, authorToken, nil), "comments")
-	if len(list) != 6 {
-		t.Fatalf("author list = %d, want 6", len(list))
+	if len(list) != 9 {
+		t.Fatalf("author list = %d, want 9", len(list))
 	}
 	filtered := itemsOf(t,
 		do(t, "GET", path+"?target=cover", editorToken, nil), "comments")
@@ -81,6 +83,31 @@ func TestNovelTargetCommentsFlow(t *testing.T) {
 	}
 	if res := do(t, "GET", path+"?target=aneh", authorToken, nil); res.status != 400 {
 		t.Fatalf("bad target filter: %d, want 400", res.status)
+	}
+
+	// Clicked-node context (000086): structure node + tag comments
+	// carry key/label back to the author; oversized context is 400.
+	resCtx := do(t, "POST", path, editorToken, map[string]any{
+		"target": "structure", "body": "node ini lemah",
+		"context_key": "node:abc", "context_label": "Konflik: Pengkhianatan",
+	})
+	if resCtx.status != http.StatusCreated {
+		t.Fatalf("create with context: %d %s", resCtx.status, resCtx.raw)
+	}
+	if c, _ := resCtx.body["comment"].(map[string]any); c == nil ||
+		c["context_key"] != "node:abc" ||
+		c["context_label"] != "Konflik: Pengkhianatan" {
+		t.Fatalf("context shape: %s", resCtx.raw)
+	}
+	long := make([]byte, 201)
+	for i := range long {
+		long[i] = 'x'
+	}
+	if res := do(t, "POST", path, editorToken, map[string]any{
+		"target": "tag", "body": "tag kurang pas",
+		"context_label": string(long),
+	}); res.status != 400 {
+		t.Fatalf("oversized context label: %d, want 400", res.status)
 	}
 
 	// Author replies; editor answers back; stranger cannot.

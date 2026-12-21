@@ -4165,18 +4165,24 @@ export async function replyToSuggestion(
 }
 
 /**
- * Editor comments per novel target (2026-12-21, migration 000083):
- * cover / synopsis / title / structure / outline / detail. Author
- * or active editor contract only, server-enforced; the editor can
- * comment + reply but never edit the target directly.
+ * Editor comments per novel target (2026-12-21, migrations 000083 +
+ * 000086): cover / synopsis / title / tag / structure / outline /
+ * detail / notes / character. Clicking a target (or an outline/structure node) in the
+ * guest room opens the comment modal; the clicked node/tag context
+ * rides along server-side. Author or active editor contract only,
+ * server-enforced; the editor can comment + reply but never edit
+ * the target directly.
  */
 export type NovelCommentTarget =
   | "cover"
   | "synopsis"
   | "title"
+  | "tag"
   | "structure"
   | "outline"
-  | "detail";
+  | "detail"
+  | "notes"
+  | "character";
 
 export interface NovelTargetCommentReply {
   id: string;
@@ -4190,6 +4196,10 @@ export interface NovelTargetCommentReply {
 export interface NovelTargetComment extends NovelTargetCommentReply {
   novelId: string;
   target: NovelCommentTarget;
+  /** Clicked node/tag identity ("" = whole target). */
+  contextKey: string;
+  /** Human-readable clicked node/tag name for the author. */
+  contextLabel: string;
   replies: NovelTargetCommentReply[];
 }
 
@@ -4205,6 +4215,8 @@ interface ApiNovelTargetCommentReply {
 interface ApiNovelTargetComment extends ApiNovelTargetCommentReply {
   novel_id: string;
   target: string;
+  context_key?: string | null;
+  context_label?: string | null;
   replies?: ApiNovelTargetCommentReply[] | null;
 }
 
@@ -4226,6 +4238,8 @@ function toTargetComment(api: ApiNovelTargetComment): NovelTargetComment {
     ...toTargetCommentReply(api),
     novelId: api.novel_id,
     target: api.target as NovelCommentTarget,
+    contextKey: api.context_key ?? "",
+    contextLabel: api.context_label ?? "",
     replies: (api.replies ?? []).map(toTargetCommentReply),
   };
 }
@@ -4245,10 +4259,20 @@ export async function createTargetComment(
   slug: string,
   target: NovelCommentTarget,
   body: string,
+  context?: { key: string; label: string },
 ): Promise<NovelTargetComment> {
   const data = await authFetch<{ comment: ApiNovelTargetComment }>(
     `/api/v1/author/novels/${encodeURIComponent(slug)}/target-comments`,
-    { method: "POST", body: JSON.stringify({ target, body }) },
+    {
+      method: "POST",
+      body: JSON.stringify({
+        target,
+        body,
+        ...(context
+          ? { context_key: context.key, context_label: context.label }
+          : {}),
+      }),
+    },
   );
   return toTargetComment(data.comment);
 }

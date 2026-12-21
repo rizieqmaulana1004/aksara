@@ -125,7 +125,7 @@ test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating contr
   // 2026-12-18): a single tap selects/highlights, so drawing a
   // line from a node's border is not blocked by the panel.
   assert.ok(graph.includes("const [editingNodeId, setEditingNodeId]"));
-  assert.ok(graph.includes("{editingNode && ("));
+  assert.ok(graph.includes("{!readOnly && editingNode && ("));
   assert.ok(!graph.includes("{selectedNode && ("));
   assert.ok(
     graph.includes("last.id === drag.id") &&

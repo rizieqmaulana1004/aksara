@@ -434,19 +434,35 @@ test("sidebar ruang tamu nempel atas full height", () => {
 });
 
 test("editor komentar cover/sinopsis/judul/struktur/outline/detail", () => {
-  // Rizieq, 2026-12-21: bukan cuma bab — komentar per target di
-  // sidebar Detail/Outline/Struktur, penulis balas di manager,
-  // editor tidak edit langsung, authz kontrak aktif server-side.
+  // Rizieq, 2026-12-21: bukan cuma bab — komentar per target,
+  // penulis balas di manager, editor tidak edit langsung, authz
+  // kontrak aktif server-side. Ruang tamu klik target/node buka
+  // modal (bukan form bertumpuk), panel bertumpuk cuma di manager.
   const guestRoom = writeEditor.slice(
     writeEditor.indexOf("function GuestEditorRoom"),
     writeEditor.indexOf("export function WriteEditorClient"),
   );
-  assert.ok(guestRoom.includes("NovelTargetComments"), "guest comment panel");
   assert.ok(
-    guestRoom.includes('targets={["title", "cover", "synopsis", "detail"]}'),
-    "detail targets",
+    guestRoom.includes("NovelTargetCommentModal"),
+    "guest click-target modal",
   );
-  assert.ok(guestRoom.includes("targets={[section]}"), "outline/structure target");
+  assert.ok(
+    !guestRoom.includes("<NovelTargetComments"),
+    "no stacked comment forms in guest room",
+  );
+  for (const target of [
+    'openComment("title"',
+    'openComment("cover"',
+    'openComment("synopsis"',
+    'openComment("tag"',
+    'openComment("detail"',
+    'openComment("outline", context)',
+    'openComment("structure", {',
+    'openComment("notes"',
+    'openComment("character"',
+  ]) {
+    assert.ok(guestRoom.includes(target), `click target ${target}`);
+  }
   const panel = readFileSync(
     join(root, "components/NovelTargetComments.tsx"),
     "utf8",
@@ -455,12 +471,32 @@ test("editor komentar cover/sinopsis/judul/struktur/outline/detail", () => {
     "title",
     "cover",
     "synopsis",
+    "tag",
     "detail",
     "outline",
     "structure",
+    "notes",
+    "character",
   ]) {
     assert.ok(panel.includes(`${target}:`), `target label ${target}`);
   }
+  assert.ok(panel.includes("ModalShell"), "modal shell, full animation");
+  // Struktur Konflik tamu = graph unlimited penulis, read-only:
+  // pan/zoom/pinch/fit hidup, Simpul/Rapikan/edit panel mati,
+  // klik node/edge buka modal komentar.
+  assert.ok(guestRoom.includes("ConflictGraphEditor"), "graph canvas");
+  assert.ok(guestRoom.includes("readOnly"), "graph read-only");
+  assert.ok(guestRoom.includes("onNodeClick={(node) =>"), "node click modal");
+  assert.ok(guestRoom.includes("onEdgeClick={(edge) =>"), "edge click modal");
+  const graph = readFileSync(
+    join(root, "components/ConflictGraphEditor.tsx"),
+    "utf8",
+  );
+  assert.ok(graph.includes("readOnly = false"), "readOnly prop");
+  assert.ok(graph.includes("{!readOnly && ("), "add/tidy hidden read-only");
+  assert.ok(graph.includes("tapNodeId"), "tap vs pan drag");
+  assert.ok(graph.includes("zoomGraphViewAt"), "unlimited zoom kept");
+  assert.ok(panel.includes("contextKey"), "node/tag context stored");
   assert.ok(panel.includes("createTargetComment"));
   assert.ok(panel.includes("replyToTargetComment"));
   const manager = readFileSync(
@@ -495,6 +531,91 @@ test("editor komentar cover/sinopsis/judul/struktur/outline/detail", () => {
   ]) {
     assert.ok(migration.includes(target), `migration target ${target}`);
   }
+  const migration86 = readFileSync(
+    join(root, "../backend/migrations/000086_target_comment_tag_context.up.sql"),
+    "utf8",
+  );
+  for (const target of ["'tag'", "'notes'", "'character'"]) {
+    assert.ok(migration86.includes(target), `migration 000086 target ${target}`);
+  }
+  assert.ok(migration86.includes("context_key"), "context key column");
+  assert.ok(migration86.includes("context_label"), "context label column");
+});
+
+test("sidebar ruang tamu: Catatan + Tokoh & Kata read-only klik modal", () => {
+  // Rizieq, 2026-12-21: sidebar editor penulis ada Bab, Outline,
+  // Struktur Konflik, Catatan, Tokoh, Tokoh & Kata — ruang tamu
+  // harusnya ada karakter juga. Catatan + Tokoh & Kata read-only,
+  // klik entri/node buka modal komentar, tanpa permukaan edit.
+  const guestRoom = writeEditor.slice(
+    writeEditor.indexOf("function GuestEditorRoom"),
+    writeEditor.indexOf("export function WriteEditorClient"),
+  );
+  assert.ok(guestRoom.includes('"notes"'), "notes section");
+  assert.ok(guestRoom.includes('"bible"'), "bible section");
+  assert.ok(guestRoom.includes("t.wrDocNotes"), "Catatan nav label");
+  assert.ok(guestRoom.includes("t.wrBible"), "Tokoh & Kata nav label");
+  assert.ok(guestRoom.includes("fetchBible(slug)"), "bible read");
+  assert.ok(guestRoom.includes("bibleSection"), "bible renderer");
+  assert.ok(guestRoom.includes("plainGuestText"), "notes plain render");
+  assert.ok(
+    guestRoom.includes("onNodeClick={(context) => openComment(\"outline\", context)}"),
+    "outline node click modal",
+  );
+  assert.ok(writeEditor.includes("onNodeClick"), "pinned node click prop");
+  for (const banned of [
+    "createBibleEntry",
+    "patchBibleEntry",
+    "deleteBibleEntry",
+    "createDocument",
+    "patchDocument",
+    "deleteDocument",
+  ]) {
+    assert.ok(!guestRoom.includes(banned), `guest room has no ${banned}`);
+  }
+});
+
+test("satu sumber data penulis-editor, live tanpa reload", () => {
+  // Rizieq, 2026-12-21: bab/outline/struktur/tokoh/catatan/detail
+  // punya penulis sama editor — satu sumber data server yang sama,
+  // editor lihat live, komentar/saran nyambung ke penulis, bukan
+  // halaman terpisah.
+  const guestRoom = writeEditor.slice(
+    writeEditor.indexOf("function GuestEditorRoom"),
+    writeEditor.indexOf("export function WriteEditorClient"),
+  );
+  // Sumber yang sama: endpoint studio penulis, bukan salinan tamu.
+  assert.ok(guestRoom.includes("fetchGuestNovelDetail(slug)"), "detail server");
+  assert.ok(guestRoom.includes("fetchDocuments(slug)"), "dokumen server");
+  assert.ok(guestRoom.includes("fetchDocument(slug, doc.id)"), "isi dokumen");
+  assert.ok(guestRoom.includes("fetchBible(slug)"), "tokoh server");
+  assert.ok(guestRoom.includes("fetchStudioChapters(slug)"), "bab server");
+  assert.ok(
+    guestRoom.includes('c.access === "editor_guest"'),
+    "daftar bab kontrak dari server",
+  );
+  // Live: poll + fokus + buka section narik versi penulis terbaru.
+  assert.ok(guestRoom.includes("refreshLive"), "live refresh");
+  assert.ok(guestRoom.includes("setInterval(refreshLive, 30000)"), "poll 30s");
+  assert.ok(guestRoom.includes("refreshDocBodies"), "isi dokumen live");
+  assert.ok(guestRoom.includes("liveChapters"), "daftar bab live");
+  // Komentar target: utas sama modal editor <-> manager penulis,
+  // poll diam biar balasan nyambung tanpa reload.
+  const panel = readFileSync(
+    join(root, "components/NovelTargetComments.tsx"),
+    "utf8",
+  );
+  assert.ok(panel.includes("setInterval(refresh, 15000)"), "komentar live");
+  // Saran bab: keputusan/balasan penulis + teks live nyambung.
+  const suggestions = readFileSync(
+    join(root, "components/SuggestionModePanel.tsx"),
+    "utf8",
+  );
+  assert.ok(
+    suggestions.includes("setInterval(refresh, 20000)"),
+    "saran live",
+  );
+  assert.ok(suggestions.includes("draftOpenRef"), "teks tidak lompat");
 });
 
 test("klik kartu buku langsung masuk ruang tamu, kartu ringkas", () => {

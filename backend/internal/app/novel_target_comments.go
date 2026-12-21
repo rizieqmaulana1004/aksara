@@ -1,9 +1,13 @@
 package app
 
-// Editor comments per novel target (Rizieq, 2026-12-21; migration
-// 000083): a contracted editor can comment on the cover, synopsis,
-// title, conflict structure, outline, and the novel detail itself —
-// not only on chapters — without editing anything directly. The
+// Editor comments per novel target (Rizieq, 2026-12-21; migrations
+// 000083 + 000086): a contracted editor can comment on the cover,
+// synopsis, title, tags, conflict structure, outline, notes,
+// characters/terms, and the novel
+// detail itself — not only on chapters — without editing anything
+// directly. Clicking a target (or an outline/structure node) opens
+// the comment modal; the clicked node/tag context is stored
+// server-side so the author knows exactly what was commented on. The
 // novel author replies in the same thread (the editor can answer
 // back). Replies are rows with parent_id set, inheriting the
 // parent's novel + target server-side.
@@ -29,8 +33,9 @@ import (
 )
 
 var novelCommentTargets = map[string]bool{
-	"cover": true, "synopsis": true, "title": true,
+	"cover": true, "synopsis": true, "title": true, "tag": true,
 	"structure": true, "outline": true, "detail": true,
+	"notes": true, "character": true,
 }
 
 type novelTargetCommentReply struct {
@@ -46,6 +51,8 @@ type novelTargetComment struct {
 	ID            string                    `json:"id"`
 	NovelID       string                    `json:"novel_id"`
 	Target        string                    `json:"target"`
+	ContextKey    string                    `json:"context_key,omitempty"`
+	ContextLabel  string                    `json:"context_label,omitempty"`
 	AuthorID      string                    `json:"author_id"`
 	Author        partyRef                  `json:"author"`
 	IsNovelAuthor bool                      `json:"is_novel_author"`
@@ -89,12 +96,14 @@ func (s *server) targetCommentAccess(w http.ResponseWriter, r *http.Request, u u
 }
 
 const targetCommentCols = `tc.id::text, tc.novel_id::text, tc.target,
+	COALESCE(tc.context_key, ''), COALESCE(tc.context_label, ''),
 	tc.author_id::text, pu.display_name, tc.author_id = n.author_id,
 	tc.body, tc.created_at`
 
 func scanTargetComment(row pgx.Row) (novelTargetComment, error) {
 	var c novelTargetComment
-	err := row.Scan(&c.ID, &c.NovelID, &c.Target, &c.AuthorID,
+	err := row.Scan(&c.ID, &c.NovelID, &c.Target,
+		&c.ContextKey, &c.ContextLabel, &c.AuthorID,
 		&c.Author.DisplayName, &c.IsNovelAuthor, &c.Body, &c.CreatedAt)
 	c.Author.ID = c.AuthorID
 	c.Replies = []novelTargetCommentReply{}
@@ -102,7 +111,7 @@ func scanTargetComment(row pgx.Row) (novelTargetComment, error) {
 }
 
 // listTargetComments: GET /author/novels/{slug}/target-comments
-// Optional ?target=cover|synopsis|title|structure|outline|detail;
+// Optional ?target=cover|synopsis|title|tag|structure|outline|detail|notes|character;
 // replies embedded, oldest first.
 func (s *server) listTargetComments(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
@@ -189,6 +198,12 @@ func (s *server) listTargetComments(w http.ResponseWriter, r *http.Request) {
 type createTargetCommentBody struct {
 	Target string `json:"target"`
 	Body   string `json:"body"`
+	// Clicked node/tag context (000086): key identifies the node
+	// (structure node id, outline section, tag slug), label is the
+	// human-readable name shown to the author. Both optional;
+	// detail targets (title/cover/synopsis/detail) send neither.
+	ContextKey   string `json:"context_key"`
+	ContextLabel string `json:"context_label"`
 }
 
 // createTargetComment: POST /author/novels/{slug}/target-comments
@@ -200,9 +215,13 @@ func (s *server) createTargetComment(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Target = strings.ToLower(strings.TrimSpace(body.Target))
 	body.Body = strings.TrimSpace(body.Body)
+	body.ContextKey = strings.TrimSpace(body.ContextKey)
+	body.ContextLabel = strings.TrimSpace(body.ContextLabel)
 	if !novelCommentTargets[body.Target] ||
 		utf8.RuneCountInString(body.Body) < 1 ||
-		utf8.RuneCountInString(body.Body) > 2000 {
+		utf8.RuneCountInString(body.Body) > 2000 ||
+		utf8.RuneCountInString(body.ContextKey) > 120 ||
+		utf8.RuneCountInString(body.ContextLabel) > 200 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -212,16 +231,24 @@ func (s *server) createTargetComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var contextKey, contextLabel *string
+	if body.ContextKey != "" {
+		contextKey = &body.ContextKey
+	}
+	if body.ContextLabel != "" {
+		contextLabel = &body.ContextLabel
+	}
 	c, err := scanTargetComment(s.pool.QueryRow(r.Context(),
 		`WITH tc AS (
-		   INSERT INTO novel_target_comments (novel_id, target, author_id, body)
-		   VALUES ($1, $2, $3, $4)
+		   INSERT INTO novel_target_comments
+		     (novel_id, target, context_key, context_label, author_id, body)
+		   VALUES ($1, $2, $3, $4, $5, $6)
 		   RETURNING *)
 		 SELECT `+targetCommentCols+`
 		   FROM tc
 		   JOIN users pu ON pu.id = tc.author_id
 		   JOIN novels n ON n.id = tc.novel_id`,
-		novelID, body.Target, u.ID, body.Body))
+		novelID, body.Target, contextKey, contextLabel, u.ID, body.Body))
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -261,14 +288,16 @@ func (s *server) replyTargetComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var novelID, novelAuthorID, novelTitle, novelSlug, target, commentAuthorID string
+	var contextKey, contextLabel *string
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT tc.novel_id::text, n.author_id::text, n.title, n.slug,
-		        tc.target, tc.author_id::text
+		        tc.target, tc.author_id::text,
+		        tc.context_key, tc.context_label
 		   FROM novel_target_comments tc
 		   JOIN novels n ON n.id = tc.novel_id
 		  WHERE tc.id = $1 AND tc.parent_id IS NULL`, id).
 		Scan(&novelID, &novelAuthorID, &novelTitle, &novelSlug,
-			&target, &commentAuthorID)
+			&target, &commentAuthorID, &contextKey, &contextLabel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "comment_not_found")
 		return
@@ -297,15 +326,16 @@ func (s *server) replyTargetComment(w http.ResponseWriter, r *http.Request) {
 	err = s.pool.QueryRow(r.Context(),
 		`WITH tc AS (
 		   INSERT INTO novel_target_comments
-		     (novel_id, target, author_id, parent_id, body)
-		   VALUES ($1, $2, $3, $4, $5)
+		     (novel_id, target, context_key, context_label,
+		      author_id, parent_id, body)
+		   VALUES ($1, $2, $3, $4, $5, $6, $7)
 		   RETURNING *)
 		 SELECT tc.id::text, tc.author_id::text, pu.display_name,
 		        tc.author_id = n.author_id, tc.body, tc.created_at
 		   FROM tc
 		   JOIN users pu ON pu.id = tc.author_id
 		   JOIN novels n ON n.id = tc.novel_id`,
-		novelID, target, u.ID, id, text).Scan(
+		novelID, target, contextKey, contextLabel, u.ID, id, text).Scan(
 		&rep.ID, &rep.AuthorID, &rep.Author.DisplayName,
 		&rep.IsNovelAuthor, &rep.Body, &rep.CreatedAt)
 	if err != nil {

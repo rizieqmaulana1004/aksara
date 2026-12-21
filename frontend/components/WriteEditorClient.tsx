@@ -71,6 +71,11 @@ import {
 } from "@/lib/chapterPublish";
 import { chapterPreviewKey } from "@/lib/chapterPreview";
 import { StructuredDocEditor } from "@/components/StructuredDocEditor";
+import {
+  ConflictGraphEditor,
+  edgeLabelText,
+  nodeTypeLabel,
+} from "@/components/ConflictGraphEditor";
 import { OutlineWizard, type WizardAnswers } from "@/components/OutlineWizard";
 import { autofillOutline, type OutlineSources } from "@/lib/outlineAutofill";
 import {
@@ -153,11 +158,13 @@ import {
   fetchChapterVersion,
   fetchChapterVersions,
   fetchSuggestions,
+  fetchTargetComments,
   findReplaceInNovel,
   reorderChapters,
   restoreChapterVersion,
   type ChapterBulkAction,
   type ChapterVersion as ApiChapterVersion,
+  type NovelCommentTarget,
 } from "@/lib/api";
 import {
   characterLastAppearances,
@@ -201,7 +208,10 @@ import {
 } from "@/lib/inlineFormat";
 import { NovelCover } from "@/components/NovelCover";
 import { SuggestionModePanel } from "@/components/SuggestionModePanel";
-import { NovelTargetComments } from "@/components/NovelTargetComments";
+import {
+  NovelTargetCommentModal,
+  type TargetCommentContext,
+} from "@/components/NovelTargetComments";
 import type { GeneratedName } from "@/lib/nameGenerator";
 import { AuthorInsightsPanel } from "@/components/AuthorInsightsPanel";
 import { FindReplacePanel } from "@/components/FindReplacePanel";
@@ -608,31 +618,78 @@ function structuredPreviewText(doc: StructuredDoc, t: Dict): string {
   return lines.join("\n");
 }
 
-/** One labeled section of a pinned read-only document summary. */
+/** Notes bodies share the chapter markup; the guest room shows
+ *  them as clean plain paragraphs (read-only, no raw markup). */
+function plainGuestText(body: string): string {
+  return body
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/\[\[bible:[^\]|]+\|((?:[^\]]|\](?!\]))+)\]\]/g, "$1")
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/\*([^*]+)\*/g, "$1")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** One labeled section of a pinned read-only document summary.
+ *  In the guest editor room a section/node is clickable and opens
+ *  the comment modal (Rizieq, 2026-12-21) — same as clicking a
+ *  detail target; the author's pinned panel stays inert. */
 function PinnedSection({
   label,
   children,
   highlight = false,
+  onClick,
 }: {
   label: string;
   children: ReactNode;
   highlight?: boolean;
+  onClick?: () => void;
 }) {
-  return (
-    <section
-      className={`rounded-[20px] border p-3.5 ${
-        highlight
-          ? "border-ice bg-ice-soft/70 dark:bg-ice/10"
-          : "border-ink/10 dark:border-white/10"
-      }`}
-    >
-      <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
-        {label}
-      </h3>
-      <div className="mt-1.5 text-sm leading-relaxed text-ink/85 dark:text-white/85">
+  const className = `rounded-[20px] border p-3.5 ${
+    highlight
+      ? "border-ice bg-ice-soft/70 dark:bg-ice/10"
+      : "border-ink/10 dark:border-white/10"
+  }`;
+  const inner = (
+    <>
+      <span className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+          {label}
+        </span>
+        {onClick && (
+          <span
+            aria-hidden="true"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright [&_svg]:h-3.5 [&_svg]:w-3.5"
+          >
+            <RailIcon path={ICON.dialogue} />
+          </span>
+        )}
+      </span>
+      <span className="mt-1.5 block text-sm leading-relaxed text-ink/85 dark:text-white/85">
         {children}
-      </div>
-    </section>
+      </span>
+    </>
+  );
+  if (!onClick) {
+    return (
+      <section aria-label={label} className={className}>
+        {inner}
+      </section>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={`${className} block w-full text-left transition duration-200 hover:border-ice hover:bg-ice-soft/50 active:scale-[0.99] dark:hover:bg-ice/10`}
+    >
+      {inner}
+    </button>
   );
 }
 
@@ -643,11 +700,14 @@ function PinnedOutline({
   t,
   cs,
   currentChapter,
+  onNodeClick,
 }: {
   doc: Extract<StructuredDoc, { format: "outline-v1" }>;
   t: Dict;
   cs: ComfortStrings;
   currentChapter: number | null;
+  /** Guest room only: clicking a node opens its comment modal. */
+  onNodeClick?: (context: TargetCommentContext) => void;
 }) {
   const beatText = (b: (typeof doc.chapterBeats)[number]) =>
     [
@@ -664,25 +724,51 @@ function PinnedOutline({
           (b) => Number.parseInt(b.chapter, 10) === currentChapter,
         )
       : undefined;
-  const scalars: [string, string][] = [
-    [t.wrOutlineLogline, doc.logline],
-    [t.wrOutlinePremise, doc.premise],
-    [t.wrOutlineTheme, doc.theme],
-    [t.wrOutlineGenrePromise, doc.genrePromise],
-    [t.wrOutlineEnding, doc.ending],
+  const scalars: [string, string, string][] = [
+    ["logline", t.wrOutlineLogline, doc.logline],
+    ["premise", t.wrOutlinePremise, doc.premise],
+    ["theme", t.wrOutlineTheme, doc.theme],
+    ["genre-promise", t.wrOutlineGenrePromise, doc.genrePromise],
+    ["ending", t.wrOutlineEnding, doc.ending],
   ];
   return (
     <div className="space-y-3">
       {currentBeat && beatText(currentBeat) && (
-        <PinnedSection label={cs.currentChapterBeat} highlight>
-          <p className="whitespace-pre-wrap">{beatText(currentBeat)}</p>
+        <PinnedSection
+          label={cs.currentChapterBeat}
+          highlight
+          onClick={
+            onNodeClick
+              ? () =>
+                  onNodeClick({
+                    key: `beat:${currentBeat.chapter}`,
+                    label: `${cs.currentChapterBeat} · ${currentBeat.chapter}`,
+                    quote: beatText(currentBeat),
+                  })
+              : undefined
+          }
+        >
+          <span className="block whitespace-pre-wrap">{beatText(currentBeat)}</span>
         </PinnedSection>
       )}
       {scalars
-        .filter(([, value]) => value.trim())
-        .map(([label, value]) => (
-          <PinnedSection key={label} label={label}>
-            <p className="whitespace-pre-wrap">{value.trim()}</p>
+        .filter(([, , value]) => value.trim())
+        .map(([key, label, value]) => (
+          <PinnedSection
+            key={key}
+            label={label}
+            onClick={
+              onNodeClick
+                ? () =>
+                    onNodeClick({
+                      key: `outline:${key}`,
+                      label,
+                      quote: value.trim(),
+                    })
+                : undefined
+            }
+          >
+            <span className="block whitespace-pre-wrap">{value.trim()}</span>
           </PinnedSection>
         ))}
       {doc.characters.some((c) => c.name.trim()) && (
@@ -690,20 +776,44 @@ function PinnedOutline({
           <ul className="space-y-2">
             {doc.characters
               .filter((c) => c.name.trim())
-              .map((c, i) => (
-                <li key={i}>
-                  <strong className="font-display text-navy dark:text-white">
-                    {c.name}
-                  </strong>
-                  {[c.want, c.need, c.wound, c.arc]
-                    .filter((v) => v.trim())
-                    .map((v, j) => (
+              .map((c, i) => {
+                const lines = [c.want, c.need, c.wound, c.arc].filter((v) =>
+                  v.trim(),
+                );
+                const inner = (
+                  <>
+                    <strong className="font-display text-navy dark:text-white">
+                      {c.name}
+                    </strong>
+                    {lines.map((v, j) => (
                       <span key={j} className="block text-ink/70 dark:text-white/70">
                         {v.trim()}
                       </span>
                     ))}
-                </li>
-              ))}
+                  </>
+                );
+                return (
+                  <li key={i}>
+                    {onNodeClick ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNodeClick({
+                            key: `character:${c.name.trim()}`,
+                            label: c.name.trim(),
+                            quote: lines.map((v) => v.trim()).join("\n"),
+                          })
+                        }
+                        className="block w-full rounded-2xl px-2.5 py-2 text-left transition duration-200 hover:bg-ice-soft/70 active:scale-[0.99] dark:hover:bg-ice/10"
+                      >
+                        {inner}
+                      </button>
+                    ) : (
+                      inner
+                    )}
+                  </li>
+                );
+              })}
           </ul>
         </PinnedSection>
       )}
@@ -720,9 +830,23 @@ function PinnedOutline({
             v.resolution,
           ].filter((x) => x.trim());
           if (!v.title.trim() && lines.length === 0) return null;
+          const volumeLabel = v.title.trim() || `Volume ${i + 1}`;
           return (
-            <PinnedSection key={i} label={v.title.trim() || `Volume ${i + 1}`}>
-              <p className="whitespace-pre-wrap">{lines.join("\n")}</p>
+            <PinnedSection
+              key={i}
+              label={volumeLabel}
+              onClick={
+                onNodeClick
+                  ? () =>
+                      onNodeClick({
+                        key: `volume:${i + 1}`,
+                        label: volumeLabel,
+                        quote: lines.join("\n"),
+                      })
+                  : undefined
+              }
+            >
+              <span className="block whitespace-pre-wrap">{lines.join("\n")}</span>
             </PinnedSection>
           );
         })}
@@ -731,23 +855,43 @@ function PinnedOutline({
           <ul className="space-y-2.5">
             {doc.chapterBeats
               .filter((b) => beatText(b))
-              .map((b, i) => (
-                <li
-                  key={i}
-                  className={
-                    currentBeat === b
-                      ? "rounded-xl bg-ice-soft px-2.5 py-2 dark:bg-ice/15"
-                      : undefined
-                  }
-                >
-                  <strong className="text-navy dark:text-white">
-                    {b.chapter || i + 1}
-                  </strong>
-                  <span className="block whitespace-pre-wrap text-ink/75 dark:text-white/75">
-                    {beatText(b)}
-                  </span>
-                </li>
-              ))}
+              .map((b, i) => {
+                const inner = (
+                  <>
+                    <strong className="text-navy dark:text-white">
+                      {b.chapter || i + 1}
+                    </strong>
+                    <span className="block whitespace-pre-wrap text-ink/75 dark:text-white/75">
+                      {beatText(b)}
+                    </span>
+                  </>
+                );
+                const rowClass =
+                  currentBeat === b
+                    ? "rounded-xl bg-ice-soft px-2.5 py-2 dark:bg-ice/15"
+                    : "rounded-xl px-2.5 py-2";
+                return (
+                  <li key={i}>
+                    {onNodeClick ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNodeClick({
+                            key: `beat:${b.chapter || i + 1}`,
+                            label: `${t.chapter} ${b.chapter || i + 1}`,
+                            quote: beatText(b),
+                          })
+                        }
+                        className={`${rowClass} block w-full text-left transition duration-200 hover:bg-ice-soft/70 active:scale-[0.99] dark:hover:bg-ice/10`}
+                      >
+                        {inner}
+                      </button>
+                    ) : (
+                      <div className={rowClass}>{inner}</div>
+                    )}
+                  </li>
+                );
+              })}
           </ul>
         </PinnedSection>
       )}
@@ -800,10 +944,13 @@ function PinnedGraph({
   doc,
   t,
   cs,
+  onNodeClick,
 }: {
   doc: Extract<StructuredDoc, { format: "structure-v1" }>;
   t: Dict;
   cs: ComfortStrings;
+  /** Guest room only: clicking a node opens its comment modal. */
+  onNodeClick?: (context: TargetCommentContext) => void;
 }) {
   const { nodes, edges } = doc.graph;
   if (nodes.length === 0) {
@@ -823,6 +970,11 @@ function PinnedGraph({
     const node = byId.get(id);
     return node ? node.title.trim() || graphNodeTypeLabel(t, node.type) : "?";
   };
+  const nodeContext = (node: (typeof nodes)[number]): TargetCommentContext => ({
+    key: `node:${node.id}`,
+    label: `${graphNodeTypeLabel(t, node.type)}: ${titleOf(node.id)}`,
+    quote: node.note.trim() || titleOf(node.id),
+  });
   return (
     <div className="space-y-3">
       <div className="overflow-hidden rounded-[20px] border border-ink/10 bg-ice-soft/40 dark:border-white/10 dark:bg-white/5">
@@ -862,7 +1014,26 @@ function PinnedGraph({
             );
           })}
           {nodes.map((node) => (
-            <g key={node.id}>
+            <g
+              key={node.id}
+              role={onNodeClick ? "button" : undefined}
+              tabIndex={onNodeClick ? 0 : undefined}
+              aria-label={onNodeClick ? titleOf(node.id) : undefined}
+              onClick={
+                onNodeClick ? () => onNodeClick(nodeContext(node)) : undefined
+              }
+              onKeyDown={
+                onNodeClick
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onNodeClick(nodeContext(node));
+                      }
+                    }
+                  : undefined
+              }
+              className={onNodeClick ? "cursor-pointer" : undefined}
+            >
               <rect
                 x={node.x}
                 y={node.y}
@@ -899,35 +1070,75 @@ function PinnedGraph({
       </div>
       <PinnedSection label={cs.graphNodes}>
         <ul className="space-y-2">
-          {nodes.map((node) => (
-            <li key={node.id}>
-              <strong className="font-display text-navy dark:text-white">
-                {node.title.trim() || graphNodeTypeLabel(t, node.type)}
-              </strong>
-              <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                {graphNodeTypeLabel(t, node.type)}
-              </span>
-              {node.note.trim() && (
-                <span className="block whitespace-pre-wrap text-ink/70 dark:text-white/70">
-                  {node.note.trim()}
+          {nodes.map((node) => {
+            const inner = (
+              <>
+                <strong className="font-display text-navy dark:text-white">
+                  {node.title.trim() || graphNodeTypeLabel(t, node.type)}
+                </strong>
+                <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                  {graphNodeTypeLabel(t, node.type)}
                 </span>
-              )}
-            </li>
-          ))}
+                {node.note.trim() && (
+                  <span className="block whitespace-pre-wrap text-ink/70 dark:text-white/70">
+                    {node.note.trim()}
+                  </span>
+                )}
+              </>
+            );
+            return (
+              <li key={node.id}>
+                {onNodeClick ? (
+                  <button
+                    type="button"
+                    onClick={() => onNodeClick(nodeContext(node))}
+                    className="block w-full rounded-2xl px-2.5 py-2 text-left transition duration-200 hover:bg-ice-soft/70 active:scale-[0.99] dark:hover:bg-ice/10"
+                  >
+                    {inner}
+                  </button>
+                ) : (
+                  inner
+                )}
+              </li>
+            );
+          })}
         </ul>
       </PinnedSection>
       {edges.length > 0 && (
         <PinnedSection label={cs.graphEdges}>
           <ul className="space-y-1">
-            {edges.map((edge) => (
-              <li key={edge.id}>
-                {`${titleOf(edge.from)} `}
-                <em className="text-ice-deep dark:text-ice-bright">
-                  {graphEdgeLabel(t, edge.label)}
-                </em>
-                {` ${titleOf(edge.to)}`}
-              </li>
-            ))}
+            {edges.map((edge) => {
+              const inner = (
+                <>
+                  {`${titleOf(edge.from)} `}
+                  <em className="text-ice-deep dark:text-ice-bright">
+                    {graphEdgeLabel(t, edge.label)}
+                  </em>
+                  {` ${titleOf(edge.to)}`}
+                </>
+              );
+              return (
+                <li key={edge.id}>
+                  {onNodeClick ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNodeClick({
+                          key: `edge:${edge.id}`,
+                          label: `${titleOf(edge.from)} → ${titleOf(edge.to)}`,
+                          quote: `${titleOf(edge.from)} ${graphEdgeLabel(t, edge.label)} ${titleOf(edge.to)}`,
+                        })
+                      }
+                      className="block w-full rounded-2xl px-2.5 py-2 text-left transition duration-200 hover:bg-ice-soft/70 active:scale-[0.99] dark:hover:bg-ice/10"
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    inner
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </PinnedSection>
       )}
@@ -1031,12 +1242,19 @@ function DrawerRow({
   );
 }
 
-type GuestRoomSection = "review" | "detail" | "outline" | "structure";
+type GuestRoomSection =
+  | "review"
+  | "detail"
+  | "outline"
+  | "structure"
+  | "notes"
+  | "bible";
 
 /**
  * Ruang editor tamu (Rizieq, 2026-12-21): kerangka mirip studio
  * penulis — sidebar kiri berisi Detail Novel, Outline, Struktur
- * Konflik, dan daftar Bab; area review teks full layar bersih,
+ * Konflik, Catatan, Tokoh & Kata, dan daftar Bab; area review
+ * teks full layar bersih,
  * tab + daftar komentar/saran pindah ke drawer kanan Riwayat
  * (tombol navbar, menggantikan Kembali + label Mode tamu).
  * HP sidebar jadi drawer geser. Editor
@@ -1082,6 +1300,31 @@ function GuestEditorRoom({
   const [docBodyState, setDocBodyState] = useState<
     Record<string, "loading" | "error">
   >({});
+  // Click-target comment modal (Rizieq, 2026-12-21): detail bersih
+  // seperti pembaca, klik judul/cover/sinopsis/tag/detail atau
+  // node outline/struktur/catatan/tokoh membuka modal komentar —
+  // bukan form bertumpuk. Counts cuma buat badge di target.
+  const [commentModal, setCommentModal] = useState<{
+    target: NovelCommentTarget;
+    context: TargetCommentContext;
+  } | null>(null);
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>(
+    {},
+  );
+  const [bibleEntries, setBibleEntries] = useState<BibleEntry[]>([]);
+  const [bibleState, setBibleState] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  // Satu sumber data penulis-editor, live (Rizieq, 2026-12-21):
+  // bab/detail/outline/struktur/catatan/tokoh yang dilihat editor
+  // adalah baris server yang sama yang diedit penulis — bukan
+  // salinan halaman terpisah. Daftar bab ikut di-refresh dari
+  // server yang sama, bukan cuma prop awal.
+  const [liveChapters, setLiveChapters] =
+    useState<StudioChapterMeta[]>(guestChapters);
+  useEffect(() => {
+    setLiveChapters(guestChapters);
+  }, [guestChapters]);
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
@@ -1100,30 +1343,105 @@ function GuestEditorRoom({
     return () => document.removeEventListener("keydown", onKey);
   }, [sidebarOpen]);
 
-  const loadDetail = useCallback(() => {
-    setDetailState("loading");
-    fetchGuestNovelDetail(slug)
-      .then((d) => {
-        setDetail(d);
-        setDetailState("ready");
+  const loadDetail = useCallback(
+    (silent = false) => {
+      if (!silent) setDetailState("loading");
+      fetchGuestNovelDetail(slug)
+        .then((d) => {
+          setDetail(d);
+          setDetailState("ready");
+        })
+        .catch(() => {
+          if (!silent) setDetailState("error");
+        });
+    },
+    [slug],
+  );
+
+  const loadDocuments = useCallback(
+    (silent = false) => {
+      if (!silent) setDocumentsState("loading");
+      return fetchDocuments(slug)
+        .then((docs) => {
+          setDocuments(docs);
+          setDocumentsState("ready");
+          return docs;
+        })
+        .catch(() => {
+          if (!silent) setDocumentsState("error");
+          return null;
+        });
+    },
+    [slug],
+  );
+
+  const loadBible = useCallback(
+    (silent = false) => {
+      if (!silent) setBibleState("loading");
+      fetchBible(slug)
+        .then((entries) => {
+          setBibleEntries(entries);
+          setBibleState("ready");
+        })
+        .catch(() => {
+          if (!silent) setBibleState("error");
+        });
+    },
+    [slug],
+  );
+
+  const refreshCounts = useCallback(() => {
+    fetchTargetComments(slug)
+      .then((rows) => {
+        const counts: Record<string, number> = {};
+        for (const row of rows) {
+          counts[row.target] = (counts[row.target] ?? 0) + 1;
+          if (row.contextKey) {
+            const key = `${row.target}:${row.contextKey}`;
+            counts[key] = (counts[key] ?? 0) + 1;
+          }
+        }
+        setCommentCounts(counts);
       })
-      .catch(() => setDetailState("error"));
+      .catch(() => {
+        // Badge saja yang hilang; modal tetap fetch sendiri.
+      });
   }, [slug]);
 
-  const loadDocuments = useCallback(() => {
-    setDocumentsState("loading");
-    fetchDocuments(slug)
-      .then((docs) => {
-        setDocuments(docs);
-        setDocumentsState("ready");
+  const refreshChapters = useCallback(() => {
+    fetchStudioChapters(slug)
+      .then((list) => {
+        const contracted = list.filter((c) => c.access === "editor_guest");
+        if (contracted.length > 0) setLiveChapters(contracted);
       })
-      .catch(() => setDocumentsState("error"));
+      .catch(() => {});
   }, [slug]);
 
   useEffect(() => {
     loadDetail();
     loadDocuments();
-  }, [loadDetail, loadDocuments]);
+    loadBible();
+    refreshCounts();
+  }, [loadDetail, loadDocuments, loadBible, refreshCounts]);
+
+  const countFor = (target: NovelCommentTarget, contextKey = "") =>
+    contextKey
+      ? (commentCounts[`${target}:${contextKey}`] ?? 0)
+      : (commentCounts[target] ?? 0);
+  const openComment = (
+    target: NovelCommentTarget,
+    context: TargetCommentContext,
+  ) => setCommentModal({ target, context });
+  const commentBadge = (target: NovelCommentTarget, contextKey = "") => {
+    const count = countFor(target, contextKey);
+    if (count === 0) return null;
+    return (
+      <span className="flex shrink-0 items-center gap-1 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-bold tabular-nums text-ice-deep dark:bg-ice/15 dark:text-ice-bright [&_svg]:h-3 [&_svg]:w-3">
+        <RailIcon path={ICON.dialogue} />
+        {count}
+      </span>
+    );
+  };
 
   // Outline/Struktur bodies load lazily when their section opens
   // (list endpoint is metadata-only); each doc is fetched once and
@@ -1133,7 +1451,9 @@ function GuestEditorRoom({
       ? "outline"
       : section === "structure"
         ? "structure"
-        : null;
+        : section === "notes"
+          ? "notes"
+          : null;
   const loadDocBody = useCallback(
     (doc: NovelDocument) => {
       setDocBodyState((prev) => ({ ...prev, [doc.id]: "loading" }));
@@ -1152,6 +1472,65 @@ function GuestEditorRoom({
     },
     [slug],
   );
+
+  // Isi dokumen yang sedang dibuka ikut live: edit penulis di
+  // outline/struktur/catatan yang sama muncul tanpa reload,
+  // diganti diam-diam tanpa skeleton (graph tidak kehilangan
+  // posisi pan/zoom karena canvas-nya tidak di-remount).
+  const refreshDocBodies = useCallback(
+    (kind: DocumentKind, docs: NovelDocument[]) => {
+      for (const doc of docs.filter((d) => d.kind === kind)) {
+        fetchDocument(slug, doc.id)
+          .then((full) =>
+            setDocBodies((prev) =>
+              prev[doc.id]?.body === full.body &&
+              prev[doc.id]?.title === full.title
+                ? prev
+                : { ...prev, [doc.id]: full },
+            ),
+          )
+          .catch(() => {});
+      }
+    },
+    [slug],
+  );
+
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  const refreshLive = useCallback(() => {
+    if (document.visibilityState !== "visible") return;
+    loadDetail(true);
+    loadBible(true);
+    refreshCounts();
+    refreshChapters();
+    void loadDocuments(true).then((docs) => {
+      const kind =
+        sectionRef.current === "outline" ||
+        sectionRef.current === "structure" ||
+        sectionRef.current === "notes"
+          ? sectionRef.current
+          : null;
+      if (docs && kind) refreshDocBodies(kind, docs);
+    });
+  }, [
+    loadDetail,
+    loadBible,
+    loadDocuments,
+    refreshCounts,
+    refreshChapters,
+    refreshDocBodies,
+  ]);
+
+  useEffect(() => {
+    const timer = window.setInterval(refreshLive, 30000);
+    window.addEventListener("focus", refreshLive);
+    document.addEventListener("visibilitychange", refreshLive);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshLive);
+      document.removeEventListener("visibilitychange", refreshLive);
+    };
+  }, [refreshLive]);
 
   useEffect(() => {
     if (!sectionKind || documentsState !== "ready") return;
@@ -1172,13 +1551,13 @@ function GuestEditorRoom({
   // Floating pill Bab Sebelumnya/Selanjutnya walks the contract
   // chapter list (not number ± 1: contracts can skip chapters).
   const guestChapterIndex = guestChapter
-    ? guestChapters.findIndex((c) => c.number === guestChapter.number)
+    ? liveChapters.findIndex((c) => c.number === guestChapter.number)
     : -1;
   const previousGuestChapter =
-    guestChapterIndex > 0 ? guestChapters[guestChapterIndex - 1] : null;
+    guestChapterIndex > 0 ? liveChapters[guestChapterIndex - 1] : null;
   const nextGuestChapter =
-    guestChapterIndex >= 0 && guestChapterIndex < guestChapters.length - 1
-      ? guestChapters[guestChapterIndex + 1]
+    guestChapterIndex >= 0 && guestChapterIndex < liveChapters.length - 1
+      ? liveChapters[guestChapterIndex + 1]
       : null;
   const goToGuestChapter = (chapter: StudioChapterMeta | null) => {
     if (!chapter) return;
@@ -1194,6 +1573,17 @@ function GuestEditorRoom({
     setSection(next);
     setSidebarOpen(false);
     setHistoryOpen(false);
+    // Buka section = tarik versi penulis terbaru dari server yang
+    // sama, bukan cache sejak ruang tamu dibuka.
+    refreshCounts();
+    if (next === "detail") loadDetail(true);
+    if (next === "bible") loadBible(true);
+    if (next === "outline" || next === "structure" || next === "notes") {
+      void loadDocuments(true).then((docs) => {
+        if (docs) refreshDocBodies(next, docs);
+      });
+    }
+    if (next === "review") refreshChapters();
   };
 
   const navItem = (
@@ -1228,11 +1618,21 @@ function GuestEditorRoom({
 
   const outlineDocs = documents.filter((d) => d.kind === "outline");
   const structureDocs = documents.filter((d) => d.kind === "structure");
+  const notesDocs = documents.filter((d) => d.kind === "notes");
 
-  const docSection = (kind: "outline" | "structure") => {
-    const docs = kind === "outline" ? outlineDocs : structureDocs;
+  const docSection = (kind: "outline" | "structure" | "notes") => {
+    const docs =
+      kind === "outline"
+        ? outlineDocs
+        : kind === "structure"
+          ? structureDocs
+          : notesDocs;
     const label =
-      kind === "outline" ? "Outline" : L("Struktur Konflik", "Conflict Structure");
+      kind === "outline"
+        ? "Outline"
+        : kind === "structure"
+          ? L("Struktur Konflik", "Conflict Structure")
+          : t.wrDocNotes;
     if (documentsState === "loading") {
       return (
         <div className="px-5 py-8 sm:px-8">
@@ -1254,7 +1654,7 @@ function GuestEditorRoom({
           </p>
           <button
             type="button"
-            onClick={loadDocuments}
+            onClick={() => loadDocuments()}
             className="aks-btn-primary mt-4 !px-5 text-sm"
           >
             {t.retry}
@@ -1268,30 +1668,43 @@ function GuestEditorRoom({
           <Logo />
           <p className="mt-5 max-w-md font-semibold text-ink/75 dark:text-white/75">
             {kind === "outline"
-              ? L(
-                  "Belum ada Outline.",
-                  "No Outline yet.",
-                )
-              : L(
-                  "Belum ada Struktur Konflik.",
-                  "No Conflict Structure yet.",
-                )}
+              ? L("Belum ada Outline.", "No Outline yet.")
+              : kind === "structure"
+                ? L("Belum ada Struktur Konflik.", "No Conflict Structure yet.")
+                : L("Belum ada Catatan.", "No Notes yet.")}
           </p>
         </div>
       );
     }
     return (
-      <div className="mx-auto w-full max-w-4xl space-y-8 px-5 py-6 sm:px-8 sm:py-8">
+      <div
+        className={`mx-auto w-full space-y-8 px-5 py-6 sm:px-8 sm:py-8 ${
+          kind === "structure" ? "max-w-none" : "max-w-4xl"
+        }`}
+      >
         {docs.map((meta) => {
           const full = docBodies[meta.id];
           const state = docBodyState[meta.id];
           return (
             <section key={meta.id} aria-label={meta.title || label}>
-              <h2 className="font-display text-xl font-bold text-navy dark:text-white">
-                {meta.title.trim() || label}
-              </h2>
-              <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
-                {L("Mode tamu", "Guest mode")}
+              <button
+                type="button"
+                onClick={() =>
+                  openComment(kind, {
+                    label: meta.title.trim() || label,
+                  })
+                }
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-2xl px-2.5 py-1.5 text-left transition duration-200 hover:bg-ice-soft/60 active:scale-[0.99] dark:hover:bg-ice/10"
+              >
+                <span className="min-w-0 flex-1 truncate font-display text-xl font-bold text-navy dark:text-white">
+                  {meta.title.trim() || label}
+                </span>
+                {commentBadge(kind)}
+              </button>
+              <p className="px-2.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                {kind === "notes"
+                  ? L("Ketuk catatan buat komentar.", "Tap a note to comment.")
+                  : L("Ketuk node buat komentar.", "Tap a node to comment.")}
               </p>
               <div className="mt-4">
                 {!full && state === "error" ? (
@@ -1312,6 +1725,29 @@ onClick={() => loadDocBody(meta)}
                     label={L(`Memuat ${label}…`, `Loading ${label}…`)}
                     lines={4}
                   />
+                ) : kind === "notes" ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openComment("notes", {
+                        key: `doc:${meta.id}`,
+                        label: meta.title.trim() || label,
+                        quote: plainGuestText(full.body),
+                      })
+                    }
+                    className="block w-full rounded-[20px] border border-ink/10 p-4 text-left transition duration-200 hover:border-ice hover:bg-ice-soft/50 active:scale-[0.99] dark:border-white/10 dark:hover:bg-ice/10"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-navy dark:text-white">
+                        {meta.title.trim() || label}
+                      </span>
+                      {commentBadge("notes", `doc:${meta.id}`)}
+                    </span>
+                    <span className="mt-2 block whitespace-pre-wrap font-reader text-[15px] leading-[1.75] text-ink/90 dark:text-white/90">
+                      {plainGuestText(full.body) ||
+                        L("Catatan kosong.", "Empty note.")}
+                    </span>
+                  </button>
                 ) : kind === "outline" ? (
                   <PinnedOutline
                     doc={
@@ -1323,20 +1759,150 @@ onClick={() => loadDocBody(meta)}
                     t={t}
                     cs={cs}
                     currentChapter={guestChapter?.number ?? null}
+                    onNodeClick={(context) => openComment("outline", context)}
                   />
                 ) : (
-                  <PinnedGraph
-                    doc={
-                      parseStructuredDoc("structure", full.body) as Extract<
-                        StructuredDoc,
-                        { format: "structure-v1" }
-                      >
-                    }
-                    t={t}
-                    cs={cs}
-                  />
+                  (() => {
+                    const graphDoc = parseStructuredDoc(
+                      "structure",
+                      full.body,
+                    ) as Extract<StructuredDoc, { format: "structure-v1" }>;
+                    const nodeTitle = (id: string) => {
+                      const node = graphDoc.graph.nodes.find(
+                        (n) => n.id === id,
+                      );
+                      return node
+                        ? node.title.trim() || nodeTypeLabel(t, node.type)
+                        : "?";
+                    };
+                    return (
+                      <div className="relative h-[72dvh] min-h-[420px] overflow-hidden rounded-[24px] border border-ink/10 dark:border-white/10">
+                        <ConflictGraphEditor
+                          graph={graphDoc.graph}
+                          t={t}
+                          readOnly
+                          emptyLabel={L(
+                            "Belum ada simpul.",
+                            "No nodes yet.",
+                          )}
+                          onNodeClick={(node) =>
+                            openComment("structure", {
+                              key: `node:${node.id}`,
+                              label: `${nodeTypeLabel(t, node.type)}: ${nodeTitle(node.id)}`,
+                              quote: node.note.trim() || nodeTitle(node.id),
+                            })
+                          }
+                          onEdgeClick={(edge) =>
+                            openComment("structure", {
+                              key: `edge:${edge.id}`,
+                              label: `${nodeTitle(edge.from)} → ${nodeTitle(edge.to)}`,
+                              quote: `${nodeTitle(edge.from)} ${edgeLabelText(t, edge.label)} ${nodeTitle(edge.to)}`,
+                            })
+                          }
+                        />
+                      </div>
+                    );
+                  })()
                 )}
               </div>
+            </section>
+          );
+        })}
+      </div>
+    );
+  };
+
+  // Tokoh & Kata (Rizieq, 2026-12-21): read-only like the rest of
+  // the guest room; clicking an entry opens its comment modal.
+  const bibleSection = () => {
+    if (bibleState === "loading") {
+      return (
+        <div className="px-5 py-8 sm:px-8">
+          <SkeletonLines
+            label={L("Memuat Tokoh & Kata…", "Loading Characters & Terms…")}
+            lines={5}
+          />
+        </div>
+      );
+    }
+    if (bibleState === "error") {
+      return (
+        <div className="px-5 py-8 sm:px-8">
+          <p role="alert" className="font-semibold text-ink/80 dark:text-white/80">
+            {L("Tokoh & Kata gagal dimuat.", "Characters & Terms failed to load.")}
+          </p>
+          <button
+            type="button"
+            onClick={() => loadBible()}
+            className="aks-btn-primary mt-4 !px-5 text-sm"
+          >
+            {t.retry}
+          </button>
+        </div>
+      );
+    }
+    if (bibleEntries.length === 0) {
+      return (
+        <div className="flex flex-col items-center px-5 py-14 text-center sm:px-8">
+          <Logo />
+          <p className="mt-5 max-w-md font-semibold text-ink/75 dark:text-white/75">
+            {L("Belum ada Tokoh & Kata.", "No Characters & Terms yet.")}
+          </p>
+        </div>
+      );
+    }
+    const groups: { kind: BibleEntry["kind"]; label: string }[] = [
+      { kind: "character", label: t.wrBibleKindCharacter },
+      { kind: "term", label: t.wrBibleKindTerm },
+    ];
+    return (
+      <div className="mx-auto w-full max-w-4xl space-y-8 px-5 py-6 sm:px-8 sm:py-8">
+        <p className="text-[13px] font-medium text-ink/55 dark:text-white/55">
+          {L("Ketuk tokoh atau kata buat komentar.", "Tap a character or term to comment.")}
+        </p>
+        {groups.map(({ kind, label }) => {
+          const entries = bibleEntries.filter((e) => e.kind === kind);
+          if (entries.length === 0) return null;
+          return (
+            <section key={kind} aria-label={label}>
+              <h2 className="aks-kicker">{label}</h2>
+              <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                {entries.map((entry) => (
+                  <li key={entry.id}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openComment("character", {
+                          key: `${entry.kind}:${entry.id}`,
+                          label: `${label}: ${entry.name}`,
+                          quote: [entry.summary, entry.details]
+                            .map((v) => v.trim())
+                            .filter(Boolean)
+                            .join("\n\n"),
+                        })
+                      }
+                      className="block h-full w-full rounded-[20px] border border-ink/10 p-4 text-left transition duration-200 hover:border-ice hover:bg-ice-soft/50 active:scale-[0.99] dark:border-white/10 dark:hover:bg-ice/10"
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate font-display text-[17px] font-bold text-navy dark:text-white">
+                          {entry.name}
+                        </span>
+                        {commentBadge("character", `${entry.kind}:${entry.id}`)}
+                      </span>
+                      {entry.summary.trim() && (
+                        <span className="mt-1.5 block text-sm leading-relaxed text-ink/80 dark:text-white/80">
+                          {entry.summary.trim()}
+                        </span>
+                      )}
+                      {entry.details.trim() && (
+                        <span className="mt-1.5 block whitespace-pre-wrap text-sm leading-relaxed text-ink/65 dark:text-white/65">
+                          {entry.details.trim()}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </section>
           );
         })}
@@ -1415,17 +1981,29 @@ onClick={() => loadDocBody(meta)}
                 <RailIcon path={ICON.layers} />,
                 structureDocs.length,
               )}
+              {navItem(
+                "notes",
+                t.wrDocNotes,
+                <RailIcon path={ICON.box} />,
+                notesDocs.length,
+              )}
+              {navItem(
+                "bible",
+                t.wrBible,
+                <RailIcon path={ICON.bible} />,
+                bibleEntries.length,
+              )}
             </ul>
           </nav>
 
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-5 [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25">
             <p className="aks-kicker px-2 pb-2.5">
               {L("Bab", "Chapters")}
-              {guestChapters.length > 0 && (
-                <span className="tabular-nums">{` · ${guestChapters.length}`}</span>
+              {liveChapters.length > 0 && (
+                <span className="tabular-nums">{` · ${liveChapters.length}`}</span>
               )}
             </p>
-            {guestChapters.length === 0 ? (
+            {liveChapters.length === 0 ? (
               <p className="px-2 text-sm font-medium leading-relaxed text-ink/60 dark:text-white/60">
                 {L(
                   "Belum ada bab di kontrak ini.",
@@ -1434,7 +2012,7 @@ onClick={() => loadDocBody(meta)}
               </p>
             ) : (
               <ul className="space-y-1">
-                {guestChapters.map((c) => {
+                {liveChapters.map((c) => {
                   const active = guestChapter?.number === c.number;
                   const scheduled =
                     c.scheduledAt &&
@@ -1519,7 +2097,11 @@ onClick={() => loadDocBody(meta)}
               ? L("Detail Novel", "Novel Detail")
               : section === "outline"
                 ? "Outline"
-                : L("Struktur Konflik", "Conflict Structure")}
+                : section === "structure"
+                  ? L("Struktur Konflik", "Conflict Structure")
+                  : section === "notes"
+                    ? t.wrDocNotes
+                    : t.wrBible}
         </p>
         {guestChapter && section === "review" && (
           <span className="hidden shrink-0 rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-white/60 sm:inline">
@@ -1630,7 +2212,7 @@ onClick={() => loadDocBody(meta)}
                   </p>
                   <button
                     type="button"
-                    onClick={loadDetail}
+                    onClick={() => loadDetail()}
                     className="aks-btn-primary mt-4 !px-5 text-sm"
                   >
                     {t.retry}
@@ -1638,8 +2220,29 @@ onClick={() => loadDocBody(meta)}
                 </div>
               ) : (
                 <article className="mx-auto w-full max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
+                  {/* Detail bersih seperti pembaca (Rizieq,
+                      2026-12-21): klik judul/cover/sinopsis/tag/
+                      detail membuka modal komentar, sama kayak
+                      editor bab — bukan form bertumpuk. */}
+                  <p className="mb-4 flex items-center gap-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55 [&_svg]:h-4 [&_svg]:w-4">
+                    <RailIcon path={ICON.dialogue} />
+                    {L(
+                      "Ketuk judul, cover, sinopsis, atau tag buat komentar.",
+                      "Tap the title, cover, synopsis, or a tag to comment.",
+                    )}
+                  </p>
                   <div className="flex flex-col gap-5 sm:flex-row sm:gap-7">
-                    <div className="w-36 shrink-0 overflow-hidden rounded-[20px] shadow-lift sm:w-44">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openComment("cover", {
+                          label: L("Cover", "Cover"),
+                          quote: detail.title,
+                        })
+                      }
+                      aria-label={L("Komentar Cover", "Comment on Cover")}
+                      className="relative w-36 shrink-0 overflow-hidden rounded-[20px] shadow-lift transition duration-200 hover:ring-2 hover:ring-ice active:scale-[0.99] sm:w-44"
+                    >
                       <NovelCover
                         title={detail.title}
                         author={detail.authorName}
@@ -1649,17 +2252,42 @@ onClick={() => loadDocBody(meta)}
                         bare
                         className="aspect-[2/3] w-full"
                       />
-                    </div>
+                      <span className="absolute right-2 top-2">
+                        {commentBadge("cover")}
+                      </span>
+                    </button>
                     <div className="min-w-0 flex-1">
-                      <h2 className="font-display text-2xl font-bold leading-tight text-navy dark:text-white sm:text-3xl">
-                        {detail.title}
-                      </h2>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openComment("title", {
+                            label: L("Judul", "Title"),
+                            quote: detail.title,
+                          })
+                        }
+                        className="flex w-full items-start gap-2 rounded-2xl px-2.5 py-1.5 text-left transition duration-200 hover:bg-ice-soft/60 active:scale-[0.99] dark:hover:bg-ice/10"
+                      >
+                        <span className="min-w-0 flex-1 font-display text-2xl font-bold leading-tight text-navy dark:text-white sm:text-3xl">
+                          {detail.title}
+                        </span>
+                        {commentBadge("title")}
+                      </button>
                       {detail.authorName && (
-                        <p className="mt-1.5 text-sm font-semibold text-ink/65 dark:text-white/65">
+                        <p className="mt-1.5 px-2.5 text-sm font-semibold text-ink/65 dark:text-white/65">
                           {detail.authorName}
                         </p>
                       )}
-                      <div className="mt-3 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openComment("detail", {
+                            label: L("Detail Novel", "Novel Detail"),
+                            quote: detail.title,
+                          })
+                        }
+                        aria-label={L("Komentar Detail Novel", "Comment on Novel Detail")}
+                        className="mt-2 flex w-full flex-wrap items-center gap-1.5 rounded-2xl px-2.5 py-2 text-left transition duration-200 hover:bg-ice-soft/60 active:scale-[0.99] dark:hover:bg-ice/10"
+                      >
                         {[
                           genreLabel(t, detail.genre),
                           novelStatusLabel(t, detail.status),
@@ -1668,7 +2296,7 @@ onClick={() => loadDocBody(meta)}
                             : L("Privat", "Private"),
                           ...(detail.isAdult ? ["18+"] : []),
                           `${detail.totalChapters.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${L("bab terbit", "published chapters")}`,
-                          `${guestChapters.length.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${L("bab kontrak", "contract chapters")}`,
+                          `${liveChapters.length.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${L("bab kontrak", "contract chapters")}`,
                         ].map((chip) => (
                           <span
                             key={chip}
@@ -1677,69 +2305,120 @@ onClick={() => loadDocBody(meta)}
                             {chip}
                           </span>
                         ))}
-                      </div>
-                      <p className="mt-3 text-[13px] font-medium text-ink/55 dark:text-white/55">
-                        {L("Mode tamu", "Guest mode")}
-                      </p>
+                        {commentBadge("detail")}
+                      </button>
                     </div>
                   </div>
-                  {detail.synopsis.trim() && (
-                    <section className="mt-7">
-                      <h3 className="aks-kicker">{L("Sinopsis", "Synopsis")}</h3>
-                      <p className="mt-2 whitespace-pre-wrap font-reader text-[16px] leading-[1.8] text-ink/90 dark:text-white/90">
-                        {detail.synopsis.trim()}
-                      </p>
-                    </section>
-                  )}
-                  {detail.tags.length > 0 && (
-                    <section className="mt-7">
-                      <h3 className="aks-kicker">Tag</h3>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openComment("synopsis", {
+                        label: L("Sinopsis", "Synopsis"),
+                        quote: detail.synopsis.trim(),
+                      })
+                    }
+                    className="mt-6 block w-full rounded-[20px] px-3.5 py-3 text-left transition duration-200 hover:bg-ice-soft/50 active:scale-[0.99] dark:hover:bg-ice/10"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="aks-kicker min-w-0 flex-1 truncate">
+                        {L("Sinopsis", "Synopsis")}
+                      </span>
+                      {commentBadge("synopsis")}
+                    </span>
+                    <span className="mt-2 block whitespace-pre-wrap font-reader text-[16px] leading-[1.8] text-ink/90 dark:text-white/90">
+                      {detail.synopsis.trim() ||
+                        L("Belum ada sinopsis.", "No synopsis yet.")}
+                    </span>
+                  </button>
+                  <section className="mt-4 px-3.5">
+                    <h3 className="aks-kicker">Tag</h3>
+                    {detail.tags.length > 0 ? (
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        {detail.tags.map((tag) => (
-                          <span
-                            key={`${tag.facet}-${tag.slug}`}
-                            className="rounded-full border border-ink/10 px-2.5 py-1 text-xs font-semibold text-ink/70 dark:border-white/15 dark:text-white/70"
-                          >
-                            {lang === "id" ? tag.labelId : tag.labelEn}
-                          </span>
-                        ))}
+                        {detail.tags.map((tag) => {
+                          const tagLabel =
+                            lang === "id" ? tag.labelId : tag.labelEn;
+                          const contextKey = `tag:${tag.facet}:${tag.slug}`;
+                          return (
+                            <button
+                              key={contextKey}
+                              type="button"
+                              onClick={() =>
+                                openComment("tag", {
+                                  key: contextKey,
+                                  label: `Tag: ${tagLabel}`,
+                                  quote: tagLabel,
+                                })
+                              }
+                              className="flex min-h-[36px] items-center gap-1.5 rounded-full border border-ink/10 px-3 py-1.5 text-xs font-semibold text-ink/70 transition duration-200 hover:border-ice hover:bg-ice-soft/60 hover:text-ice-deep active:scale-[0.98] dark:border-white/15 dark:text-white/70 dark:hover:bg-ice/10 dark:hover:text-ice-bright"
+                            >
+                              {tagLabel}
+                              {commentBadge("tag", contextKey)}
+                            </button>
+                          );
+                        })}
                       </div>
-                    </section>
-                  )}
-                  {/* Editor comments per target (2026-12-21):
-                      judul/cover/sinopsis/detail — comment only,
-                      never direct edit; author replies in manager. */}
-                  <div className="mt-9 border-t border-ink/[0.08] pt-7 dark:border-white/10">
-                    <NovelTargetComments
-                      slug={slug}
-                      targets={["title", "cover", "synopsis", "detail"]}
-                      currentUserId={currentUserId}
-                    />
-                  </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openComment("tag", { label: "Tag" })
+                        }
+                        className="mt-2 flex min-h-[44px] w-full items-center gap-2 rounded-2xl px-2.5 py-2 text-left text-sm font-medium text-ink/55 transition duration-200 hover:bg-ice-soft/60 active:scale-[0.99] dark:text-white/55 dark:hover:bg-ice/10"
+                      >
+                        <span className="min-w-0 flex-1">
+                          {L("Belum ada tag.", "No tags yet.")}
+                        </span>
+                        {commentBadge("tag")}
+                      </button>
+                    )}
+                  </section>
                 </article>
               )}
             </div>
           )}
 
-          {(section === "outline" || section === "structure") && (
+          {(section === "outline" ||
+            section === "structure" ||
+            section === "notes") && (
             <div
               key={section}
               className="aks-fade-in min-h-0 flex-1 overflow-y-auto overscroll-contain"
             >
               {docSection(section)}
-              <div className="mx-auto w-full max-w-4xl px-5 pb-8 sm:px-8">
-                <div className="border-t border-ink/[0.08] pt-7 dark:border-white/10">
-                  <NovelTargetComments
-                    slug={slug}
-                    targets={[section]}
-                    currentUserId={currentUserId}
-                  />
-                </div>
-              </div>
+            </div>
+          )}
+
+          {section === "bible" && (
+            <div
+              key="bible"
+              className="aks-fade-in min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            >
+              {bibleSection()}
             </div>
           )}
         </main>
         </div>
+      {commentModal && (
+        <NovelTargetCommentModal
+          slug={slug}
+          target={commentModal.target}
+          context={commentModal.context}
+          currentUserId={currentUserId}
+          onClose={() => setCommentModal(null)}
+          onCreated={() =>
+            setCommentCounts((prev) => {
+              const next = { ...prev };
+              next[commentModal.target] =
+                (next[commentModal.target] ?? 0) + 1;
+              if (commentModal.context.key) {
+                const key = `${commentModal.target}:${commentModal.context.key}`;
+                next[key] = (next[key] ?? 0) + 1;
+              }
+              return next;
+            })
+          }
+        />
+      )}
     </div>
   );
 }

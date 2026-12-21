@@ -31,6 +31,12 @@
 // moving a node, or drawing/editing a line, so it never covers
 // the canvas mid-gesture (Rizieq 2026-12-18). Every change flows
 // up through onChange for the shared autosave.
+//
+// Read-only mode (guest editor room, Rizieq 2026-12-21): the same
+// unlimited pan/zoom/pinch canvas, but no Simpul/Rapikan, no node
+// drag, no line drawing, no edit panel — a plain tap on a node or
+// edge opens its comment modal instead. Dragging from a node pans
+// the canvas, so the graph never feels boxed in.
 
 import {
   useEffect,
@@ -69,7 +75,12 @@ import {
 interface Props {
   graph: ConflictGraph;
   t: Dict;
-  onChange: (next: ConflictGraph) => void;
+  onChange?: (next: ConflictGraph) => void;
+  /** Guest editor room: unlimited canvas, comment-only. */
+  readOnly?: boolean;
+  onNodeClick?: (node: GraphNode) => void;
+  onEdgeClick?: (edge: GraphEdge) => void;
+  emptyLabel?: string;
 }
 
 // Flat fills per node type (ice-blue family + warm accents, no
@@ -189,7 +200,16 @@ function RailIcon({ path }: { path: ReactNode }) {
   );
 }
 
-export function ConflictGraphEditor({ graph, t, onChange }: Props) {
+export function ConflictGraphEditor({
+  graph,
+  t,
+  onChange: onChangeProp,
+  readOnly = false,
+  onNodeClick,
+  onEdgeClick,
+  emptyLabel,
+}: Props) {
+  const onChange = onChangeProp ?? (() => {});
   const [view, setView] = useState<GraphView>({ x: 0, y: 0, k: 1 });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   // Node whose edit panel is open — only via double click/tap (or a
@@ -242,6 +262,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         viewX: number;
         viewY: number;
         moved: boolean;
+        tapNodeId?: string;
       }
     | { kind: "pinch"; dist: number; view: GraphView }
     | { kind: "connect"; fromId: string; fromAnchor: GraphAnchor }
@@ -434,6 +455,22 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (startPinchIfTwoPointers()) return;
+    if (readOnly) {
+      // Drag pans the unlimited canvas; a plain tap (no move)
+      // opens the node's comment modal in endPointer.
+      dragRef.current = {
+        kind: "pan",
+        startX: e.clientX,
+        startY: e.clientY,
+        viewX: view.x,
+        viewY: view.y,
+        moved: false,
+        tapNodeId: node.id,
+      };
+      setSelectedNodeId(node.id);
+      setSelectedEdgeId(null);
+      return;
+    }
     if (connectFromId && connectFromId !== node.id) {
       const source = graph.nodes.find((n) => n.id === connectFromId);
       if (source) {
@@ -640,6 +677,10 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     // brings the floating toolbar back.
     if (drag?.kind === "pan" && e.type === "pointerup" && !drag.moved) {
       setToolbarVisible(true);
+      if (readOnly && drag.tapNodeId) {
+        const node = graph.nodes.find((n) => n.id === drag.tapNodeId);
+        if (node) onNodeClick?.(node);
+      }
     }
     // Double click/tap on a node (two plain taps, same node, close
     // together, no drag in between) opens its edit panel. A single
@@ -689,24 +730,28 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
           toolbarVisible ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
-        <RailTool label={t.wrGraphAddNode} primary onClick={addNode}>
-          <RailIcon path={<path d="M12 5v14M5 12h14" />} />
-        </RailTool>
-        <RailTool
-          label={t.wrGraphTidyShort}
-          title={t.wrGraphAutoLayout}
-          onClick={tidyTree}
-        >
-          <RailIcon
-            path={
-              <>
-                <rect x="3" y="4" width="7" height="6" rx="1.5" />
-                <rect x="14" y="14" width="7" height="6" rx="1.5" />
-                <path d="M6.5 10v4a3 3 0 0 0 3 3H14" />
-              </>
-            }
-          />
-        </RailTool>
+        {!readOnly && (
+          <>
+            <RailTool label={t.wrGraphAddNode} primary onClick={addNode}>
+              <RailIcon path={<path d="M12 5v14M5 12h14" />} />
+            </RailTool>
+            <RailTool
+              label={t.wrGraphTidyShort}
+              title={t.wrGraphAutoLayout}
+              onClick={tidyTree}
+            >
+              <RailIcon
+                path={
+                  <>
+                    <rect x="3" y="4" width="7" height="6" rx="1.5" />
+                    <rect x="14" y="14" width="7" height="6" rx="1.5" />
+                    <path d="M6.5 10v4a3 3 0 0 0 3 3H14" />
+                  </>
+                }
+              />
+            </RailTool>
+          </>
+        )}
         <RailTool label={t.wrGraphFit} onClick={fitView}>
           <RailIcon
             path={
@@ -810,6 +855,12 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     className="cursor-pointer"
                     onPointerDown={(e) => {
                       e.stopPropagation();
+                      if (readOnly) {
+                        setSelectedEdgeId(edge.id);
+                        setSelectedNodeId(null);
+                        onEdgeClick?.(edge);
+                        return;
+                      }
                       setToolbarVisible(false);
                       setSelectedEdgeId(edge.id);
                       setSelectedNodeId(null);
@@ -841,6 +892,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     {edgeLabelText(t, edge.label)}
                   </text>
                   {selected &&
+                    !readOnly &&
                     (["from", "to"] as const).map((end) => (
                       <g key={end}>
                         <circle
@@ -909,7 +961,11 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                 <g
                   key={node.id}
                   transform={`translate(${node.x} ${node.y})`}
-                  className="cursor-grab active:cursor-grabbing"
+                  className={
+                    readOnly
+                      ? "cursor-pointer"
+                      : "cursor-grab active:cursor-grabbing"
+                  }
                   onPointerDown={(e) => onNodePointerDown(e, node)}
                   onPointerEnter={() => setHoverNodeId(node.id)}
                   onPointerLeave={() =>
@@ -955,17 +1011,19 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   {/* Border grab area: pull a line from anywhere on
                       the border. Invisible, but the cursor changes
                       and hint dots appear on hover/selection. */}
-                  <rect
-                    width={NODE_W}
-                    height={NODE_H}
-                    rx={16}
-                    fill="none"
-                    stroke="transparent"
-                    strokeWidth={Math.max(14, 18 / view.k)}
-                    className="cursor-crosshair"
-                    onPointerDown={(e) => onBorderPointerDown(e, node)}
-                  />
-                  {showHints &&
+                  {!readOnly && (
+                    <rect
+                      width={NODE_W}
+                      height={NODE_H}
+                      rx={16}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={Math.max(14, 18 / view.k)}
+                      className="cursor-crosshair"
+                      onPointerDown={(e) => onBorderPointerDown(e, node)}
+                    />
+                  )}
+                  {!readOnly && showHints &&
                     (
                       [
                         { side: "top", t: 0.5 },
@@ -1020,7 +1078,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
 
         {graph.nodes.length === 0 && (
           <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 pb-20 pt-16 text-center font-reader text-lg font-medium text-ink/55 dark:text-white/55">
-            {t.wrGraphEmpty}
+            {emptyLabel ?? t.wrGraphEmpty}
           </p>
         )}
         {(connectFromId || connectDrag) && (
@@ -1032,7 +1090,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
           </p>
         )}
 
-        {editingNode && (
+        {!readOnly && editingNode && (
           <div className={`${panelClass} space-y-3`}>
             <div className="flex items-center justify-between gap-2">
               <span className="aks-h3">{nodeTypeLabel(t, editingNode.type)}</span>
@@ -1111,7 +1169,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
           </div>
         )}
 
-        {selectedEdge && (
+        {!readOnly && selectedEdge && (
           <div className={panelClass}>
             <div className="mb-2 flex items-center justify-end">
               <button

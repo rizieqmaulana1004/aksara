@@ -692,9 +692,12 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 "title",
                 "cover",
                 "synopsis",
+                "tag",
                 "detail",
                 "outline",
                 "structure",
+                "notes",
+                "character",
               ]}
               currentUserId={user.id}
             />

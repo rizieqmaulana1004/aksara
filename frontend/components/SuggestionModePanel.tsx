@@ -575,6 +575,49 @@ export function SuggestionModePanel({
     void load();
   }, [load]);
 
+  // Live penulis-editor (Rizieq, 2026-12-21): saran/komentar dan
+  // teks bab yang sama di kedua sisi — keputusan penulis, balasan,
+  // dan saran editor lain muncul tanpa reload. Poll diam 20 detik
+  // saat tab terlihat + refresh saat fokus balik. Teks live hanya
+  // diganti saat tidak ada dialog saran terbuka, biar seleksi yang
+  // sedang ditandai tidak lompat.
+  const draftOpenRef = useRef(false);
+  draftOpenRef.current = draft !== null;
+  const fetchBodyRef = useRef(fetchBody);
+  fetchBodyRef.current = fetchBody;
+  const onPendingChangeRef = useRef(onPendingChange);
+  onPendingChangeRef.current = onPendingChange;
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      const forIdentity = identityRef.current;
+      fetchSuggestions(slug, chapterId)
+        .then((data) => {
+          if (identityRef.current !== forIdentity) return;
+          setSuggestions(data.suggestions);
+          setCounts(data.counts);
+          onPendingChangeRef.current?.(data.counts.pending);
+        })
+        .catch(() => {});
+      if (fetchBodyRef.current && !draftOpenRef.current) {
+        fetchBodyRef.current()
+          .then((fresh) => {
+            if (identityRef.current !== forIdentity || fresh === null) return;
+            setBody((prev) => (prev === fresh ? prev : fresh));
+          })
+          .catch(() => {});
+      }
+    };
+    const timer = window.setInterval(refresh, 20000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [slug, chapterId]);
+
   const refreshBody = useCallback(async () => {
     if (!fetchBody) return;
     const forIdentity = identityRef.current;
