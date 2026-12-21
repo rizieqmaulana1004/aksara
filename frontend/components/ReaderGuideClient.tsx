@@ -89,7 +89,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "tentang",
         title: "Tentang Novelovia",
         intro:
-          "Novelovia adalah platform novel berseri untuk pembaca, penulis, dan kreator.",
+          "Tulis ceritamu dan temukan duniamu.",
         bullets: [
           "Pembaca membaca dan membuka bab terkunci dengan koin; penulis menerbitkan karya berseri dan menerima bagian hasil dari setiap bab berbayar.",
           "Penulis bekerja sama dengan penerjemah, editor, ilustrator, dan pengisi suara lewat Pekerjaan. Pembayaran koin ditahan (escrow) sampai pekerjaan diterima.",
@@ -178,7 +178,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "tentang",
         title: "About Novelovia",
         intro:
-          "Novelovia is a serial-novel platform for readers, writers, and creators.",
+          "Write your story and find your world.",
         bullets: [
           "Readers read and unlock locked chapters with coins; writers publish serial work and earn a share of every paid chapter.",
           "Writers work with translators, editors, illustrators, and voice actors through the Jobs page. Coin payment is held in escrow until the work is accepted.",

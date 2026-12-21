@@ -15,8 +15,10 @@ test("ID and EN dictionaries have identical key sets", () => {
 });
 
 test("home tab title is localized in both languages", () => {
-  assert.match(dictionaries.id.homeTabTitle, /Novel Berseri/);
-  assert.match(dictionaries.en.homeTabTitle, /Serial Novels/);
+  assert.match(dictionaries.id.homeTabTitle, /Tulis ceritamu dan temukan duniamu/);
+  assert.match(dictionaries.en.homeTabTitle, /Write your story and find your world/);
+  assert.doesNotMatch(dictionaries.id.homeTabTitle, /—/);
+  assert.doesNotMatch(dictionaries.en.homeTabTitle, /—/);
   assert.notEqual(dictionaries.id.homeTabTitle, dictionaries.en.homeTabTitle);
 });
 
