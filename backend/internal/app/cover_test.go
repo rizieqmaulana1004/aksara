@@ -109,6 +109,7 @@ func TestCoverCommissionFlow(t *testing.T) {
 	illustrator2Token, _ := makeIllustrator(t)
 	slug := makeStudioNovel(t, authorToken)
 	fund(t, author["id"].(string), 1000)
+	// Bids stay at/under the tier-0 illustrator rate cap (200).
 	platformBefore := balanceOf(t, platformID)
 
 	// Reader cannot post; author posts with budget 300.
@@ -138,30 +139,30 @@ func TestCoverCommissionFlow(t *testing.T) {
 
 	// No activation: a plain user's first bid auto-grants illustrator.
 	res := do(t, "POST", "/api/v1/cover-jobs/"+jobID+"/bids", plainToken,
-		map[string]any{"price_coins": 260, "message": "saya bisa"})
+		map[string]any{"price_coins": 190, "message": "saya bisa"})
 	if res.status != 201 {
 		t.Fatalf("plain user first bid (auto role): %d %s", res.status, res.raw)
 	}
 	if res := do(t, "POST", "/api/v1/cover-jobs/"+jobID+"/bids", authorToken,
-		map[string]any{"price_coins": 250}); res.status != 403 {
+		map[string]any{"price_coins": 200}); res.status != 403 {
 		t.Fatalf("bid own job: %d, want 403", res.status)
 	}
 	res = do(t, "POST", "/api/v1/cover-jobs/"+jobID+"/bids", illustratorToken,
-		map[string]any{"price_coins": 250, "message": "gaya anime hangat"})
+		map[string]any{"price_coins": 200, "message": "gaya anime hangat"})
 	bid, _ := res.body["bid"].(map[string]any)
 	if res.status != 201 || bid["status"] != "pending" ||
-		bid["price_coins"] != float64(250) ||
+		bid["price_coins"] != float64(200) ||
 		bid["bidder"].(map[string]any)["id"] != illustrator["id"] {
 		t.Fatalf("bid: %d %s", res.status, res.raw)
 	}
 	bidID := bid["id"].(string)
 	res = do(t, "POST", "/api/v1/cover-jobs/"+jobID+"/bids", illustratorToken,
-		map[string]any{"price_coins": 240})
+		map[string]any{"price_coins": 180})
 	if res.status != 409 || res.body["error"] != "already_applied" {
 		t.Fatalf("duplicate bid: %d %s, want 409 already_applied", res.status, res.raw)
 	}
 	if res := do(t, "POST", "/api/v1/cover-jobs/"+jobID+"/bids", illustrator2Token,
-		map[string]any{"price_coins": 200, "message": "lebih murah"}); res.status != 201 {
+		map[string]any{"price_coins": 170, "message": "lebih murah"}); res.status != 201 {
 		t.Fatalf("second bid: %d %s", res.status, res.raw)
 	}
 
@@ -181,7 +182,7 @@ func TestCoverCommissionFlow(t *testing.T) {
 		t.Fatalf("writer bids = %s", res.raw)
 	}
 
-	// Accept: writer only; escrow 250 held from writer.
+	// Accept: writer only; escrow 200 held from writer.
 	acceptPath := "/api/v1/cover-jobs/" + jobID + "/bids/" + bidID + "/accept"
 	if res := do(t, "POST", acceptPath, illustratorToken, map[string]any{}); res.status != 403 {
 		t.Fatalf("illustrator accepts own bid: %d, want 403", res.status)
@@ -190,16 +191,16 @@ func TestCoverCommissionFlow(t *testing.T) {
 	contract, _ := res.body["contract"].(map[string]any)
 	escrow, _ := contract["escrow"].(map[string]any)
 	if res.status != 201 || contract["status"] != "active" ||
-		contract["price_coins"] != float64(250) ||
-		escrow["total"] != float64(250) || escrow["held"] != float64(250) ||
+		contract["price_coins"] != float64(200) ||
+		escrow["total"] != float64(200) || escrow["held"] != float64(200) ||
 		escrow["released"] != float64(0) || escrow["refunded"] != float64(0) ||
 		contract["illustrator"].(map[string]any)["id"] != illustrator["id"] ||
 		contract["delivered_cover_url"] != nil {
 		t.Fatalf("accept bid: %d %s", res.status, res.raw)
 	}
 	contractID := contract["id"].(string)
-	if got := balanceOf(t, author["id"].(string)); got != 750 {
-		t.Fatalf("writer balance after escrow hold = %d, want 750", got)
+	if got := balanceOf(t, author["id"].(string)); got != 800 {
+		t.Fatalf("writer balance after escrow hold = %d, want 800", got)
 	}
 	res = do(t, "GET", "/api/v1/cover-jobs/"+jobID, authorToken, nil)
 	if res.body["job"].(map[string]any)["status"] != "filled" {
@@ -243,7 +244,7 @@ func TestCoverCommissionFlow(t *testing.T) {
 	rejected, _ := res.body["contract"].(map[string]any)
 	if res.status != 200 || rejected["status"] != "active" ||
 		rejected["delivered_cover_url"] != nil ||
-		rejected["escrow"].(map[string]any)["held"] != float64(250) {
+		rejected["escrow"].(map[string]any)["held"] != float64(200) {
 		t.Fatalf("reject delivery: %d %s", res.status, res.raw)
 	}
 	// Accepting with nothing delivered is a state error.
@@ -253,7 +254,7 @@ func TestCoverCommissionFlow(t *testing.T) {
 	}
 
 	// Redeliver v2; writer accepts → cover applied, escrow released
-	// minus 30% fee: illustrator 175, platform 75.
+	// minus 30% fee: illustrator 140, platform 60.
 	res = do(t, "POST", deliverPath, illustratorToken,
 		map[string]any{"cover_url": "https://example.com/cover-v2.jpg"})
 	if res.status != 200 {
@@ -263,16 +264,16 @@ func TestCoverCommissionFlow(t *testing.T) {
 		authorToken, map[string]any{})
 	done, _ := res.body["contract"].(map[string]any)
 	if res.status != 200 || done["status"] != "completed" ||
-		done["escrow"].(map[string]any)["released"] != float64(250) ||
+		done["escrow"].(map[string]any)["released"] != float64(200) ||
 		done["escrow"].(map[string]any)["held"] != float64(0) ||
 		done["novel"].(map[string]any)["cover_url"] != "https://example.com/cover-v2.jpg" {
 		t.Fatalf("accept delivery: %d %s", res.status, res.raw)
 	}
-	if got := balanceOf(t, illustrator["id"].(string)); got != 175 {
-		t.Fatalf("illustrator balance = %d, want 175 (250 - 30%% fee)", got)
+	if got := balanceOf(t, illustrator["id"].(string)); got != 140 {
+		t.Fatalf("illustrator balance = %d, want 140 (200 - 30%% fee)", got)
 	}
-	if got := balanceOf(t, platformID) - platformBefore; got != 75 {
-		t.Fatalf("platform fee = %d, want 75", got)
+	if got := balanceOf(t, platformID) - platformBefore; got != 60 {
+		t.Fatalf("platform fee = %d, want 60", got)
 	}
 	res = do(t, "GET", "/api/v1/novels/"+slug, "", nil)
 	if res.body["novel"].(map[string]any)["cover_url"] != "https://example.com/cover-v2.jpg" {
@@ -283,14 +284,14 @@ func TestCoverCommissionFlow(t *testing.T) {
 		authorToken, map[string]any{}); res.status != 409 {
 		t.Fatalf("double accept: %d, want 409", res.status)
 	}
-	if got := balanceOf(t, illustrator["id"].(string)); got != 175 {
-		t.Fatalf("illustrator balance after double accept = %d, want 175", got)
+	if got := balanceOf(t, illustrator["id"].(string)); got != 140 {
+		t.Fatalf("illustrator balance after double accept = %d, want 140", got)
 	}
 	// Earnings breakdown classifies the release as illustrator income.
 	res = do(t, "GET", "/api/v1/me/earnings/breakdown", illustratorToken, nil)
 	byRole := res.body["breakdown"].(map[string]any)["by_role"].(map[string]any)
-	if byRole["illustrator"] != float64(175) || byRole["translator"] != float64(0) {
-		t.Fatalf("by_role = %v, want illustrator 225", byRole)
+	if byRole["illustrator"] != float64(140) || byRole["translator"] != float64(0) {
+		t.Fatalf("by_role = %v, want illustrator 140", byRole)
 	}
 }
 

@@ -250,13 +250,14 @@ func TestVoiceCounterOfferCompleteReleasesEscrow(t *testing.T) {
 	})
 	jobID := res.body["job"].(map[string]any)["id"].(string)
 
-	// Counter-offer below the stated price; withdraw + re-apply works.
+	// Counter-offer below the stated price (at the tier-0 voice
+	// rate cap of 200); withdraw + re-apply works.
 	res = do(t, "POST", "/api/v1/audiobook/jobs/"+jobID+"/apply",
 		voiceToken, map[string]any{
-			"message": "bisa 400", "proposed_price_coins": 400,
+			"message": "bisa 200", "proposed_price_coins": 200,
 		})
 	app := res.body["application"].(map[string]any)
-	if res.status != 201 || app["proposed_price_coins"] != float64(400) {
+	if res.status != 201 || app["proposed_price_coins"] != float64(200) {
 		t.Fatalf("counter apply: %d %s", res.status, res.raw)
 	}
 	appID := app["id"].(string)
@@ -268,7 +269,7 @@ func TestVoiceCounterOfferCompleteReleasesEscrow(t *testing.T) {
 	}
 	res = do(t, "POST", "/api/v1/audiobook/jobs/"+jobID+"/apply",
 		voiceToken, map[string]any{
-			"message": "tetap 400", "proposed_price_coins": 400,
+			"message": "tetap 200", "proposed_price_coins": 200,
 		})
 	appID = res.body["application"].(map[string]any)["id"].(string)
 	res = do(t, "POST",
@@ -276,12 +277,12 @@ func TestVoiceCounterOfferCompleteReleasesEscrow(t *testing.T) {
 		authorToken, map[string]any{})
 	project := res.body["project"].(map[string]any)
 	projectID := project["id"].(string)
-	if res.status != 201 || project["price_coins"] != float64(400) ||
-		project["escrow_total"] != float64(400) {
+	if res.status != 201 || project["price_coins"] != float64(200) ||
+		project["escrow_total"] != float64(200) {
 		t.Fatalf("accept counter-offer: %d %s", res.status, res.raw)
 	}
-	if got := balanceOf(t, author["id"].(string)); got != 600 {
-		t.Fatalf("author after counter escrow = %d, want 600", got)
+	if got := balanceOf(t, author["id"].(string)); got != 800 {
+		t.Fatalf("author after counter escrow = %d, want 800", got)
 	}
 
 	// Deadline extension: worker requests, writer approves.
@@ -308,22 +309,22 @@ func TestVoiceCounterOfferCompleteReleasesEscrow(t *testing.T) {
 		t.Fatalf("deadline after extension: %s", res.raw)
 	}
 
-	// Completing with held escrow releases it (400 gross, 280 net)
+	// Completing with held escrow releases it (200 gross, 140 net)
 	// instead of stranding the coins.
 	before := balanceOf(t, voice["id"].(string))
 	res = do(t, "POST", "/api/v1/audiobook/projects/"+projectID+"/complete",
 		authorToken, map[string]any{})
 	done := res.body["project"].(map[string]any)
 	if res.status != http.StatusOK || done["status"] != "completed" ||
-		done["escrow_released"] != float64(400) {
+		done["escrow_released"] != float64(200) {
 		t.Fatalf("complete project: %d %s", res.status, res.raw)
 	}
-	if got := balanceOf(t, voice["id"].(string)) - before; got != 280 {
-		t.Fatalf("voice complete release = %d, want 280", got)
+	if got := balanceOf(t, voice["id"].(string)) - before; got != 140 {
+		t.Fatalf("voice complete release = %d, want 140", got)
 	}
 	// Stats count the earnings.
 	res = do(t, "GET", "/api/v1/me/voice/stats", voiceToken, nil)
-	if res.body["stats"].(map[string]any)["earnings_coins"] != float64(280) {
+	if res.body["stats"].(map[string]any)["earnings_coins"] != float64(140) {
 		t.Fatalf("voice stats: %s", res.raw)
 	}
 }
