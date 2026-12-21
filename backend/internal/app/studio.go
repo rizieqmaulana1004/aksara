@@ -231,6 +231,48 @@ func (s *server) studioNovel(w http.ResponseWriter, r *http.Request, u user, slu
 	return novelID, false, true
 }
 
+// guestNovelDetail returns the read-only novel detail shown in the
+// guest editor room sidebar (Detail Novel). Same studio authz as the
+// chapter list (owner/staff or actively contracted editor), so a
+// private/unpublished or 18+ novel under contract is still readable
+// by its editor — the public detail route would 404/403 it. Only
+// descriptive fields leave the server: no earnings, no fanfic
+// license terms, no share card.
+func (s *server) guestNovelDetail(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	slug := chi.URLParam(r, "slug")
+	if _, _, ok := s.studioNovel(w, r, u, slug); !ok {
+		return
+	}
+	n, err := s.novelBySlug(r, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"novel": map[string]any{
+		"id":             n.ID,
+		"slug":           n.Slug,
+		"title":          n.Title,
+		"author_name":    n.Author.DisplayName,
+		"genre":          n.Genre,
+		"language":       n.Language,
+		"country":        n.Country,
+		"tags":           n.Tags,
+		"synopsis":       n.Synopsis,
+		"cover_url":      n.CoverURL,
+		"status":         n.Status,
+		"is_public":      n.IsPublic,
+		"is_adult":       n.IsAdult,
+		"total_chapters": n.TotalChapters,
+		"created_at":     n.CreatedAt,
+		"updated_at":     n.UpdatedAt,
+	}})
+}
+
 // myAuthorChapters lists ALL chapters of the novel, drafts included —
 // studio view, never public.
 func (s *server) myAuthorChapters(w http.ResponseWriter, r *http.Request) {

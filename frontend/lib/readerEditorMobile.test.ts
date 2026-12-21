@@ -207,7 +207,12 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   // Rizieq 2026-12-18: dropdown tertutup posisinya di bawah, di
   // atas tombol kembali; dibuka dia naik. Chapter list keeps its
   // own scroll area above the pinned bottom groups.
-  const panelAt = editor.indexOf("aks-drawer-panel absolute");
+  // Anchor at the writer drawer itself — the guest editor room
+  // sidebar (2026-12-21) also uses aks-drawer-panel, earlier in file.
+  const panelAt = editor.indexOf(
+    "aks-drawer-panel absolute",
+    editor.indexOf("Overlay chapter sidebar"),
+  );
   const scrollAt = editor.indexOf("data-drawer-scroll", panelAt);
   const bottomAt = editor.indexOf("data-drawer-bottom-groups", panelAt);
   // Chapter order scrolls in its OWN container (Rizieq 2026-12-18):

@@ -474,6 +474,27 @@ export function buildQueue(
   });
 }
 
+/**
+ * Chapter a contract book card opens directly (Rizieq, 2026-12-21:
+ * review buku ribet, harusnya langsung masuk). The book's top queue
+ * chapter wins (revision/overdue/deadline/pending first, same order
+ * as buildQueue); a book with an empty queue (completed/cancelled
+ * contract) falls back to its first contract chapter. Null only
+ * when the contract has no chapters at all.
+ */
+export function guestRoomEntryChapter(
+  book: QueueBook,
+  localDeadlines: Record<string, string> = {},
+  now: Date = new Date(),
+): QueueChapter | null {
+  const queued = buildQueue([book], localDeadlines, now)[0]?.chapter;
+  if (queued) return queued;
+  const scoped = [...scopedQueueChapters(book)].sort(
+    (a, b) => a.number - b.number,
+  );
+  return scoped[0] ?? null;
+}
+
 export function bookProgress(book: QueueBook): {
   accepted: number;
   delivered: number;

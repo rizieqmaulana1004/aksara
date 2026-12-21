@@ -31,6 +31,7 @@ import {
   EMPTY_JOB_STATS,
   buildQueue,
   fetchEditorQueue,
+  guestRoomEntryChapter,
   jobAcceptanceRate,
   scopedQueueChapters,
   sumJobTotals,
@@ -714,6 +715,112 @@ export function EditorStudioClient({
     router.push(guestRoomHref(target, chapter));
   };
 
+  // Klik kartu buku = langsung masuk (Rizieq, 2026-12-21: review
+  // buku ribet, harusnya langsung masuk). Editor mendarat di ruang
+  // editor tamu bab antrean teratas bukunya (atau bab pertama),
+  // tanpa langkah pilih buku -> pilih bab lagi. Penerjemah tetap
+  // ke ruang kerjanya; buku tanpa bab ke daftar bab (empty state).
+  const bookEntryChapter = (target: EditorDashboardBook) =>
+    guestRoomEntryChapter(target, deadlines, new Date());
+  const openBook = (target: EditorDashboardBook) => {
+    const chapter = bookEntryChapter(target);
+    if (target.role === "editor" && chapter) {
+      openGuestRoom(target, chapter);
+      return;
+    }
+    setSelectedContract(target.contractId);
+    setSection("workspace");
+    setWorkspaceTab("chapters");
+  };
+
+  // Kartu buku kontrak simple elegan, info ringkas: judul, penulis
+  // · bab · menunggu, satu baris tenggat/progres, CTA masuk.
+  // Detail kontrak hidup di Kontrak, bukan di kartu.
+  const contractBookCard = (b: EditorDashboardBook, extraMeta?: string) => {
+    const chapter = bookEntryChapter(b);
+    const progress = reviewProgress({
+      total: b.stats.proposed,
+      reviewed: b.stats.accepted + b.stats.rejected + b.stats.orphaned,
+    });
+    const metaLine =
+      extraMeta ??
+      [
+        b.deadlineAt
+          ? `${t["estudio.deadline"]} ${formatDate(b.deadlineAt, lang)}`
+          : null,
+        b.stats.proposed > 0
+          ? `${t.editorReviewLabel} ${progress.percent}%`
+          : null,
+        b.earningsCoins > 0
+          ? `${formatCount(b.earningsCoins, lang)} ${t.coins}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    const inner = (
+      <>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge
+            label={b.role === "translator" ? L("Penerjemah", "Translator") : "Editor"}
+            tone="ice"
+          />
+          <StatusBadge
+            label={contractStatusLabel(t, b.status as ContractStatus)}
+            tone={contractStatusTone(b.status as ContractStatus)}
+          />
+          {b.pendingSuggestions > 0 && (
+            <span className="aks-badge bg-[#fde047] text-navy-deeper">
+              {`${b.pendingSuggestions} ${t.editorPendingLabel}`}
+            </span>
+          )}
+          <span aria-hidden="true" className="ml-auto text-lg leading-none text-ink/35 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/35 dark:group-hover:text-ice-bright">
+            ›
+          </span>
+        </span>
+        <span className="mt-2.5 block truncate font-reader text-[19px] font-bold leading-snug text-ink dark:text-white">
+          {b.novel.title}
+        </span>
+        <span className="aks-meta mt-1 block truncate">
+          {`${b.writer.displayName} · ${scopedQueueChapters(b).length} ${L("bab", "chapters")}`}
+          {b.sourceNovel
+            ? ` · ← ${b.sourceNovel.title}`
+            : ""}
+        </span>
+        {metaLine && (
+          <span className="aks-meta mt-1 block tabular-nums">{metaLine}</span>
+        )}
+        <span className="mt-3 block text-sm font-bold text-ice-deep dark:text-ice-bright">
+          {b.role === "editor" && chapter
+            ? `${L("Masuk Ruang Editor", "Enter Editor Room")} · ${L("Bab", "Chapter")} ${chapter.number} ›`
+            : b.role === "editor"
+              ? `${L("Lihat Bab Kontrak", "View Contract Chapters")} ›`
+              : `${L("Buka Ruang Kerja", "Open Workspace")} ›`}
+        </span>
+      </>
+    );
+    const className =
+      "aks-card aks-card-pad group block text-left transition duration-200 hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 active:scale-[0.99] dark:hover:bg-white/[0.04]";
+    return b.role === "editor" && chapter ? (
+      <PendingLink
+        key={b.contractId}
+        href={guestRoomHref(b, chapter)}
+        aria-label={`${L("Masuk Ruang Editor", "Enter Editor Room")}: ${b.novel.title}`}
+        className={className}
+      >
+        {inner}
+      </PendingLink>
+    ) : (
+      <button
+        key={b.contractId}
+        type="button"
+        onClick={() => openBook(b)}
+        className={`${className} w-full`}
+      >
+        {inner}
+      </button>
+    );
+  };
+
   const openSuggestionMode = async (
     target: EditorDashboardBook,
     chapter: EditorDashboardChapter,
@@ -729,8 +836,8 @@ export function EditorStudioClient({
     if (body === null) {
       setNotice(
         L(
-          "Teks bab tidak bisa dimuat untuk peranmu (penerjemah: bab terjemahan harus terbit & tidak terkunci, atau minta penulis membuka akses).",
-          "Chapter text is not loadable for your role (translator: the translated chapter must be published & unlocked, or ask the author for access).",
+          "Teks bab tidak bisa dimuat. Minta penulis membuka akses.",
+          "Chapter text unavailable. Ask the writer for access.",
         ),
       );
       return;
@@ -758,8 +865,8 @@ export function EditorStudioClient({
     if (body === null) {
       setNotice(
         L(
-          "Teks bab tidak bisa dimuat untuk peranmu — minta penulis membuka akses kontrak.",
-          "Chapter text is not loadable for your role — ask the writer to open contract access.",
+          "Teks bab tidak bisa dimuat. Minta penulis membuka akses.",
+          "Chapter text unavailable. Ask the writer for access.",
         ),
       );
       return;
@@ -790,8 +897,8 @@ export function EditorStudioClient({
       setGuideSource("server");
       setNotice(
         L(
-          "Style guide tersimpan sebagai dokumen privat “Style Guide” di novel ini.",
-          "Style guide saved as the private “Style Guide” document on this novel.",
+          "Tersimpan di novel ini.",
+          "Saved on this novel.",
         ),
       );
     } catch (err) {
@@ -803,12 +910,12 @@ export function EditorStudioClient({
       setNotice(
         err instanceof ApiError && err.status === 403
           ? L(
-              "Dokumen novel hanya bisa ditulis penulis — style guide disimpan lokal di perangkat ini saja.",
-              "Novel documents are author-writable only — the style guide is saved locally on this device.",
+              "Tersimpan lokal.",
+              "Saved locally.",
             )
           : L(
-              "Simpan ke server gagal — style guide disimpan lokal di perangkat ini.",
-              "Server save failed — the style guide is saved locally on this device.",
+              "Gagal ke server · tersimpan lokal.",
+              "Server save failed · saved locally.",
             ),
       );
     } finally {
@@ -1315,12 +1422,12 @@ export function EditorStudioClient({
       subtitle={
         roleFilter === "translator"
           ? L(
-              "Novel terjemahan kontrakmu, antrean tinjauan, saran per kalimat (stabilo), dan penghasilan penerjemahmu.",
-              "Your contracted translated novels, review queue, per-sentence suggestions (highlights), and translator earnings.",
+              "Naskah kontrak · antrean · penghasilan",
+              "Contracted manuscripts · queue · earnings",
             )
           : L(
-              "Mode tamu: lihat naskah kontrak, sarankan ubah per kalimat (stabilo) + komentar. Penulis yang memutuskan.",
-              "Guest mode: read contracted manuscripts, suggest per-sentence changes (highlights) + comments. The writer decides.",
+              "Mode tamu · saran + komentar",
+              "Guest mode · suggestions + comments",
             )
       }
       primaryAction={{
@@ -1414,8 +1521,8 @@ export function EditorStudioClient({
               <h2 className="aks-section-title">{L("Statistik Pendapatan", "Earnings Statistics")}</h2>
               <p className="aks-meta mt-1 font-semibold">
                 {L(
-                  "Statistik berdasarkan waktu: pendapatan 30 hari terakhir.",
-                  "Statistics by time: earnings over the last 30 days.",
+                  "30 hari terakhir",
+                  "Last 30 days",
                 )}
               </p>
               <div
@@ -1458,8 +1565,8 @@ export function EditorStudioClient({
               <h2 className="aks-section-title mt-10">{L("Statistik Tawaran & Penerimaan Job", "Job Offer & Acceptance Statistics")}</h2>
               <p className="aks-meta mt-1 font-semibold">
                 {L(
-                  "Statistik berdasarkan waktu: tawaran job 30 hari terakhir.",
-                  "Statistics by time: job offers over the last 30 days.",
+                  "30 hari terakhir",
+                  "Last 30 days",
                 )}
               </p>
               <div
@@ -1509,44 +1616,28 @@ export function EditorStudioClient({
               <h2 className="aks-section-title">{L("Analisis Pendapatan", "Earnings Analysis")}</h2>
               <p className="aks-meta mt-1 font-semibold">
                 {L(
-                  "Analisis berdasarkan karya: pendapatan dari tiap naskah kontrak.",
-                  "Analysis by work: earnings from each contracted manuscript.",
+                  "Per karya",
+                  "By work",
                 )}
               </p>
               <div className="aks-stagger aks-stagger-in mt-4 grid gap-3 md:grid-cols-2">
                 {homeBooks.length === 0 ? (
                   <p className="aks-meta">{L("Belum ada naskah kontrak.", "No contracted manuscripts yet.")}</p>
                 ) : (
-                  homeBooks.map((b) => (
-                    <button
-                      key={b.contractId}
-                      type="button"
-                      onClick={() => {
-                        setSelectedContract(b.contractId);
-                        setSection("workspace");
-                        setWorkspaceTab("chapters");
-                      }}
-                      className="aks-card aks-card-pad text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
-                    >
-                      <span className="block truncate font-reader text-[18px] font-bold text-ink dark:text-white">
-                        {b.novel.title}
-                      </span>
-                      <span className="aks-meta mt-1 block">
-                        {`${t.mpWriter}: ${b.writer.displayName} · ${scopedQueueChapters(b).length} ${L("bab", "chapters")} · ${contractStatusLabel(t, b.status as ContractStatus)}`}
-                      </span>
-                      <span className="aks-meta mt-2 block tabular-nums">
-                        {`${L("Pendapatan dari karya ini", "Earnings from this work")}: ${formatCount(b.earningsCoins, lang)} ${t.coins}`}
-                      </span>
-                    </button>
-                  ))
+                  homeBooks.map((b) =>
+                    contractBookCard(
+                      b,
+                      `${L("Pendapatan dari karya ini", "Earnings from this work")}: ${formatCount(b.earningsCoins, lang)} ${t.coins}`,
+                    ),
+                  )
                 )}
               </div>
 
               <h2 className="aks-section-title mt-10">{L("Analisis Tawaran & Job", "Job Offer Analysis")}</h2>
               <p className="aks-meta mt-1 font-semibold">
                 {L(
-                  "Analisis berdasarkan karya: tawaran dan penerimaan job tiap karya.",
-                  "Analysis by work: job offers and acceptance for each work.",
+                  "Per karya",
+                  "By work",
                 )}
               </p>
               <div className="aks-stagger aks-stagger-in mt-4 grid gap-3 md:grid-cols-2">
@@ -1575,11 +1666,7 @@ export function EditorStudioClient({
                       <button
                         key={`${w.role}-${w.novel.id}`}
                         type="button"
-                        onClick={() => {
-                          setSelectedContract(match.contractId);
-                          setSection("workspace");
-                          setWorkspaceTab("chapters");
-                        }}
+                        onClick={() => openBook(match)}
                         className="aks-card aks-card-pad text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
                       >
                         {inner}
@@ -1633,14 +1720,14 @@ export function EditorStudioClient({
                 </div>
                 <p className="aks-meta mt-1 max-w-2xl">
                   {L(
-                    "Lihat naskah, tandai kalimat, sarankan ubah atau komentar. Penulis yang menerima atau menolak — kamu tidak mengubah teks langsung.",
-                    "Read the manuscript, highlight a sentence, suggest a change or comment. The writer accepts or rejects — you never edit the text directly.",
+                    "Tandai teks · saran · komentar",
+                    "Highlight · suggest · comment",
                   )}
                 </p>
                 <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
                   {[
                     {
-                      label: L("Antrean naskah", "Manuscript queue"),
+                      label: L("Antrean", "Queue"),
                       value: formatCount(queueItems.length, lang),
                       hint: L("bab kontrak", "contract chapters"),
                       onClick: () => setQueueTab("queue"),
@@ -1652,7 +1739,7 @@ export function EditorStudioClient({
                       onClick: () => setQueueTab("books"),
                     },
                     {
-                      label: L("Saran diterima / ditolak", "Accepted / rejected"),
+                      label: L("Diterima / ditolak", "Accepted / rejected"),
                       value: `${homeStats.accepted} / ${homeStats.rejected}`,
                       hint:
                         acceptanceRate === null
@@ -1694,8 +1781,8 @@ export function EditorStudioClient({
                     className="aks-meta mt-4 block min-h-[44px] text-left font-semibold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
                   >
                     {L(
-                      `${awaitingChapters.length} bab menunggu keputusan penulis atas saranmu.`,
-                      `${awaitingChapters.length} chapter(s) awaiting the writer's decision on your suggestions.`,
+                      `${awaitingChapters.length} bab menunggu penulis.`,
+                      `${awaitingChapters.length} chapter(s) awaiting the writer.`,
                     )}
                   </button>
                 )}
@@ -1712,25 +1799,7 @@ export function EditorStudioClient({
                 </div>
                 {activeContracts.length > 0 && (
                   <div className="aks-stagger aks-stagger-in mt-6 grid gap-3 md:grid-cols-2">
-                    {activeContracts.slice(0, 4).map((b) => (
-                      <button
-                        key={b.contractId}
-                        type="button"
-                        onClick={() => {
-                          setSelectedContract(b.contractId);
-                          setSection("workspace");
-                          setWorkspaceTab("chapters");
-                        }}
-                        className="aks-card aks-card-pad text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
-                      >
-                        <span className="block truncate font-reader text-[18px] font-bold text-ink dark:text-white">
-                          {b.novel.title}
-                        </span>
-                        <span className="aks-meta mt-1 block">
-                          {`${t.mpWriter}: ${b.writer.displayName} · ${scopedQueueChapters(b).length} ${L("bab", "chapters")}${b.pendingSuggestions > 0 ? ` · ${b.pendingSuggestions} ${t.editorPendingLabel}` : ""}`}
-                        </span>
-                      </button>
-                    ))}
+                    {activeContracts.slice(0, 4).map((b) => contractBookCard(b))}
                   </div>
                 )}
               </div>
@@ -1783,8 +1852,8 @@ export function EditorStudioClient({
             className="mt-5 !border-t-0 !pt-0"
             title={L("Buku Kontrak", "Contract Books")}
             subtitle={L(
-              "Pilih buku untuk antrean, pemeriksa, dan panduan gaya. Penerjemah bekerja di novel terjemahan.",
-              "Pick a book for its queue, checkers, and style guide. Translators work on the translated novel.",
+              "Klik buku = langsung masuk",
+              "Click a book to enter directly",
             )}
           >
             {books.length === 0 ? (
@@ -1797,12 +1866,12 @@ export function EditorStudioClient({
                 hint={
                   roleFilter === "translator"
                     ? L(
-                        "Kontrak muncul di sini setelah penulis menerima tawaranmu untuk lowongan terjemahan. Cari lowongan terjemahan di marketplace, ajukan tawaran, dan setelah diterima novel terjemahannya otomatis masuk ke studio ini. Peran penerjemah aktif dari aktivitas — tidak perlu aktivasi manual.",
-                        "Contracts appear here after a writer accepts your bid on a translation job. Find translation jobs in the marketplace, place a bid, and once accepted the translated novel lands in this studio automatically. The translator role activates from activity — no manual activation needed.",
+                        "Menang tawaran = kontrak masuk sini.",
+                        "Win a bid and the contract lands here.",
                       )
                     : L(
-                        "Kontrak muncul di sini setelah penulis menerima tawaranmu untuk lowongan editor atau terjemahan. Cari lowongan di marketplace, ajukan tawaran, dan setelah diterima bukunya otomatis masuk ke studio ini. Peran editor/penerjemah aktif dari aktivitas — tidak perlu aktivasi manual.",
-                        "Contracts appear here after a writer accepts your bid on an editor or translation job. Find jobs in the marketplace, place a bid, and once accepted the book lands in this studio automatically. Editor/translator roles activate from activity — no manual activation needed.",
+                        "Menang tawaran = buku masuk sini.",
+                        "Win a bid and the book lands here.",
                       )
                 }
                 action={
@@ -1817,59 +1886,8 @@ export function EditorStudioClient({
                 }
               />
             ) : (
-              <div className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                {books.map((b) => {
-                  const progress = reviewProgress({
-                    total: b.stats.proposed,
-                    reviewed: b.stats.accepted + b.stats.rejected + b.stats.orphaned,
-                  });
-                  return (
-                    <button
-                      key={b.contractId}
-                      type="button"
-                      onClick={() => {
-                        setSelectedContract(b.contractId);
-                        setSection("workspace");
-                        setWorkspaceTab("chapters");
-                      }}
-                      aria-pressed={book?.contractId === b.contractId}
-                      className={`w-full border-l-[3px] py-4 pl-3 pr-1 text-left transition ${
-                        book?.contractId === b.contractId
-                          ? "border-ice-calm bg-ice-soft/50 dark:border-ice dark:bg-ice/10"
-                          : "border-transparent hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
-                      }`}
-                    >
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <StatusBadge label={b.role === "translator" ? L("Penerjemah", "Translator") : "Editor"} tone="ice" />
-                        <StatusBadge label={contractStatusLabel(t, b.status as ContractStatus)} tone={contractStatusTone(b.status as ContractStatus)} />
-                        {b.pendingSuggestions > 0 && (
-                          <span className="aks-badge bg-[#fde047] text-navy-deeper">
-                            {`${b.pendingSuggestions} ${t.editorPendingLabel}`}
-                          </span>
-                        )}
-                      </span>
-                      <span className="mt-2 block font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
-                        {b.novel.title}
-                      </span>
-                      {b.sourceNovel && (
-                        <span className="aks-meta block font-semibold">
-                          {`← ${b.sourceNovel.title} (${languageName(b.sourceNovel.language, lang)})`}
-                        </span>
-                      )}
-                      <span className="aks-meta mt-1 block">
-                        {`${t.mpWriter}: ${b.writer.displayName} · ${scopedQueueChapters(b).length} ${L("bab kontrak", "contract chapters")} · ${L("penghasilan", "earned")} ${formatCount(b.earningsCoins, lang)} ${t.coins}`}
-                      </span>
-                      <span className="aks-meta mt-1 block">{termsLine(b)}</span>
-                      <span className="aks-meta mt-1 block tabular-nums">
-                        {`Escrow: ${formatCount(b.terms.escrow.held, lang)} ${L("ditahan", "held")} / ${formatCount(b.terms.escrow.total, lang)} ${t.coins} · ${L("sejak", "since")} ${formatDate(b.terms.startedAt, lang)}${b.terms.endedAt ? ` – ${formatDate(b.terms.endedAt, lang)}` : ""} · ${t.editorReviewLabel} ${progress.percent}%`}
-                        {b.deadlineAt
-                          ? ` · ${t["estudio.deadline"]} ${formatDate(b.deadlineAt, lang)}`
-                          : ""}
-                        {` · ${t["estudio.revisions"]} ${b.revisionsUsed}/${b.revisionsIncluded}`}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="aks-stagger aks-stagger-in grid gap-3 md:grid-cols-2">
+                {books.map((b) => contractBookCard(b))}
               </div>
             )}
           </StudioSection>
@@ -1880,7 +1898,7 @@ export function EditorStudioClient({
             <StudioTabPanel idPrefix="editor-queue" tabKey="awaiting" active={effectiveQueueTab}>
             <StudioSection
               title={L("Bab Menunggu Tinjauan", "Chapters Awaiting Review")}
-              subtitle={L("Bab dengan saran/komentar menunggu, terbanyak dulu.", "Chapters with pending suggestions/comments, most first.")}
+              subtitle={L("Terbanyak dulu.", "Most pending first.")}
             >
               <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                 {awaiting.slice(0, 20).map(({ book: b, chapter: c }, awaitingIndex) => (
@@ -1919,8 +1937,8 @@ export function EditorStudioClient({
               {book.role === "editor" && (
                 <p className="aks-page-in mt-4 rounded-full border border-ice-calm/40 bg-ice-soft/60 px-4 py-2 text-sm font-semibold text-ice-deep backdrop-blur dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright">
                   {L(
-                    "Mode tamu — lihat + sarankan ubah/komentar saja. Tidak bisa edit langsung, terbit, atau ubah harga.",
-                    "Guest mode — read + suggest/comment only. No direct editing, publishing, or pricing.",
+                    "Mode tamu · saran + komentar saja",
+                    "Guest mode · suggestions + comments only",
                   )}
                 </p>
               )}
@@ -1952,8 +1970,8 @@ export function EditorStudioClient({
               <StudioSection
                 title={`${L("Bab & Antrean Tenggat", "Chapters & Deadline Queue")} — ${book.sourceNovel?.title ?? book.novel.title}`}
                 subtitle={L(
-                  "Tenggat lokal per bab (tersimpan di perangkat ini) mengurutkan antrean: lewat tenggat dulu. Jadwal terbit server dipakai bila ada.",
-                  "A local per-chapter deadline (stored on this device) orders the queue: overdue first. Server publish schedules are used when present.",
+                  "Lewat tenggat dulu.",
+                  "Overdue first.",
                 )}
                 actions={
                   <button type="button" onClick={() => void loadBodies()} disabled={bodiesState === "loading"} className={secondaryButtonClass}>
@@ -1961,7 +1979,7 @@ export function EditorStudioClient({
                       ? L("Memuat teks…", "Loading text…")
                       : bodies.length > 0
                         ? L(`Teks termuat: ${bodies.length} bab — muat ulang`, `Text loaded: ${bodies.length} chapters — reload`)
-                        : L("Muat teks bab untuk pemeriksa", "Load chapter text for checkers")}
+                        : L("Muat teks", "Load text")}
                   </button>
                 }
               >
@@ -1969,8 +1987,8 @@ export function EditorStudioClient({
                   <EmptyState
                     title={L("Belum ada bab dalam kontrak ini", "No chapters in this contract yet")}
                     hint={L(
-                      "Bab kontrak muncul setelah penulis menerbitkan bab sumber yang dikontrakkan.",
-                      "Contract chapters appear once the writer publishes the contracted source chapters.",
+                      "Menunggu bab terbit.",
+                      "Waiting for published chapters.",
                     )}
                   />
                 ) : (
@@ -2102,7 +2120,7 @@ export function EditorStudioClient({
                   { key: "checkers", label: L("Pemeriksa", "Checkers") },
                   {
                     key: "termbase",
-                    label: L("Glosarium Istilah & Panduan Gaya", "Termbase & Style Guide"),
+                    label: L("Glosarium & Gaya", "Glossary & Style"),
                   },
                   { key: "search", label: L("Cari & Kamus", "Search & Dictionary") },
                 ]}
@@ -2117,14 +2135,14 @@ export function EditorStudioClient({
               <StudioSection
                 title={L("Proyeksi Penghasilan", "Earnings Forecast")}
                 subtitle={L(
-                  "Estimasi dari syarat kontrak buku terpilih + asumsimu — bukan janji pembayaran. Escrow ditahan dihitung sebagai pembayaran tetap.",
-                  "An estimate from the selected book's terms + your assumptions — not a payout promise. Held escrow counts as a fixed payment.",
+                  "Estimasi · bukan janji.",
+                  "Estimate · not a promise.",
                 )}
               >
                 <div className="grid gap-3 sm:grid-cols-3">
                   {(
                     [
-                      [L("Proyeksi pembukaan bab (dasar)", "Projected unlocks (base)"), forecastUnlocks, setForecastUnlocks],
+                      [L("Pembukaan bab", "Unlocks"), forecastUnlocks, setForecastUnlocks],
                       [L("Harga buka bab (koin)", "Unlock price (coins)"), forecastPrice, setForecastPrice],
                       [L("Bulan retainer", "Retainer months"), forecastMonths, setForecastMonths],
                     ] as [string, number, (n: number) => void][]
@@ -2173,8 +2191,8 @@ export function EditorStudioClient({
                 <StudioSection
                   title={`${L("Daftar Periksa Tinjauan", "Review Checklist")} — ${book.chapters.find((c) => c.id === checklistChapterId)?.number ?? ""}. ${book.chapters.find((c) => c.id === checklistChapterId)?.title ?? ""}`}
                   subtitle={L(
-                    "Tersimpan lokal per bab di perangkat ini.",
-                    "Stored locally per chapter on this device.",
+                    "Tersimpan lokal.",
+                    "Stored locally.",
                   )}
                   actions={
                     <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
@@ -2232,7 +2250,7 @@ export function EditorStudioClient({
                 title={L("Pemeriksa Naskah", "Manuscript Checkers")}
                 subtitle={
                   bodies.length === 0
-                    ? L("Muat teks bab dulu dari antrean tenggat untuk menjalankan pemeriksa.", "Load the chapter text from the deadline queue first to run the checks.")
+                    ? L("Muat teks dulu.", "Load the text first.")
                     : L(`Konsistensi Kata/Tokoh, tanda baca dialog, keterbacaan, dan ejaan style guide di ${bodies.length} bab.`, `Kata/Tokoh consistency, dialogue punctuation, readability, and style-guide spelling across ${bodies.length} chapters.`)
                 }
               >
@@ -2314,8 +2332,8 @@ export function EditorStudioClient({
                 title={`Style Guide — ${book.novel.title}`}
                 subtitle={
                   guideSource === "server"
-                    ? L("Dokumen privat “Style Guide” (JSON) di novel ini; glosarium dicerminkan dari Kata, suara tokoh dari Tokoh.", "The private “Style Guide” document (JSON) on this novel; glossary mirrors Kata, voice notes come from Tokoh.")
-                    : L("Belum ada dokumen server / akses tulis terbatas — salinan lokal di perangkat ini. Glosarium dicerminkan dari Kata, suara tokoh dari Tokoh.", "No server document yet / write access limited — a local copy on this device. Glossary mirrors Kata, voice notes come from Tokoh.")
+                    ? L("Di novel ini.", "On this novel.")
+                    : L("Salinan lokal.", "Local copy.")
                 }
                 actions={
                   <button type="button" disabled={!guide || guideBusy} onClick={() => void saveGuide()} className={primaryButtonClass}>
@@ -2348,7 +2366,7 @@ export function EditorStudioClient({
                           </li>
                         ))}
                         {guide.spellingChoices.length === 0 && (
-                          <li className="aks-meta px-1 py-2.5 font-semibold">{L("Belum ada — tambah di bawah, mis. “di mana” ≠ “dimana”.", "None yet — add below, e.g. “di mana” ≠ “dimana”.")}</li>
+                          <li className="aks-meta px-1 py-2.5 font-semibold">{L("Belum ada.", "None yet.")}</li>
                         )}
                       </ul>
                       <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -2478,8 +2496,8 @@ export function EditorStudioClient({
                 <StudioSection
                   title={L("Kamus Pribadi", "Personal Dictionary")}
                   subtitle={L(
-                    "Kata yang kamu ajarkan (nama/istilah ciptaan), tersimpan lokal. Kandidat = kata sering muncul yang belum dikenal kamus/glosarium.",
-                    "Words you teach it (names/invented terms), stored locally. Candidates = frequent words unknown to dictionary/glossary.",
+                    "Tersimpan lokal.",
+                    "Stored locally.",
                   )}
                 >
                   <div className="flex gap-2">
@@ -2565,8 +2583,8 @@ export function EditorStudioClient({
                 : L("Portofolio & Contoh Edit", "Portfolio & Sample Edit")
             }
             subtitle={L(
-              "Tersimpan di akunmu dan tersinkron antar perangkat. Untuk tampil ke penulis, isi Profil Publik di bawah.",
-              "Saved to your account and synced across devices. To appear to writers, fill in the Public Profile above.",
+              "Tersinkron antar perangkat.",
+              "Synced across devices.",
             )}
             actions={
               <button
@@ -2671,17 +2689,6 @@ export function EditorStudioClient({
         <h2 className="aks-section-title">
           {L("Lowongan & Kontrak", "Jobs & Contracts")}
         </h2>
-        <p className="aks-meta mt-1 max-w-2xl">
-          {roleFilter === "translator"
-            ? L(
-                "Lowongan terjemahan terbuka di Pekerjaan; kontrak yang kamu menangkan masuk ke Antrean.",
-                "Open translation jobs are listed under Jobs; contracts you win appear in your queue.",
-              )
-            : L(
-                "Lowongan editor terbuka di Pekerjaan; kontrak yang kamu menangkan masuk ke Antrean.",
-                "Open editor jobs are listed under Jobs; contracts you win appear in your queue.",
-              )}
-        </p>
         <div className="mt-5 flex flex-wrap gap-2">
           <PendingLink href="/marketplace" className={primaryButtonClass}>
             {L("Cari Lowongan", "Find Jobs")}
@@ -2692,31 +2699,7 @@ export function EditorStudioClient({
         </div>
         {dashboard && activeContracts.length > 0 && (
           <div className="aks-stagger aks-stagger-in mt-6 grid gap-3 md:grid-cols-2">
-            {activeContracts.map((b) => (
-              <button
-                key={b.contractId}
-                type="button"
-                onClick={() => {
-                  setSelectedContract(b.contractId);
-                  setSection("workspace");
-                  setWorkspaceTab("chapters");
-                }}
-                className="aks-card aks-card-pad text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
-              >
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <StatusBadge label={contractStatusLabel(t, b.status as ContractStatus)} tone={contractStatusTone(b.status as ContractStatus)} />
-                  {b.deadlineAt && (
-                    <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                      {`${t["estudio.deadline"]} ${formatDate(b.deadlineAt, lang)}`}
-                    </span>
-                  )}
-                </span>
-                <span className="mt-2 block truncate font-reader text-[18px] font-bold text-ink dark:text-white">
-                  {b.novel.title}
-                </span>
-                <span className="aks-meta mt-1 block">{termsLine(b)}</span>
-              </button>
-            ))}
+            {activeContracts.map((b) => contractBookCard(b))}
           </div>
         )}
       </div>

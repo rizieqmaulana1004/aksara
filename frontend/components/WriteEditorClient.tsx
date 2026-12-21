@@ -199,6 +199,7 @@ import {
   inlineFormatMode,
   nextInlineFormatMode,
 } from "@/lib/inlineFormat";
+import { NovelCover } from "@/components/NovelCover";
 import { SuggestionModePanel } from "@/components/SuggestionModePanel";
 import type { GeneratedName } from "@/lib/nameGenerator";
 import { AuthorInsightsPanel } from "@/components/AuthorInsightsPanel";
@@ -219,7 +220,7 @@ import {
   stripChapterTitlePrefix,
   type BlockKind,
 } from "@/lib/formatChapter";
-import { useI18n, type Dict } from "@/lib/i18n";
+import { genreLabel, novelStatusLabel, useI18n, type Dict } from "@/lib/i18n";
 import {
   BIBLE_KINDS,
   DOCUMENT_KINDS,
@@ -232,6 +233,7 @@ import {
   fetchBible,
   fetchDocument,
   fetchDocuments,
+  fetchGuestNovelDetail,
   fetchMyNovels,
   fetchStudioChapter,
   fetchStudioChapters,
@@ -243,6 +245,7 @@ import {
   type BibleEntry,
   type BibleKind,
   type DocumentKind,
+  type GuestNovelDetail,
   type NovelDocument,
   type StudioChapter,
   type StudioChapterMeta,
@@ -1015,6 +1018,645 @@ function DrawerRow({
         )}
       </button>
     </li>
+  );
+}
+
+type GuestRoomSection = "review" | "detail" | "outline" | "structure";
+
+/**
+ * Ruang editor tamu (Rizieq, 2026-12-21): kerangka mirip studio
+ * penulis — sidebar berisi Detail Novel, Outline, Struktur Konflik,
+ * dan daftar Bab; area review (saran/komentar stabilo) full layar
+ * di sisanya biar nyaman. HP sidebar jadi drawer geser. Editor
+ * tetap mode tamu: tandai teks, komentar, saran — tidak bisa edit
+ * bab/publish/harga/hapus, dan Detail/Outline/Struktur hanya lihat
+ * (backend documents/bible read-only untuk editor kontrak, detail
+ * lewat guest-detail studio-scoped).
+ */
+function GuestEditorRoom({
+  slug,
+  fallbackTitle,
+  guestChapter,
+  guestChapters,
+  currentUserId,
+}: {
+  slug: string;
+  fallbackTitle: string;
+  guestChapter: StudioChapter | null;
+  guestChapters: StudioChapterMeta[];
+  currentUserId: string;
+}) {
+  const { t, lang } = useI18n();
+  const cs = comfortStrings(lang);
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  const [section, setSection] = useState<GuestRoomSection>("review");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [detail, setDetail] = useState<GuestNovelDetail | null>(null);
+  const [detailState, setDetailState] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [documents, setDocuments] = useState<NovelDocument[]>([]);
+  const [documentsState, setDocumentsState] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [docBodies, setDocBodies] = useState<Record<string, NovelDocument>>({});
+  const [docBodyState, setDocBodyState] = useState<
+    Record<string, "loading" | "error">
+  >({});
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sidebarOpen]);
+
+  const loadDetail = useCallback(() => {
+    setDetailState("loading");
+    fetchGuestNovelDetail(slug)
+      .then((d) => {
+        setDetail(d);
+        setDetailState("ready");
+      })
+      .catch(() => setDetailState("error"));
+  }, [slug]);
+
+  const loadDocuments = useCallback(() => {
+    setDocumentsState("loading");
+    fetchDocuments(slug)
+      .then((docs) => {
+        setDocuments(docs);
+        setDocumentsState("ready");
+      })
+      .catch(() => setDocumentsState("error"));
+  }, [slug]);
+
+  useEffect(() => {
+    loadDetail();
+    loadDocuments();
+  }, [loadDetail, loadDocuments]);
+
+  // Outline/Struktur bodies load lazily when their section opens
+  // (list endpoint is metadata-only); each doc is fetched once and
+  // cached, read-only renderers below never write back.
+  const sectionKind: DocumentKind | null =
+    section === "outline"
+      ? "outline"
+      : section === "structure"
+        ? "structure"
+        : null;
+  const loadDocBody = useCallback(
+    (doc: NovelDocument) => {
+      setDocBodyState((prev) => ({ ...prev, [doc.id]: "loading" }));
+      fetchDocument(slug, doc.id)
+        .then((full) => {
+          setDocBodies((prev) => ({ ...prev, [doc.id]: full }));
+          setDocBodyState((prev) => {
+            const next = { ...prev };
+            delete next[doc.id];
+            return next;
+          });
+        })
+        .catch(() =>
+          setDocBodyState((prev) => ({ ...prev, [doc.id]: "error" })),
+        );
+    },
+    [slug],
+  );
+
+  useEffect(() => {
+    if (!sectionKind || documentsState !== "ready") return;
+    for (const doc of documents.filter((d) => d.kind === sectionKind)) {
+      if (docBodies[doc.id] || docBodyState[doc.id]) continue;
+      loadDocBody(doc);
+    }
+    // docBodies/docBodyState are the cache being filled — re-running
+    // on their change would refetch; the guard above dedupes anyway.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionKind, documents, documentsState, slug, loadDocBody]);
+
+  const novelTitle = detail?.title || fallbackTitle;
+  const guestTitle = guestChapter
+    ? `${guestChapter.chapterLabel} ${guestChapter.number} - ${guestChapter.title}`
+    : novelTitle;
+  const sidebarVisible = sidebarOpen || isDesktop;
+
+  const openSection = (next: GuestRoomSection) => {
+    setSection(next);
+    setSidebarOpen(false);
+  };
+
+  const navItem = (
+    key: GuestRoomSection,
+    label: string,
+    icon: ReactNode,
+    badge?: number,
+  ) => (
+    <li key={key}>
+      <button
+        type="button"
+        aria-current={section === key ? "page" : undefined}
+        onClick={() => openSection(key)}
+        className={`flex min-h-[44px] w-full items-center gap-3 rounded-full px-3 text-left text-sm leading-snug transition duration-200 active:scale-[0.99] ${
+          section === key
+            ? "bg-ice-soft/90 font-semibold text-ice-deep shadow-sm dark:bg-ice/15 dark:text-ice-bright"
+            : "font-medium text-ink/75 hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
+        }`}
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ice-soft/70 text-ice-deep [&_svg]:h-[17px] [&_svg]:w-[17px] dark:bg-ice/10 dark:text-ice-bright">
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {badge !== undefined && badge > 0 && (
+          <span className="aks-badge !rounded-full !px-2 bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright">
+            {badge}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+
+  const outlineDocs = documents.filter((d) => d.kind === "outline");
+  const structureDocs = documents.filter((d) => d.kind === "structure");
+
+  const docSection = (kind: "outline" | "structure") => {
+    const docs = kind === "outline" ? outlineDocs : structureDocs;
+    const label =
+      kind === "outline" ? "Outline" : L("Struktur Konflik", "Conflict Structure");
+    if (documentsState === "loading") {
+      return (
+        <div className="px-5 py-8 sm:px-8">
+          <SkeletonLines
+            label={L(`Memuat ${label}…`, `Loading ${label}…`)}
+            lines={5}
+          />
+        </div>
+      );
+    }
+    if (documentsState === "error") {
+      return (
+        <div className="px-5 py-8 sm:px-8">
+          <p role="alert" className="font-semibold text-ink/80 dark:text-white/80">
+            {L(
+              `${label} gagal dimuat.`,
+              `${label} failed to load.`,
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={loadDocuments}
+            className="aks-btn-primary mt-4 !px-5 text-sm"
+          >
+            {t.retry}
+          </button>
+        </div>
+      );
+    }
+    if (docs.length === 0) {
+      return (
+        <div className="flex flex-col items-center px-5 py-14 text-center sm:px-8">
+          <Logo />
+          <p className="mt-5 max-w-md font-semibold text-ink/75 dark:text-white/75">
+            {kind === "outline"
+              ? L(
+                  "Belum ada Outline.",
+                  "No Outline yet.",
+                )
+              : L(
+                  "Belum ada Struktur Konflik.",
+                  "No Conflict Structure yet.",
+                )}
+          </p>
+        </div>
+      );
+    }
+    return (
+      <div className="mx-auto w-full max-w-4xl space-y-8 px-5 py-6 sm:px-8 sm:py-8">
+        {docs.map((meta) => {
+          const full = docBodies[meta.id];
+          const state = docBodyState[meta.id];
+          return (
+            <section key={meta.id} aria-label={meta.title || label}>
+              <h2 className="font-display text-xl font-bold text-navy dark:text-white">
+                {meta.title.trim() || label}
+              </h2>
+              <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                {L("Mode tamu", "Guest mode")}
+              </p>
+              <div className="mt-4">
+                {!full && state === "error" ? (
+                  <>
+                    <p role="alert" className="font-semibold text-ink/80 dark:text-white/80">
+                      {L("Dokumen gagal dimuat.", "Document failed to load.")}
+                    </p>
+                    <button
+                      type="button"
+onClick={() => loadDocBody(meta)}
+                      className="aks-btn-primary mt-3 !px-5 text-sm"
+                    >
+                      {t.retry}
+                    </button>
+                  </>
+                ) : !full ? (
+                  <SkeletonLines
+                    label={L(`Memuat ${label}…`, `Loading ${label}…`)}
+                    lines={4}
+                  />
+                ) : kind === "outline" ? (
+                  <PinnedOutline
+                    doc={
+                      parseStructuredDoc("outline", full.body) as Extract<
+                        StructuredDoc,
+                        { format: "outline-v1" }
+                      >
+                    }
+                    t={t}
+                    cs={cs}
+                    currentChapter={guestChapter?.number ?? null}
+                  />
+                ) : (
+                  <PinnedGraph
+                    doc={
+                      parseStructuredDoc("structure", full.body) as Extract<
+                        StructuredDoc,
+                        { format: "structure-v1" }
+                      >
+                    }
+                    t={t}
+                    cs={cs}
+                  />
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <div className="aks-page-in flex h-dvh flex-col bg-white dark:bg-graphite">
+      <header className="relative z-[45] mx-2 mt-2 flex min-h-[52px] shrink-0 items-center gap-1.5 rounded-full border border-ink/10 bg-white/85 px-2 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85 sm:mx-3 sm:mt-3 sm:gap-2 sm:px-3">
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          aria-label={t.wrOpenChapterList}
+          title={t.wrOpenChapterList}
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
+        >
+          <RailIcon path={ICON.list} />
+          <span className="max-sm:hidden">{t.wrOpenChapterList}</span>
+        </button>
+        <Link
+          href="/studio/editor"
+          className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-white/10"
+        >
+          <span aria-hidden="true">‹</span>
+          <span className="hidden sm:inline">
+            {L("Studio Editor", "Editor Studio")}
+          </span>
+          <span className="sm:hidden">{L("Kembali", "Back")}</span>
+        </Link>
+        <p
+          className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-ink dark:text-white"
+          title={section === "review" ? guestTitle : novelTitle}
+        >
+          {section === "review"
+            ? guestTitle
+            : section === "detail"
+              ? L("Detail Novel", "Novel Detail")
+              : section === "outline"
+                ? "Outline"
+                : L("Struktur Konflik", "Conflict Structure")}
+        </p>
+        <span className="shrink-0 rounded-full bg-ice-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+          {L("Mode tamu", "Guest mode")}
+        </span>
+        {guestChapter && section === "review" && (
+          <span className="hidden shrink-0 rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-white/60 sm:inline">
+            {guestChapter.isPublished
+              ? L("Terbit", "Published")
+              : L("Draf", "Draft")}
+          </span>
+        )}
+      </header>
+
+      <div className="relative flex min-h-0 flex-1">
+        {/* HP drawer backdrop; desktop sidebar is static. */}
+        <button
+          type="button"
+          aria-label={t.menuClose}
+          tabIndex={sidebarOpen && !isDesktop ? 0 : -1}
+          onClick={() => setSidebarOpen(false)}
+          data-open={sidebarOpen && !isDesktop}
+          className="aks-drawer-backdrop fixed inset-0 z-[46] h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-sm dark:bg-black/60 lg:hidden"
+        />
+        <aside
+          role={isDesktop ? undefined : "dialog"}
+          aria-modal={isDesktop ? undefined : true}
+          aria-label={t.wrOpenChapterList}
+          aria-hidden={!sidebarVisible}
+          inert={!sidebarVisible}
+          data-open={sidebarVisible}
+          className="aks-drawer-panel absolute inset-y-2 left-2 z-50 flex h-auto max-h-[calc(100dvh-1rem)] w-[320px] max-w-[calc(100vw-1rem)] shrink-0 flex-col overflow-hidden rounded-[28px] border border-ink/[0.06] bg-white/80 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/80 dark:text-white lg:static lg:inset-auto lg:m-3 lg:mr-0 lg:max-h-none lg:w-[340px]"
+        >
+          <div className="flex shrink-0 items-center justify-between px-5 pt-4">
+            <Logo markClassName="h-7 w-7" wordmarkClassName="text-[19px]" />
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              aria-label={t.menuClose}
+              className="aks-icon-btn -mr-2 !rounded-full bg-ink/[0.04] dark:bg-white/[0.06] [&_svg]:h-5 [&_svg]:w-5 lg:hidden"
+            >
+              <RailIcon path={ICON.close} />
+            </button>
+          </div>
+          <p
+            className="shrink-0 truncate px-5 pt-4 text-[15px] font-semibold leading-snug text-ink dark:text-white"
+            title={novelTitle}
+          >
+            {novelTitle}
+          </p>
+          <p className="shrink-0 px-5 pt-1 text-[13px] font-medium leading-snug text-ink/55 dark:text-white/55">
+            {L(
+              "Mode tamu · saran + komentar",
+              "Guest mode · suggestions + comments",
+            )}
+          </p>
+
+          <nav
+            aria-label={L("Ruang editor tamu", "Guest editor room")}
+            className="shrink-0 px-3 pt-4"
+          >
+            <ul className="space-y-1">
+              {navItem(
+                "review",
+                L("Saran & Komentar", "Suggestions & Comments"),
+                <RailIcon path={ICON.dialogue} />,
+              )}
+              {navItem(
+                "detail",
+                L("Detail Novel", "Novel Detail"),
+                <RailIcon path={ICON.bible} />,
+              )}
+              {navItem(
+                "outline",
+                "Outline",
+                <RailIcon path={ICON.list} />,
+                outlineDocs.length,
+              )}
+              {navItem(
+                "structure",
+                L("Struktur Konflik", "Conflict Structure"),
+                <RailIcon path={ICON.layers} />,
+                structureDocs.length,
+              )}
+            </ul>
+          </nav>
+
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-5 [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25">
+            <p className="aks-kicker px-2 pb-2.5">
+              {L("Bab", "Chapters")}
+              {guestChapters.length > 0 && (
+                <span className="tabular-nums">{` · ${guestChapters.length}`}</span>
+              )}
+            </p>
+            {guestChapters.length === 0 ? (
+              <p className="px-2 text-sm font-medium leading-relaxed text-ink/60 dark:text-white/60">
+                {L(
+                  "Belum ada bab di kontrak ini.",
+                  "No chapters in this contract yet.",
+                )}
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {guestChapters.map((c) => {
+                  const active = guestChapter?.number === c.number;
+                  const scheduled =
+                    c.scheduledAt &&
+                    new Date(c.scheduledAt).getTime() > Date.now();
+                  return (
+                    <li key={c.id}>
+                      <Link
+                        href={`/studio/write/${encodeURIComponent(slug)}/${c.number}`}
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => {
+                          setSection("review");
+                          setSidebarOpen(false);
+                        }}
+                        className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 transition duration-200 active:scale-[0.99] ${
+                          active && section === "review"
+                            ? "bg-ice-soft/90 text-ice-deep shadow-sm dark:bg-ice/15 dark:text-ice-bright"
+                            : "text-ink/75 hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                        }`}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span
+                            className={`block truncate text-sm leading-snug ${active ? "font-semibold" : "font-medium"}`}
+                          >
+                            {`${c.chapterLabel} ${c.number} - ${c.title}`}
+                          </span>
+                          <span className="mt-0.5 block text-xs font-medium tabular-nums text-ink/50 dark:text-white/50">
+                            {`${c.wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
+                          </span>
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            scheduled
+                              ? "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"
+                              : c.isPublished
+                                ? "bg-success-soft text-success dark:bg-success/15 dark:text-success-bright"
+                                : "bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55"
+                          }`}
+                        >
+                          {scheduled
+                            ? L("Terjadwal", "Scheduled")
+                            : c.isPublished
+                              ? L("Terbit", "Published")
+                              : L("Draf", "Draft")}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="shrink-0 border-t border-ink/[0.06] bg-white/40 px-3 py-2 backdrop-blur [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))] dark:border-white/[0.08] dark:bg-white/[0.02]">
+            <Link
+              href="/studio/editor"
+              className="flex min-h-[40px] items-center rounded-full px-3 text-sm font-semibold leading-none text-ink/70 transition duration-200 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            >
+              {`← ${L("Studio Editor", "Editor Studio")}`}
+            </Link>
+          </div>
+        </aside>
+
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {section === "review" && (
+            <div key="review" className="aks-fade-in flex min-h-0 flex-1 flex-col">
+              {guestChapter ? (
+                <SuggestionModePanel
+                  key={guestChapter.id}
+                  slug={slug}
+                  chapterId={guestChapter.id}
+                  chapterTitle={guestTitle}
+                  initialBody={guestChapter.body}
+                  currentUserId={currentUserId}
+                  isNovelAuthor={false}
+                  wide
+                  fetchBody={async () => {
+                    const fresh = await fetchStudioChapter(
+                      slug,
+                      guestChapter.number,
+                    );
+                    return fresh.access === "editor_guest" ? fresh.body : null;
+                  }}
+                />
+              ) : (
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 text-center">
+                  <Logo />
+                  <p className="mt-5 max-w-md font-semibold text-ink/75 dark:text-white/75">
+                    {L(
+                      "Pilih bab.",
+                      "Pick a chapter.",
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarOpen(true)}
+                    className="aks-btn-primary mt-5 !px-5 text-sm lg:hidden"
+                  >
+                    {t.wrOpenChapterList}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {section === "detail" && (
+            <div
+              key="detail"
+              className="aks-fade-in min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            >
+              {detailState === "loading" ? (
+                <div className="px-5 py-8 sm:px-8">
+                  <SkeletonLines
+                    label={L("Memuat Detail Novel…", "Loading Novel Detail…")}
+                    lines={5}
+                  />
+                </div>
+              ) : detailState === "error" || !detail ? (
+                <div className="px-5 py-8 sm:px-8">
+                  <p role="alert" className="font-semibold text-ink/80 dark:text-white/80">
+                    {L("Detail Novel gagal dimuat.", "Novel Detail failed to load.")}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={loadDetail}
+                    className="aks-btn-primary mt-4 !px-5 text-sm"
+                  >
+                    {t.retry}
+                  </button>
+                </div>
+              ) : (
+                <article className="mx-auto w-full max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
+                  <div className="flex flex-col gap-5 sm:flex-row sm:gap-7">
+                    <div className="w-36 shrink-0 overflow-hidden rounded-[20px] shadow-lift sm:w-44">
+                      <NovelCover
+                        title={detail.title}
+                        author={detail.authorName}
+                        genre={genreLabel(t, detail.genre)}
+                        coverUrl={detail.coverUrl}
+                        coverTone=""
+                        bare
+                        className="aspect-[2/3] w-full"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-display text-2xl font-bold leading-tight text-navy dark:text-white sm:text-3xl">
+                        {detail.title}
+                      </h2>
+                      {detail.authorName && (
+                        <p className="mt-1.5 text-sm font-semibold text-ink/65 dark:text-white/65">
+                          {detail.authorName}
+                        </p>
+                      )}
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {[
+                          genreLabel(t, detail.genre),
+                          novelStatusLabel(t, detail.status),
+                          detail.isPublic
+                            ? L("Publik", "Public")
+                            : L("Privat", "Private"),
+                          ...(detail.isAdult ? ["18+"] : []),
+                          `${detail.totalChapters.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${L("bab terbit", "published chapters")}`,
+                          `${guestChapters.length.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${L("bab kontrak", "contract chapters")}`,
+                        ].map((chip) => (
+                          <span
+                            key={chip}
+                            className="rounded-full bg-ice-soft px-2.5 py-1 text-xs font-semibold tabular-nums text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                          >
+                            {chip}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="mt-3 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                        {L("Mode tamu", "Guest mode")}
+                      </p>
+                    </div>
+                  </div>
+                  {detail.synopsis.trim() && (
+                    <section className="mt-7">
+                      <h3 className="aks-kicker">{L("Sinopsis", "Synopsis")}</h3>
+                      <p className="mt-2 whitespace-pre-wrap font-reader text-[16px] leading-[1.8] text-ink/90 dark:text-white/90">
+                        {detail.synopsis.trim()}
+                      </p>
+                    </section>
+                  )}
+                  {detail.tags.length > 0 && (
+                    <section className="mt-7">
+                      <h3 className="aks-kicker">Tag</h3>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {detail.tags.map((tag) => (
+                          <span
+                            key={`${tag.facet}-${tag.slug}`}
+                            className="rounded-full border border-ink/10 px-2.5 py-1 text-xs font-semibold text-ink/70 dark:border-white/15 dark:text-white/70"
+                          >
+                            {lang === "id" ? tag.labelId : tag.labelEn}
+                          </span>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </article>
+              )}
+            </div>
+          )}
+
+          {(section === "outline" || section === "structure") && (
+            <div
+              key={section}
+              className="aks-fade-in min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            >
+              {docSection(section)}
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
   );
 }
 
@@ -7185,93 +7827,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     );
   }
   if (loadState === "guest") {
-    // Ruang editor penulis, mode tamu: read + stabilo + komentar +
-    // saran per kalimat. Teks tidak contentEditable, tidak ada
-    // autosave/toolbar edit/Terbitkan/harga/hapus di permukaan ini.
-    const guestTitle = guestChapter
-      ? `${guestChapter.chapterLabel} ${guestChapter.number} - ${guestChapter.title}`
-      : novelTitle;
+    // Ruang editor penulis, mode tamu: sidebar Detail/Outline/
+    // Struktur/Bab + review saran/komentar full layar. Teks tidak
+    // contentEditable, tidak ada autosave/toolbar edit/Terbitkan/
+    // harga/hapus di permukaan ini.
     return (
-      <div className="aks-page-in flex h-dvh flex-col bg-white dark:bg-graphite">
-        <header className="mx-2 mt-2 flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-ink/10 bg-white/85 px-2 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85 sm:mx-3 sm:mt-3 sm:px-3">
-          <Link
-            href="/studio/editor"
-            className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-white/10"
-          >
-            <span aria-hidden="true">‹</span>
-            <span className="hidden sm:inline">
-              {lang === "id" ? "Studio Editor" : "Editor Studio"}
-            </span>
-            <span className="sm:hidden">{lang === "id" ? "Kembali" : "Back"}</span>
-          </Link>
-          <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-ink dark:text-white" title={guestTitle}>
-            {guestTitle}
-          </p>
-          <span className="shrink-0 rounded-full bg-ice-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-            {lang === "id" ? "Mode tamu" : "Guest mode"}
-          </span>
-          {guestChapter && (
-            <span className="hidden shrink-0 rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-white/60 sm:inline">
-              {guestChapter.isPublished
-                ? lang === "id" ? "Terbit" : "Published"
-                : lang === "id" ? "Draf" : "Draft"}
-            </span>
-          )}
-        </header>
-        <p role="status" className="mx-2 mt-2 shrink-0 rounded-full border border-ice-calm/40 bg-ice-soft/60 px-4 py-2 text-center text-[13px] font-semibold leading-snug text-ice-deep backdrop-blur dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright sm:mx-3">
-          {lang === "id"
-            ? "Tandai teks buat komentar / saran per kalimat. Tidak bisa edit bab, terbit, harga, atau hapus — penulis yang memutuskan."
-            : "Mark text to comment / suggest per sentence. No editing, publishing, pricing, or deleting — the writer decides."}
-        </p>
-        {guestChapters.length > 1 && (
-          <nav
-            aria-label={lang === "id" ? "Pindah bab" : "Switch chapter"}
-            className="aks-no-scrollbar mx-2 mt-2 flex shrink-0 gap-1.5 overflow-x-auto pb-0.5 sm:mx-3"
-          >
-            {guestChapters.map((c) => (
-              <Link
-                key={c.id}
-                href={`/studio/write/${encodeURIComponent(slug)}/${c.number}`}
-                aria-current={guestChapter?.number === c.number ? "page" : undefined}
-                className={`flex min-h-[40px] shrink-0 items-center rounded-full px-3.5 text-[13px] font-semibold transition active:scale-[0.98] ${
-                  guestChapter?.number === c.number
-                    ? "bg-ice-calm text-white shadow-sm"
-                    : "bg-ink/[0.04] text-ink/65 hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.06] dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                }`}
-              >
-                {`${c.chapterLabel} ${c.number}`}
-              </Link>
-            ))}
-          </nav>
-        )}
-        {guestChapter ? (
-          <SuggestionModePanel
-            key={guestChapter.id}
-            slug={slug}
-            chapterId={guestChapter.id}
-            chapterTitle={guestTitle}
-            initialBody={guestChapter.body}
-            currentUserId={user.id}
-            isNovelAuthor={false}
-            fetchBody={async () => {
-              const fresh = await fetchStudioChapter(slug, guestChapter.number);
-              return fresh.access === "editor_guest" ? fresh.body : null;
-            }}
-          />
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 text-center">
-            <Logo />
-            <p className="mt-5 max-w-md font-semibold text-ink/75 dark:text-white/75">
-              {lang === "id"
-                ? "Pilih bab dari daftar di atas untuk masuk ruang editor sebagai tamu."
-                : "Pick a chapter above to enter the editor room as a guest."}
-            </p>
-            <Link href="/studio/editor" className="aks-btn-primary mt-5 !px-5 text-sm">
-              {lang === "id" ? "Buka Studio Editor" : "Open Editor Studio"}
-            </Link>
-          </div>
-        )}
-      </div>
+      <GuestEditorRoom
+        slug={slug}
+        fallbackTitle={novelTitle}
+        guestChapter={guestChapter}
+        guestChapters={guestChapters}
+        currentUserId={user.id}
+      />
     );
   }
   if (loadState === "error" || loadState === "notfound") {

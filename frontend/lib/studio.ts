@@ -746,6 +746,80 @@ export async function fetchStudioChapter(
   return { ...toChapterMeta(data.chapter), body: data.chapter.body ?? "" };
 }
 
+/** Read-only novel detail for the guest editor room sidebar. */
+export interface GuestNovelDetail {
+  id: string;
+  slug: string;
+  title: string;
+  authorName: string;
+  genre: string;
+  language: string;
+  country: string;
+  tags: NovelTag[];
+  synopsis: string;
+  coverUrl: string | null;
+  status: NovelStatus;
+  isPublic: boolean;
+  isAdult: boolean;
+  totalChapters: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Detail Novel for a contracted editor (or owner): the public detail
+ * route 404s a private novel and 403s an 18+ one, so the guest room
+ * reads this studio-scoped, descriptive-only payload instead.
+ */
+export async function fetchGuestNovelDetail(
+  slug: string,
+): Promise<GuestNovelDetail> {
+  const data = await authFetch<{
+    novel: {
+      id: string;
+      slug: string;
+      title: string;
+      author_name?: string | null;
+      genre: string;
+      language: string;
+      country: string;
+      tags?: { slug: string; facet: string; label_id: string; label_en: string }[] | null;
+      synopsis?: string | null;
+      cover_url?: string | null;
+      status: string;
+      is_public?: boolean | null;
+      is_adult?: boolean | null;
+      total_chapters?: number | null;
+      created_at?: string | null;
+      updated_at?: string | null;
+    };
+  }>(`/api/v1/author/novels/${encodeURIComponent(slug)}/guest-detail`);
+  const n = data.novel;
+  return {
+    id: n.id,
+    slug: n.slug,
+    title: n.title,
+    authorName: n.author_name ?? "",
+    genre: n.genre,
+    language: n.language,
+    country: n.country,
+    tags: (n.tags ?? []).map((t) => ({
+      slug: t.slug,
+      facet: t.facet,
+      labelId: t.label_id,
+      labelEn: t.label_en,
+    })),
+    synopsis: n.synopsis ?? "",
+    coverUrl: resolveCoverUrl(n.cover_url),
+    status: toNovelStatus(n.status),
+    isPublic: Boolean(n.is_public),
+    isAdult: Boolean(n.is_adult),
+    totalChapters: n.total_chapters ?? 0,
+    createdAt: n.created_at ?? "",
+    updatedAt: n.updated_at ?? "",
+  };
+}
+
 export async function createChapter(
   slug: string,
   input: CreateChapterInput,

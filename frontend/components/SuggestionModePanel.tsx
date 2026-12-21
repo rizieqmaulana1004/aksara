@@ -65,6 +65,12 @@ export interface SuggestionModePanelProps {
   /** Refetch the live body (after accept-all / batch accepts). */
   fetchBody?: () => Promise<string | null>;
   onPendingChange?: (pending: number) => void;
+  /**
+   * Guest editor room (Rizieq, 2026-12-21): review owns the full
+   * screen beside the sidebar — wider text column + wider
+   * suggestion rail. Author/translator surfaces keep the default.
+   */
+  wide?: boolean;
 }
 
 type FilterTab = "all" | "pending" | "comment" | "done";
@@ -239,6 +245,7 @@ export function SuggestionModePanel({
   onBodyChanged,
   fetchBody,
   onPendingChange,
+  wide = false,
 }: SuggestionModePanelProps) {
   const { lang } = useI18n();
   const L = useCallback(
@@ -374,8 +381,8 @@ export function SuggestionModePanel({
       setError(
         err instanceof ApiError && err.status === 403
           ? L(
-              "Kamu tidak punya akses saran untuk bab ini (penulis novel, editor berkontrak aktif, atau translator novel terjemahan).",
-              "You have no suggestion access to this chapter (novel author, actively contracted editor, or the translated novel's translator).",
+              "Tidak ada akses saran di bab ini.",
+              "No suggestion access to this chapter.",
             )
           : L("Gagal memuat saran. Coba lagi.", "Failed to load suggestions. Try again."),
       );
@@ -427,8 +434,8 @@ export function SuggestionModePanel({
       // per-paragraph, so say so instead of swallowing it.
       setNotice(
         L(
-          "Pilih teks di dalam satu paragraf saja — saran terjangkar per paragraf.",
-          "Select text within a single paragraph — suggestions anchor per paragraph.",
+          "Pilih dalam satu paragraf.",
+          "Select within one paragraph.",
         ),
       );
       return;
@@ -436,8 +443,8 @@ export function SuggestionModePanel({
     if (paraEl.dataset.box === "true") {
       setNotice(
         L(
-          "Kotak teks tidak bisa ditandai per kalimat. Tulis komentar paragraf dari Ruang Sunting.",
-          "Text boxes cannot be highlighted per sentence. Leave a paragraph comment from the Editing Room.",
+          "Kotak teks tidak bisa ditandai.",
+          "Text boxes cannot be highlighted.",
         ),
       );
       return;
@@ -505,8 +512,8 @@ export function SuggestionModePanel({
       setNotice(
         err instanceof ApiError && err.data.error === "anchor_not_found"
           ? L(
-              "Teks yang dipilih tidak ditemukan lagi di bab (mungkin baru berubah). Muat ulang lalu coba lagi.",
-              "The selected text no longer exists in the chapter (it may have just changed). Reload and retry.",
+              "Teks berubah. Muat ulang.",
+              "Text changed. Reload and retry.",
             )
           : L("Gagal mengirim. Coba lagi.", "Failed to send. Try again."),
       );
@@ -977,7 +984,7 @@ export function SuggestionModePanel({
                 <li><mark className="mr-1.5 rounded-[3px] bg-ink/15 px-1 line-through dark:bg-white/10">Aa</mark>{L("Ditolak/terlepas", "Rejected/orphaned")}</li>
               </ul>
               <p className="mt-3 border-t border-ink/[0.08] pt-2.5 text-xs leading-5 text-ink/55 dark:border-white/10 dark:text-white/55">
-                {L("Pilih teks untuk mengusulkan · j/k atau ↑/↓ pindah", "Select text to propose · j/k or ↑/↓ move")}
+                {L("Tandai teks · j/k pindah", "Highlight text · j/k to move")}
                 {isNovelAuthor ? L(" · a terima · r tolak", " · a accept · r reject") : ""}
               </p>
             </div>
@@ -1008,10 +1015,16 @@ export function SuggestionModePanel({
           card rail hugs its content (capped at 58dvh, then the
           list scrolls) — the old fixed 55/45 split left a tall
           empty void under a single comment card. */}
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-none">
+      <div
+        className={`grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-none ${
+          wide
+            ? "lg:grid-cols-[minmax(0,1fr)_440px] xl:grid-cols-[minmax(0,1fr)_480px]"
+            : "lg:grid-cols-[minmax(0,1fr)_400px]"
+        }`}
+      >
         {/* Chapter text with stabilo highlights */}
         <div
-          className="min-h-0 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6"
+          className={`min-h-0 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6 ${wide ? "lg:px-12 lg:py-8" : ""}`}
           onMouseUp={captureSelection}
           onTouchEnd={captureSelection}
         >
@@ -1020,7 +1033,13 @@ export function SuggestionModePanel({
               {L("Bab ini masih kosong.", "This chapter is empty.")}
             </p>
           ) : (
-            <div className="mx-auto max-w-[68ch] font-reader text-[16px] leading-[1.75] text-ink/95 dark:text-white/95 sm:text-[17px] sm:leading-[1.85]">
+            <div
+              className={`mx-auto font-reader text-ink/95 dark:text-white/95 ${
+                wide
+                  ? "max-w-[76ch] text-[17px] leading-[1.85] sm:text-[18px] sm:leading-[1.9]"
+                  : "max-w-[68ch] text-[16px] leading-[1.75] sm:text-[17px] sm:leading-[1.85]"
+              }`}
+            >
               {paragraphs.map((paragraph, i) =>
                 paragraph.box ? (
                   <div
@@ -1148,8 +1167,8 @@ export function SuggestionModePanel({
                 <div className="space-y-1 pb-3">
                   <p className="pb-1 text-xs leading-5 text-ink/55 dark:text-white/55">
                     {L(
-                      "Satu klik membuat saran batch (dialog, spasi ganda, kapital) untuk diputuskan penulis — teks tidak diubah langsung.",
-                      "One click creates batch suggestions (dialogue, double spaces, capitalization) for the author to decide — text is never changed directly.",
+                      "Saran batch · penulis yang memutuskan.",
+                      "Batch suggestions · writer decides.",
                     )}
                   </p>
                   {(Object.keys(FIX_KIND_LABEL) as CommonFixKind[]).map((kind) => {
@@ -1192,10 +1211,10 @@ export function SuggestionModePanel({
                 <p className="font-reader text-[17px] font-semibold text-ink dark:text-white">
                   {filter === "pending"
                     ? L("Tidak ada yang menunggu.", "Nothing pending.")
-                    : L("Belum ada saran di filter ini.", "No suggestions in this filter.")}
+                    : L("Belum ada saran.", "No suggestions yet.")}
                 </p>
                 <p className="mt-1.5 max-w-[36ch] text-[13px] leading-5 text-ink/55 dark:text-white/55">
-                  {L("Pilih teks di kiri untuk mengusulkan saran atau komentar · j/k atau ↑/↓ pindah", "Select text on the left to propose a suggestion or comment · j/k or ↑/↓ move")}
+                  {L("Tandai teks · j/k pindah", "Highlight text · j/k to move")}
                   {isNovelAuthor ? L(" · a terima · r tolak", " · a accept · r reject") : ""}
                 </p>
               </div>

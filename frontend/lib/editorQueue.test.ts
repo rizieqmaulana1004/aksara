@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildQueue,
+  guestRoomEntryChapter,
   jobAcceptanceRate,
   sumJobTotals,
   parseWorkingCopy,
@@ -219,4 +220,28 @@ test("statistik tawaran job: tingkat penerimaan + total per peran", () => {
   assert.equal(sumJobTotals(totals, "editor").contractsCompleted, 1);
   assert.equal(sumJobTotals(totals, "all").offers, 6);
   assert.equal(sumJobTotals([], "editor").accepted, 0);
+});
+
+test("guestRoomEntryChapter: antrean teratas, fallback bab pertama", () => {
+  const now = new Date("2026-12-21T00:00:00Z");
+  // Bab 2 revisi (milestone rejected) menang atas bab 1.
+  const active = book({
+    chapters: [chapter(1), chapter(2), chapter(3)],
+    milestones: [
+      {
+        id: "m2", chapterNumber: 2, wordCount: 90, amountCoins: 10,
+        status: "rejected", deliveredAt: null, acceptedAt: null,
+        rejectReason: "x", rejectCategory: "terminology", rejectedAt: null,
+      },
+    ],
+  });
+  assert.equal(guestRoomEntryChapter(active, {}, now)?.number, 2);
+  // Kontrak selesai: antrean kosong, tetap masuk bab kontrak pertama.
+  const done = book({
+    status: "completed",
+    chapters: [chapter(3), chapter(1), chapter(2)],
+  });
+  assert.equal(guestRoomEntryChapter(done, {}, now)?.number, 1);
+  // Tanpa bab: null (kartu jatuh ke workspace).
+  assert.equal(guestRoomEntryChapter(book({ chapters: [] }), {}, now), null);
 });

@@ -31,9 +31,9 @@ test("beranda editor: antrean, kontrak aktif, saran, pendapatan bulan ini", () =
   for (const label of [
     "Beranda",
     "Mode tamu",
-    "Antrean naskah",
+    "Antrean",
     "Kontrak aktif",
-    "Saran diterima / ditolak",
+    "Diterima / ditolak",
     "Pendapatan bulan ini",
     "Naskah Kontrak",
     "Pekerjaan",
@@ -60,8 +60,12 @@ test("statistik editor: pendapatan + tawaran job, tanpa pembaca", () => {
   ]) {
     assert.ok(studio.includes(label), `statistik shows ${label}`);
   }
-  assert.ok(studio.includes("Statistik berdasarkan waktu"));
-  assert.ok(studio.includes("Analisis berdasarkan karya"));
+  // Copy ringkas (Rizieq, 2026-12-21): label pendek + angka,
+  // tanpa paragraf penjelasan.
+  assert.ok(studio.includes("30 hari terakhir"));
+  assert.ok(studio.includes("Per karya"));
+  assert.ok(!studio.includes("Statistik berdasarkan waktu:"));
+  assert.ok(!studio.includes("Analisis berdasarkan karya:"));
   assert.ok(studio.includes("series30"), "30-day earnings bars");
   assert.ok(studio.includes("jobSeries30"), "30-day job offer bars");
   assert.ok(studio.includes("jobByWork"), "per-work job analysis");
@@ -82,7 +86,7 @@ test("guest editor cannot autosave directly, server enforced", () => {
   assert.ok(backend.includes("editor_suggestion_only"));
   assert.ok(writeEditor.includes('"guest"'), "writing editor guest guard");
   assert.ok(writeEditor.includes("Mode tamu"), "guest room banner/badge");
-  assert.ok(studio.includes("Tidak bisa edit langsung, terbit, atau ubah harga"));
+  assert.ok(studio.includes("Mode tamu · saran + komentar"));
 });
 
 test("editor masuk ruang editor penulis sebagai tamu, bukan ditolak", () => {
@@ -98,12 +102,12 @@ test("editor masuk ruang editor penulis sebagai tamu, bukan ditolak", () => {
   assert.ok(writeEditor.includes("guestChapter"), "guest chapter loaded");
   assert.ok(writeEditor.includes("Mode tamu"), "guest badge/banner");
   assert.ok(
-    writeEditor.includes("Tandai teks buat komentar / saran per kalimat"),
-    "mark/comment/suggest instruction",
+    writeEditor.includes("Mode tamu · saran + komentar"),
+    "short guest label, no instruction paragraph",
   );
   assert.ok(
-    writeEditor.includes("Tidak bisa edit bab, terbit, harga, atau hapus"),
-    "no edit/publish/price/delete copy",
+    !writeEditor.includes("Tandai teks buat komentar"),
+    "no long guest instruction banner",
   );
   assert.ok(
     writeEditor.includes("isNovelAuthor={false}"),
@@ -113,7 +117,69 @@ test("editor masuk ruang editor penulis sebagai tamu, bukan ditolak", () => {
     writeEditor.includes('fresh.access === "editor_guest"'),
     "refetch stays guest-scoped (live body, never pending draft)",
   );
-  assert.ok(writeEditor.includes("Pindah bab"), "chapter switcher in guest room");
+  assert.ok(writeEditor.includes("GuestEditorRoom"), "guest room component");
+});
+
+test("ruang tamu: sidebar Detail/Outline/Struktur/Bab, review full layar", () => {
+  // Sidebar mirip studio penulis (Rizieq, 2026-12-21): Detail
+  // Novel, Outline, Struktur Konflik, daftar Bab; saran/komentar
+  // di area review full layar, HP sidebar jadi drawer geser.
+  for (const label of [
+    "Detail Novel",
+    "Outline",
+    "Struktur Konflik",
+    "Saran & Komentar",
+    "Mode tamu",
+    "Pilih bab.",
+  ]) {
+    assert.ok(writeEditor.includes(label), `sidebar shows ${label}`);
+  }
+  assert.ok(writeEditor.includes("aks-drawer-panel"), "drawer sidebar");
+  assert.ok(writeEditor.includes("aks-drawer-backdrop"), "drawer backdrop");
+  assert.ok(
+    writeEditor.includes('matchMedia("(min-width: 1024px)")'),
+    "desktop static sidebar, HP drawer",
+  );
+  assert.ok(writeEditor.includes("lg:static"), "desktop sidebar in layout");
+  assert.ok(writeEditor.includes("fetchGuestNovelDetail"), "detail novel tamu");
+  assert.ok(writeEditor.includes("fetchDocuments"), "outline/struktur list");
+  assert.ok(writeEditor.includes("PinnedOutline"), "outline read-only");
+  assert.ok(writeEditor.includes("PinnedGraph"), "struktur read-only");
+  const guestRoom = writeEditor.slice(
+    writeEditor.indexOf("function GuestEditorRoom"),
+    writeEditor.indexOf("export function WriteEditorClient"),
+  );
+  for (const banned of [
+    "patchDocument",
+    "createDocument",
+    "deleteDocument",
+    "patchChapter",
+    "deleteChapter",
+    "contentEditable",
+  ]) {
+    assert.ok(!guestRoom.includes(banned), `guest room has no ${banned}`);
+  }
+  const suggestionPanel = readFileSync(
+    join(root, "components/SuggestionModePanel.tsx"),
+    "utf8",
+  );
+  assert.ok(suggestionPanel.includes("wide"), "wide review panel");
+  assert.ok(writeEditor.includes("wide\n"), "guest review is wide");
+  // Backend: detail tamu studio-scoped, bukan rute publik.
+  const studioBackend = readFileSync(
+    join(root, "../backend/internal/app/studio.go"),
+    "utf8",
+  );
+  const serverBackend = readFileSync(
+    join(root, "../backend/internal/app/server.go"),
+    "utf8",
+  );
+  assert.ok(studioBackend.includes("guestNovelDetail"));
+  assert.ok(
+    studioBackend.includes("s.studioNovel(w, r, u, slug)"),
+    "guest detail uses studio authz",
+  );
+  assert.ok(serverBackend.includes("/author/novels/{slug}/guest-detail"));
 });
 
 test("kerangka editor = penulis: tab pill rata halaman, tanpa sidebar/header rame", () => {
@@ -185,4 +251,26 @@ test("tab Pekerjaan: Terima Job Baru + Studio Kerja, tanpa buat/import/export", 
   ]) {
     assert.ok(!studio.includes(banned), `editor surface has no ${banned}`);
   }
+});
+
+test("klik kartu buku langsung masuk ruang tamu, kartu ringkas", () => {
+  // Rizieq, 2026-12-21: review buku ribet — klik kartu buku
+  // kontrak langsung masuk bab antrean/pertama, tanpa pilih-pilih.
+  assert.ok(studio.includes("guestRoomEntryChapter"), "entry chapter helper");
+  assert.ok(studio.includes("contractBookCard"), "shared compact book card");
+  assert.ok(studio.includes("Klik buku = langsung masuk"));
+  assert.ok(studio.includes('L("Masuk Ruang Editor", "Enter Editor Room")} · ${L("Bab"'));
+  assert.ok(
+    studio.includes("href={guestRoomHref(b, chapter)}"),
+    "editor card links straight into the guest room",
+  );
+  assert.ok(studio.includes("openBook(match)"), "analisis tawaran direct");
+  // Kartu ringkas: tanpa detail escrow/terms verbose di kartu buku.
+  const card = studio.slice(
+    studio.indexOf("const contractBookCard"),
+    studio.indexOf("const openSuggestionMode"),
+  );
+  assert.ok(!card.includes("escrow"), "no escrow detail on book card");
+  assert.ok(!card.includes("termsLine"), "no terms line on book card");
+  assert.ok(!card.includes("revisionsUsed"), "no revision detail on book card");
 });
