@@ -143,6 +143,7 @@ import {
   type StudioSectionKey,
 } from "@/lib/studioShell";
 import { TermbaseManager } from "./TermbaseManager";
+import { CreatorHomeSections } from "./CreatorStudioFrame";
 
 interface ChapterBody {
   id: string;
@@ -1132,28 +1133,7 @@ export function EditorStudioClient({
   const editorBooks = books.filter((b) => b.role === "editor");
   const homeBooks = editorBooks.length > 0 ? editorBooks : books;
   const activeContracts = books.filter((b) => b.status === "active");
-  const homeStats = homeBooks.reduce(
-    (acc, b) => ({
-      proposed: acc.proposed + b.stats.proposed,
-      accepted: acc.accepted + b.stats.accepted,
-      rejected: acc.rejected + b.stats.rejected,
-      pending: acc.pending + b.stats.pending,
-    }),
-    { proposed: 0, accepted: 0, rejected: 0, pending: 0 },
-  );
-  const acceptanceRate =
-    homeStats.accepted + homeStats.rejected > 0
-      ? Math.round(
-          (homeStats.accepted / (homeStats.accepted + homeStats.rejected)) *
-            100,
-        )
-      : null;
   const queueItems = buildQueue(books, deadlines, new Date());
-  const awaitingChapters = homeBooks.flatMap((b) =>
-    scopedQueueChapters(b)
-      .filter((c) => c.myPendingSuggestions > 0)
-      .map((c) => ({ book: b, chapter: c })),
-  );
   const earningsValue = (pt: { byCategory: Record<string, number> }) =>
     roleFilter === "translator"
       ? (pt.byCategory.translator ?? 0)
@@ -1251,6 +1231,11 @@ export function EditorStudioClient({
       : section === "queue" && effectiveQueueTab === "home"
         ? "home"
         : "work";
+  // Pekerjaan = section bertumpuk rata halaman (Rizieq,
+  // 2026-12-21): Naskah Kontrak, Antrean, Menunggu Tinjauan,
+  // Ruang Kerja, Lowongan & Kontrak, Profil & Portofolio.
+  // Tanpa chip nav kedua yang kepotong.
+  const inWork = editorFrame && topTab === "work";
   const goTopTab = (next: EditorTopTab) => {
     if (next === "home") {
       setSection("queue");
@@ -1296,6 +1281,9 @@ export function EditorStudioClient({
           onClick={() => {
             setSection("workspace");
             setWorkspaceTab("chapters");
+            requestAnimationFrame(() =>
+              document.getElementById("editor-section-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+            );
           }}
           className="aks-btn-secondary flex min-h-[52px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-center text-[13px] font-semibold min-[420px]:text-sm"
         >
@@ -1315,99 +1303,6 @@ export function EditorStudioClient({
           {L("Studio Kerja", "Work Studio")}
         </button>
       </div>
-      <nav
-        aria-label={L("Bagian pekerjaan", "Job sections")}
-        className="aks-no-scrollbar aks-page-in mt-4 flex gap-2 overflow-x-auto overflow-y-hidden pb-1"
-      >
-        {(
-          [
-            {
-              key: "books",
-              id: "editor-queue-tab-books",
-              label: L("Naskah Kontrak", "Contracted Manuscripts"),
-              active: section === "queue" && effectiveQueueTab === "books",
-              onClick: () => {
-                setSection("queue");
-                setQueueTab("books");
-              },
-            },
-            {
-              key: "queue",
-              id: "editor-queue-tab-queue",
-              label: t["estudio.navQueue"],
-              badge: stats?.pending ?? 0,
-              active: section === "queue" && effectiveQueueTab === "queue",
-              onClick: () => {
-                setSection("queue");
-                setQueueTab("queue");
-              },
-            },
-            ...(awaiting.length > 0
-              ? [
-                  {
-                    key: "awaiting",
-                    id: "editor-queue-tab-awaiting",
-                    label: L("Menunggu Tinjauan", "Awaiting Review"),
-                    active:
-                      section === "queue" && effectiveQueueTab === "awaiting",
-                    onClick: () => {
-                      setSection("queue");
-                      setQueueTab("awaiting");
-                    },
-                  },
-                ]
-              : []),
-            {
-              key: "workspace",
-              id: "editor-nav-workspace",
-              label: L("Ruang Kerja", "Workspace"),
-              active: section === "workspace",
-              onClick: () => setSection("workspace"),
-            },
-            {
-              key: "jobs",
-              id: "editor-nav-jobs",
-              label: L("Lowongan & Kontrak", "Jobs & Contracts"),
-              active: section === "jobs",
-              onClick: () => setSection("jobs"),
-            },
-            {
-              key: "profile",
-              id: "editor-nav-profile",
-              label: L("Profil & Portofolio", "Profile & Portfolio"),
-              active: section === "profile",
-              onClick: () => setSection("profile"),
-            },
-          ] as {
-            key: string;
-            id: string;
-            label: string;
-            badge?: number;
-            active: boolean;
-            onClick: () => void;
-          }[]
-        ).map((item) => (
-          <button
-            key={item.key}
-            id={item.id}
-            type="button"
-            aria-current={item.active ? "page" : undefined}
-            onClick={item.onClick}
-            className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm transition ${
-              item.active
-                ? "border-ice-calm/50 bg-ice-soft font-bold text-ice-deep dark:border-ice/40 dark:bg-ice/15 dark:text-ice-bright"
-                : "border-ink/10 font-semibold text-ink/60 hover:bg-ink/[0.04] hover:text-ink dark:border-white/10 dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white"
-            }`}
-          >
-            {item.label}
-            {item.badge ? (
-              <span className="aks-badge bg-ice-calm px-1.5 text-white dark:bg-ice dark:text-graphite">
-                {formatCount(item.badge, lang)}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </nav>
       </>
     ) : undefined;
 
@@ -1683,7 +1578,7 @@ export function EditorStudioClient({
           </StudioTabPanel>
 
           </div>
-          <div className={section === "queue" ? "" : "hidden"}>
+          <div className={section === "queue" || inWork ? "" : "hidden"}>
             {roleFilter === "translator" && (
             <StudioSubTabs
               idPrefix="editor-queue"
@@ -1709,145 +1604,70 @@ export function EditorStudioClient({
             )}
             {roleFilter !== "translator" && (
             <StudioTabPanel idPrefix="editor" tabKey="home" active={effectiveQueueTab}>
-              <div className="aks-page-in mt-5">
-                {/* Tanpa label Mode tamu di Beranda (Rizieq,
-                    2026-12-21): label itu cuma di ruang review. */}
-                <h2 className="text-xl font-extrabold text-ink dark:text-white">
-                  {L(`Halo, ${user.displayName}`, `Hi, ${user.displayName}`)}
-                </h2>
-                <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  {[
-                    {
-                      label: L("Antrean", "Queue"),
-                      value: formatCount(queueItems.length, lang),
-                      hint: L("bab kontrak", "contract chapters"),
-                      onClick: () => setQueueTab("queue"),
-                    },
-                    {
-                      label: L("Kontrak aktif", "Active contracts"),
-                      value: formatCount(activeContracts.length, lang),
-                      hint: L("naskah", "manuscripts"),
-                      onClick: () => setQueueTab("books"),
-                    },
-                    {
-                      label: L("Diterima / ditolak", "Accepted / rejected"),
-                      value: `${homeStats.accepted} / ${homeStats.rejected}`,
-                      hint:
-                        acceptanceRate === null
-                          ? L("belum ada keputusan", "no decisions yet")
-                          : `${acceptanceRate}% ${L("diterima", "accepted")}`,
-                      onClick: () => {
-                        setSection("earnings");
-                        setEarningsTab("analisis");
-                      },
-                    },
-                    {
-                      label: L("Pendapatan bulan ini", "Earnings this month"),
-                      value: formatCount(monthEarnings ?? 0, lang),
-                      hint: t.coins,
-                      onClick: () => {
-                        setSection("earnings");
-                        setEarningsTab("statistik");
-                      },
-                    },
-                  ].map((card) => (
-                    <button
-                      key={card.label}
-                      type="button"
-                      onClick={card.onClick}
-                      className="aks-card aks-card-pad-compact text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
-                    >
-                      <span className="aks-stat-label block">{card.label}</span>
-                      <span className="aks-stat-num mt-1 block">{card.value}</span>
-                      <span className="aks-meta mt-0.5 block">{card.hint}</span>
-                    </button>
-                  ))}
-                </div>
-                {awaitingChapters.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setQueueTab(awaiting.length > 0 ? "awaiting" : "queue")
-                    }
-                    className="aks-meta mt-4 block min-h-[44px] text-left font-semibold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
-                  >
-                    {L(
-                      `${awaitingChapters.length} bab menunggu penulis.`,
-                      `${awaitingChapters.length} chapter(s) awaiting the writer.`,
-                    )}
-                  </button>
-                )}
-                {/* Satu baris pill rata halaman (Rizieq,
-                    2026-12-21): lebar proporsional + teks nowrap
-                    kecil di HP, jadi Naskah Kontrak/Pekerjaan/
-                    Kontrak tidak wrap dua baris dan tidak
-                    terpotong. Label EN dipendekkan khusus chip
-                    ini biar muat satu baris. */}
-                <div className="mt-5 flex gap-2">
-                  <button type="button" onClick={() => setQueueTab("books")} className={`${primaryButtonClass} min-h-[48px] min-w-0 flex-[1.35] justify-center whitespace-nowrap rounded-full px-2 text-[13px] min-[420px]:text-sm sm:flex-none sm:px-8`}>
-                    {L("Naskah Kontrak", "Manuscripts")}
-                  </button>
-                  <button type="button" onClick={() => setSection("jobs")} className={`${secondaryButtonClass} min-h-[48px] min-w-0 flex-1 justify-center whitespace-nowrap rounded-full px-2 text-[13px] min-[420px]:text-sm sm:flex-none sm:px-8`}>
-                    {L("Pekerjaan", "Jobs")}
-                  </button>
-                  <PendingLink href="/contracts" className={`${secondaryButtonClass} min-h-[48px] min-w-0 flex-1 justify-center whitespace-nowrap rounded-full px-2 text-[13px] min-[420px]:text-sm sm:flex-none sm:px-8`}>
-                    {L("Kontrak", "Contracts")}
-                  </PendingLink>
-                </div>
-                {activeContracts.length > 0 && (
-                  <div className="aks-stagger aks-stagger-in mt-6 grid gap-3 md:grid-cols-2">
-                    {activeContracts.slice(0, 4).map((b) => contractBookCard(b))}
-                  </div>
-                )}
-              </div>
-            </StudioTabPanel>
-            )}
-            <StudioTabPanel idPrefix="editor-queue" tabKey="queue" active={effectiveQueueTab}>
-            {studioNotifications.length > 0 && (
-              <StudioSection title={t["estudio.notificationsTitle"]}>
-                <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                  {studioNotifications.map((n) => (
-                    <li key={n.id} className="py-2 text-sm">
-                      <PendingLink
-                        href={n.href || "/contracts"}
-                        className={`font-semibold underline-offset-4 hover:underline ${
-                          n.read
-                            ? "text-ink/60 dark:text-white/60"
-                            : "text-ice-deep dark:text-ice-bright"
-                        }`}
-                      >
-                        {`${humanizeKey(n.kind, lang)} · ${formatDate(n.createdAt, lang)}`}
-                      </PendingLink>
-                    </li>
-                  ))}
-                </ul>
-              </StudioSection>
-            )}
-            <StudioSection
-              title={t["estudio.queueTitle"]}
-              subtitle={t["estudio.queueSubtitle"]}
-              hideTitle
-              className="mt-5 !border-t-0 !pt-0"
-            >
-              <EditorQueue
-                items={buildQueue(books, deadlines, new Date())}
-                openingId={openingId}
-                onOpen={(b, c) => (b.role === "editor" ? openGuestRoom(b, c) : void openWorkspace(b, c))}
-                onSelectBook={(contractId) => {
-                  setSelectedContract(contractId);
-                  setSection("workspace");
-                  setWorkspaceTab("chapters");
-                }}
-                onHandoverChanged={() => void load()}
+              {/* Beranda = susunan Penulis (Rizieq, 2026-12-21):
+                  Pekerjaan Terakhir, Analisis Pendapatan,
+                  Statistik Pendapatan, Analisis Tawaran,
+                  Statistik Tawaran. Sekilas, klik ke source.
+                  Tanpa kartu ringkasan/pill dobel, tanpa label
+                  Mode tamu (itu cuma di ruang review). */}
+              <CreatorHomeSections
+                greeting={L(`Halo, ${user.displayName}`, `Hi, ${user.displayName}`)}
+                onLatestMore={() => setQueueTab("books")}
+                onAnalysis={() => { setSection("earnings"); setEarningsTab("analisis"); }}
+                onStats={() => { setSection("earnings"); setEarningsTab("statistik"); }}
+                latest={
+                  activeContracts.length > 0 ? (
+                    <div className="aks-stagger aks-stagger-in grid gap-3 md:grid-cols-2">
+                      {activeContracts.slice(0, 2).map((b) => contractBookCard(b))}
+                    </div>
+                  ) : (
+                    <p className="aks-meta">{L("Belum ada pekerjaan berjalan.", "No active work yet.")}</p>
+                  )
+                }
+                earningsAnalysisRows={homeBooks.map((b) => ({
+                  key: b.contractId,
+                  title: b.novel.title,
+                  meta: `${L("Pendapatan dari karya ini", "Earnings from this work")}: ${formatCount(b.earningsCoins, lang)} ${t.coins}`,
+                  onClick: () => { setSection("earnings"); setEarningsTab("analisis"); },
+                }))}
+                earningsBars={series30.map((pt) => ({
+                  date: pt.date,
+                  value: earningsValue(pt),
+                  title: `${pt.date}: ${formatCount(earningsValue(pt), lang)} ${t.coins}`,
+                }))}
+                earningsSummary={[
+                  [L("Pendapatan bulan ini", "Earnings this month"), `${formatCount(monthEarnings ?? 0, lang)} ${t.coins}`],
+                  [L("30 hari terakhir", "Last 30 days"), `${formatCount(series30Total, lang)} ${t.coins}`],
+                ]}
+                offerAnalysisRows={jobByWork.map((w) => {
+                  const rate = jobAcceptanceRate(w);
+                  return {
+                    key: `${w.role}-${w.novel.id}`,
+                    title: w.novel.title,
+                    meta: `${L("Tawaran", "Offers")} ${formatCount(w.offers, lang)} · ${L("diterima", "accepted")} ${formatCount(w.accepted, lang)} · ${L("ditolak", "rejected")} ${formatCount(w.rejected, lang)} · ${L("menunggu", "pending")} ${formatCount(w.pending, lang)}${rate === null ? "" : ` · ${rate}% ${L("diterima", "accepted")}`}`,
+                    onClick: () => { setSection("earnings"); setEarningsTab("analisis"); },
+                  };
+                })}
+                offerBars={jobSeries30.map((pt) => ({
+                  date: pt.date,
+                  value: pt.sent,
+                  title: `${pt.date}: ${formatCount(pt.sent, lang)} ${L("tawaran", "offers")} · ${formatCount(pt.accepted, lang)} ${L("diterima", "accepted")} · ${formatCount(pt.rejected, lang)} ${L("ditolak", "rejected")}`,
+                }))}
+                offerSummary={[
+                  [L("Tawaran job", "Job offers"), formatCount(jobTotals.offers, lang)],
+                  [L("Diterima", "Accepted"), formatCount(jobTotals.accepted, lang)],
+                  [L("Tingkat penerimaan", "Acceptance rate"), jobRate === null ? "—" : `${jobRate}%`],
+                  [L("Antrean", "Queue"), formatCount(queueItems.length, lang)],
+                ]}
               />
-            </StudioSection>
             </StudioTabPanel>
-            <StudioTabPanel idPrefix="editor-queue" tabKey="books" active={effectiveQueueTab}>
+            )}
+            <StudioTabPanel idPrefix="editor-queue" tabKey="books" active={inWork ? "books" : effectiveQueueTab}>
           {/* Contract books */}
           <StudioSection
-            hideTitle
-            className="mt-5 !border-t-0 !pt-0"
-            title={L("Buku Kontrak", "Contract Books")}
+            hideTitle={!inWork}
+            className={inWork ? "mt-10" : "mt-5 !border-t-0 !pt-0"}
+            title={L("Naskah Kontrak", "Contracted Manuscripts")}
             subtitle={L(
               "Klik buku = langsung masuk",
               "Click a book to enter directly",
@@ -1890,11 +1710,51 @@ export function EditorStudioClient({
           </StudioSection>
             </StudioTabPanel>
 
+            <StudioTabPanel idPrefix="editor-queue" tabKey="queue" active={inWork ? "queue" : effectiveQueueTab}>
+            {studioNotifications.length > 0 && (
+              <StudioSection title={t["estudio.notificationsTitle"]}>
+                <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
+                  {studioNotifications.map((n) => (
+                    <li key={n.id} className="py-2 text-sm">
+                      <PendingLink
+                        href={n.href || "/contracts"}
+                        className={`font-semibold underline-offset-4 hover:underline ${
+                          n.read
+                            ? "text-ink/60 dark:text-white/60"
+                            : "text-ice-deep dark:text-ice-bright"
+                        }`}
+                      >
+                        {`${humanizeKey(n.kind, lang)} · ${formatDate(n.createdAt, lang)}`}
+                      </PendingLink>
+                    </li>
+                  ))}
+                </ul>
+              </StudioSection>
+            )}
+            <StudioSection
+              title={L("Antrean", "Queue")}
+              subtitle={t["estudio.queueSubtitle"]}
+              hideTitle={!inWork}
+              className={inWork ? "mt-10" : "mt-5 !border-t-0 !pt-0"}
+            >
+              <EditorQueue
+                items={buildQueue(books, deadlines, new Date())}
+                openingId={openingId}
+                onOpen={(b, c) => (b.role === "editor" ? openGuestRoom(b, c) : void openWorkspace(b, c))}
+                onSelectBook={(contractId) => {
+                  setSelectedContract(contractId);
+                  setSection("workspace");
+                  setWorkspaceTab("chapters");
+                }}
+                onHandoverChanged={() => void load()}
+              />
+            </StudioSection>
+            </StudioTabPanel>
           {/* Awaiting review across books */}
           {awaiting.length > 0 && (
-            <StudioTabPanel idPrefix="editor-queue" tabKey="awaiting" active={effectiveQueueTab}>
+            <StudioTabPanel idPrefix="editor-queue" tabKey="awaiting" active={inWork ? "awaiting" : effectiveQueueTab}>
             <StudioSection
-              title={L("Bab Menunggu Tinjauan", "Chapters Awaiting Review")}
+              title={L("Menunggu Tinjauan", "Awaiting Review")}
               subtitle={L("Terbanyak dulu.", "Most pending first.")}
             >
               <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
@@ -1930,7 +1790,12 @@ export function EditorStudioClient({
           {book && (
             <>
               {/* Chapters + deadline queue */}
-              <div className={section === "workspace" ? "" : "hidden"}>
+              <div id="editor-section-workspace" className={section === "workspace" || inWork ? "scroll-mt-24" : "hidden"}>
+              {inWork && (
+                <div className="mt-10 border-t aks-divider pt-5">
+                  <h2 className="aks-h2">{L("Ruang Kerja", "Workspace")}</h2>
+                </div>
+              )}
               <StudioSubTabs
                 idPrefix="editor-workspace"
                 label={t["estudio.navWorkspace"]}
@@ -2101,7 +1966,7 @@ export function EditorStudioClient({
               )}
               </StudioTabPanel>
               </div>
-              <div className={section === "workspace" && effectiveWorkspaceTab === "tools" ? "" : "hidden"}>
+              <div className={(section === "workspace" || inWork) && effectiveWorkspaceTab === "tools" ? "" : "hidden"}>
               <StudioSubTabs
                 idPrefix="editor-tools"
                 label={t["estudio.navTools"]}
@@ -2173,7 +2038,7 @@ export function EditorStudioClient({
               </StudioSection>
               </StudioTabPanel>
               </div>
-              <div className={section === "workspace" ? "" : "hidden"}>
+              <div className={section === "workspace" || inWork ? "" : "hidden"}>
               {/* Review checklist */}
               <StudioTabPanel idPrefix="editor-workspace" tabKey="checklist" active={effectiveWorkspaceTab}>
               {checklist && checklistChapterId && (
@@ -2231,7 +2096,7 @@ export function EditorStudioClient({
               )}
               </StudioTabPanel>
               </div>
-              <div className={section === "workspace" && effectiveWorkspaceTab === "tools" ? "" : "hidden"}>
+              <div className={(section === "workspace" || inWork) && effectiveWorkspaceTab === "tools" ? "" : "hidden"}>
               <StudioTabPanel idPrefix="editor-tools" tabKey="checkers" active={toolsTab}>
               <ManuscriptCheck novelSlug={book.novel.slug} novelId={book.novel.id} novelTitle={book.novel.title} />
               {/* Checkers */}
@@ -2555,10 +2420,87 @@ export function EditorStudioClient({
             </>
           )}
 
+      {/* No contracts yet: standalone tools + role panel live in
+          Ruang Kerja instead of stacking under every section. */}
+      {dashboard && books.length === 0 && (section === "workspace" || inWork) && (
+        <>
+          {inWork && (
+            <div id="editor-section-workspace" className="mt-10 scroll-mt-24 border-t aks-divider pt-5">
+              <h2 className="aks-h2">{L("Ruang Kerja", "Workspace")}</h2>
+            </div>
+          )}
+          <p className="aks-meta mt-6 max-w-2xl">
+            {`${t.hubNoContractTools} `}
+            <button
+              type="button"
+              onClick={() => setSection("earnings")}
+              className="aks-link"
+            >
+              {t.hubEarningsLink}
+            </button>
+          </p>
+          <ManuscriptCheck />
+          <TermbaseManager />
+          {roleFilter === "translator" ? (
+            <TranslatorRolePanel />
+          ) : (
+            <EditorRolePanel />
+          )}
+        </>
+      )}
           <div className={section === "earnings" ? "" : "hidden"}>
             <PayoutLinkCard />
           </div>
-          <div className={section === "profile" ? "" : "hidden"}>
+          {/* Role panel (catatan/glosarium & statistik): a Ruang
+              Kerja sub-tab now, not its own top-level section. */}
+          <div
+            className={
+              (section === "workspace" || inWork) && effectiveWorkspaceTab === "panel"
+                ? ""
+                : "hidden"
+            }
+          >
+            {roleFilter === "translator" ? (
+              <TranslatorRolePanel className="mt-0 !border-t-0 !pt-0" />
+            ) : (
+              <EditorRolePanel className="mt-0 !border-t-0 !pt-0" />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Lowongan: find work / track contracts. Reachable even
+          when the dashboard failed to load. */}
+      <div className={section === "jobs" || inWork ? "mt-10 border-t aks-divider pt-5" : "hidden"}>
+        <h2 className="aks-section-title">
+          {L("Lowongan & Kontrak", "Jobs & Contracts")}
+        </h2>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <PendingLink href="/marketplace" className={primaryButtonClass}>
+            {L("Cari Lowongan", "Find Jobs")}
+          </PendingLink>
+          <PendingLink href="/contracts" className={secondaryButtonClass}>
+            {L("Semua Kontrak", "All Contracts")}
+          </PendingLink>
+        </div>
+        {dashboard && activeContracts.length > 0 && (
+          <div className="aks-stagger aks-stagger-in mt-6 grid gap-3 md:grid-cols-2">
+            {activeContracts.map((b) => contractBookCard(b))}
+          </div>
+        )}
+      </div>
+
+      {/* Dashboard failed / still loading: the role panel stays
+          reachable in Ruang Kerja. */}
+      {!dashboard &&
+        (section === "workspace" || inWork) &&
+        (roleFilter === "translator" ? (
+          <TranslatorRolePanel />
+        ) : (
+          <EditorRolePanel />
+        ))}
+
+          <div className={dashboard && stats && (section === "profile" || inWork) ? "" : "hidden"}>
           <StudioTabPanel
             idPrefix="editor-profile"
             tabKey="portfolio"
@@ -2569,7 +2511,7 @@ export function EditorStudioClient({
             title={
               roleFilter === "translator"
                 ? L("Portofolio & Contoh Terjemahan", "Portfolio & Translation Sample")
-                : L("Portofolio & Contoh Edit", "Portfolio & Sample Edit")
+                : L("Profil & Portofolio", "Profile & Portfolio")
             }
             subtitle={L(
               "Tersinkron antar perangkat.",
@@ -2654,89 +2596,17 @@ export function EditorStudioClient({
           </StudioTabPanel>
           </div>
 
-          {/* Role panel (catatan/glosarium & statistik): a Ruang
-              Kerja sub-tab now, not its own top-level section. */}
-          <div
-            className={
-              section === "workspace" && effectiveWorkspaceTab === "panel"
-                ? ""
-                : "hidden"
-            }
-          >
-            {roleFilter === "translator" ? (
-              <TranslatorRolePanel className="mt-0 !border-t-0 !pt-0" />
-            ) : (
-              <EditorRolePanel className="mt-0 !border-t-0 !pt-0" />
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Lowongan: find work / track contracts. Reachable even
-          when the dashboard failed to load. */}
-      <div className={section === "jobs" ? "" : "hidden"}>
-        <h2 className="aks-section-title">
-          {L("Lowongan & Kontrak", "Jobs & Contracts")}
-        </h2>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <PendingLink href="/marketplace" className={primaryButtonClass}>
-            {L("Cari Lowongan", "Find Jobs")}
-          </PendingLink>
-          <PendingLink href="/contracts" className={secondaryButtonClass}>
-            {L("Semua Kontrak", "All Contracts")}
-          </PendingLink>
-        </div>
-        {dashboard && activeContracts.length > 0 && (
-          <div className="aks-stagger aks-stagger-in mt-6 grid gap-3 md:grid-cols-2">
-            {activeContracts.map((b) => contractBookCard(b))}
-          </div>
-        )}
-      </div>
-
-      {/* Dashboard failed / still loading: the role panel stays
-          reachable in Ruang Kerja. */}
-      {!dashboard &&
-        section === "workspace" &&
-        (roleFilter === "translator" ? (
-          <TranslatorRolePanel />
-        ) : (
-          <EditorRolePanel />
-        ))}
-
       {/* Profil & Portofolio: worker profile stays reachable with
           no contracts (and even if the dashboard failed): setting
           it up is how a new editor/translator gets found. */}
       <div
         id="worker-profile"
-        className={`scroll-mt-20 ${section === "profile" ? "" : "hidden"}`}
+        className={`scroll-mt-20 ${section === "profile" || inWork ? "mt-10" : "hidden"}`}
       >
         <WorkerProfileForm
           capability={roleFilter === "translator" ? "translator" : "editor"}
         />
       </div>
-      {/* No contracts yet: standalone tools + role panel live in
-          Ruang Kerja instead of stacking under every section. */}
-      {dashboard && books.length === 0 && section === "workspace" && (
-        <>
-          <p className="aks-meta mt-6 max-w-2xl">
-            {`${t.hubNoContractTools} `}
-            <button
-              type="button"
-              onClick={() => setSection("earnings")}
-              className="aks-link"
-            >
-              {t.hubEarningsLink}
-            </button>
-          </p>
-          <ManuscriptCheck />
-          <TermbaseManager />
-          {roleFilter === "translator" ? (
-            <TranslatorRolePanel />
-          ) : (
-            <EditorRolePanel />
-          )}
-        </>
-      )}
     </EditorStudioFrame>
 
       {/* Suggestion mode overlay — same UI for editor/translator */}

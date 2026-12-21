@@ -27,36 +27,68 @@ const backend = readFileSync(
   "utf8",
 );
 
-test("beranda editor: antrean, kontrak aktif, saran, pendapatan bulan ini", () => {
-  for (const label of [
-    "Beranda",
-    "Antrean",
-    "Kontrak aktif",
-    "Diterima / ditolak",
-    "Pendapatan bulan ini",
-    "Naskah Kontrak",
-    "Pekerjaan",
-    "Kontrak",
-  ]) {
-    assert.ok(studio.includes(label), `beranda shows ${label}`);
-  }
+test("beranda editor = susunan penulis: pekerjaan terakhir, analisis, statistik", () => {
+  // Rizieq, 2026-12-21: Beranda sekilas klik ke source, urutan
+  // Pekerjaan Terakhir, Analisis Pendapatan, Statistik
+  // Pendapatan, Analisis Tawaran, Statistik Tawaran. Tanpa kartu
+  // ringkasan/pill dobel, tanpa label Mode tamu.
+  assert.ok(studio.includes("CreatorHomeSections"), "shared home sections");
   assert.ok(studio.includes("monthEarnings"), "month earnings from series");
-  assert.ok(studio.includes("aks-stagger"), "animated cards");
-  // Rizieq, 2026-12-21: Beranda tanpa label Mode tamu + copy
-  // "Tandai teks · saran · komentar" yang dobel; label tamu
-  // cuma di ruang review. Chip Naskah Kontrak tidak wrap dua
-  // baris di HP: selebar halaman + whitespace-nowrap.
   assert.ok(!studio.includes('L("Mode tamu"'), "no guest badge in studio");
+  assert.ok(!studio.includes("Tandai teks · saran · komentar"));
   assert.ok(
-    !studio.includes("Tandai teks · saran · komentar"),
-    "no repeated guest copy on Beranda",
+    !studio.includes("flex-[1.35]"),
+    "pill Naskah Kontrak/Pekerjaan/Kontrak dobel dihapus",
   );
-  assert.ok(
-    studio.includes(
-      "min-h-[48px] min-w-0 flex-[1.35] justify-center whitespace-nowrap",
-    ),
-    "Naskah Kontrak/Pekerjaan/Kontrak satu baris pill, no wrap",
+  const frame = readFileSync(
+    join(root, "components/CreatorStudioFrame.tsx"),
+    "utf8",
   );
+  const order = [
+    "Pekerjaan Terakhir",
+    "Analisis Pendapatan",
+    "Statistik Pendapatan",
+    "Analisis Tawaran & Job",
+    "Statistik Tawaran & Penerimaan Job",
+  ].map((label) => frame.indexOf(`title={L("${label}"`));
+  assert.ok(order.every((i) => i >= 0), "all home sections present");
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "home order");
+});
+
+test("pekerjaan editor: section bertumpuk, tanpa chip nav kedua", () => {
+  // Rizieq, 2026-12-21: chip Naskah Kontrak/Antrean/Menunggu
+  // Tinjauan dihapus, isinya langsung section rapi rata halaman:
+  // Naskah Kontrak, Antrean, Menunggu Tinjauan, Ruang Kerja,
+  // Lowongan & Kontrak, Profil & Portofolio.
+  assert.ok(studio.includes("const inWork = editorFrame"));
+  assert.ok(!studio.includes('L("Bagian pekerjaan"'), "no second chip nav");
+  assert.ok(!studio.includes("editor-queue-tab-books"), "no books chip");
+  assert.ok(!studio.includes("editor-queue-tab-queue"), "no queue chip");
+  assert.ok(!studio.includes("editor-queue-tab-awaiting"), "no awaiting chip");
+  for (const label of [
+    'title={L("Naskah Kontrak"',
+    'title={L("Antrean"',
+    'title={L("Menunggu Tinjauan"',
+    'L("Ruang Kerja", "Workspace")',
+    'L("Lowongan & Kontrak", "Jobs & Contracts")',
+    'L("Profil & Portofolio", "Profile & Portfolio")',
+  ]) {
+    assert.ok(studio.includes(label), `section ${label}`);
+  }
+  const order = [
+    'title={L("Naskah Kontrak"',
+    'title={L("Antrean"',
+    'title={L("Menunggu Tinjauan"',
+    'id="editor-section-workspace"',
+    'L("Lowongan & Kontrak", "Jobs & Contracts")',
+    'L("Profil & Portofolio", "Profile & Portfolio")',
+  ].map((label) => studio.indexOf(label));
+  assert.ok(order.every((i) => i >= 0), "all work sections present");
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "work order");
+  // Semua panel antrean tampil sekaligus di tab Pekerjaan.
+  assert.ok(studio.includes('active={inWork ? "books"'));
+  assert.ok(studio.includes('active={inWork ? "queue"'));
+  assert.ok(studio.includes('active={inWork ? "awaiting"'));
 });
 
 test("statistik editor: pendapatan + tawaran job, tanpa pembaca", () => {
@@ -222,19 +254,15 @@ test("kerangka editor = penulis: tab pill rata halaman, tanpa sidebar/header ram
 
 test("section lama tetap kejangkau dari tiga tab", () => {
   for (const dest of [
-    'setQueueTab("queue")',
     'setQueueTab("books")',
-    'setQueueTab("awaiting")',
     'setSection("workspace")',
-    'setSection("jobs")',
-    'setSection("profile")',
     'setSection("earnings")',
     'setEarningsTab("analisis")',
     'setEarningsTab("statistik")',
   ]) {
     assert.ok(studio.includes(dest), `reachable: ${dest}`);
   }
-  assert.ok(studio.includes("workNav"), "nav kedua tab Pekerjaan");
+  assert.ok(studio.includes("workNav"), "tombol tab Pekerjaan");
   assert.ok(studio.includes("Profil & Portofolio"), "profile reachable");
   assert.ok(studio.includes("Ruang Kerja"), "workspace reachable");
   assert.ok(studio.includes("Naskah Kontrak"), "contract manuscripts reachable");

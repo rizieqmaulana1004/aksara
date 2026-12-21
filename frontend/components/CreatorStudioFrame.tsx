@@ -224,6 +224,249 @@ function Cards({ rows }: { rows: [string, string][] }) {
   );
 }
 
+export interface CreatorHomeRow {
+  key: string;
+  title: string;
+  meta: string;
+  onClick?: () => void;
+}
+
+function HomeSectionHead({
+  title,
+  onMore,
+}: {
+  title: string;
+  onMore?: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex items-center gap-2">
+      <h2 className="aks-h2 min-w-0 grow truncate">{title}</h2>
+      {onMore && (
+        <button
+          type="button"
+          onClick={onMore}
+          aria-label={`${t.wr2SeeAll}: ${title}`}
+          title={t.wr2SeeAll}
+          className="aks-icon-btn -mr-2 shrink-0 text-ice-deep transition hover:translate-x-0.5 dark:text-ice-bright"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true">
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function HomeRows({ rows, empty }: { rows: CreatorHomeRow[]; empty: string }) {
+  if (rows.length === 0) return <p className="aks-meta mt-3">{empty}</p>;
+  return (
+    <ul className="aks-stagger aks-stagger-in mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
+      {rows.slice(0, 5).map((row) => {
+        const inner = (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-reader text-[17px] font-bold text-ink dark:text-white">{row.title}</span>
+              <span className="aks-meta mt-0.5 block tabular-nums">{row.meta}</span>
+            </span>
+            {row.onClick && (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright" aria-hidden="true">
+                <path d="m9 6 6 6-6 6" />
+              </svg>
+            )}
+          </>
+        );
+        return (
+          <li key={row.key}>
+            {row.onClick ? (
+              <button type="button" onClick={row.onClick} className="flex min-h-[56px] w-full items-center gap-3 py-3 text-left transition hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]">
+                {inner}
+              </button>
+            ) : (
+              <div className="flex min-h-[56px] items-center gap-3 py-3">{inner}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function HomeSummary({ rows }: { rows: [string, string][] }) {
+  return (
+    <div className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
+      {rows.map(([label, value]) => (
+        <div key={label} className="min-w-0">
+          <p className="aks-stat-label">{label}</p>
+          <p className="aks-stat-num mt-0.5 break-words">{value}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Beranda kreator job = susunan Beranda Penulis (Rizieq,
+ *  2026-12-21): sekilas, klik ke source. Urutan: Pekerjaan
+ *  Terakhir, Analisis Pendapatan, Statistik Pendapatan, Analisis
+ *  Tawaran, Statistik Tawaran. Tanpa kartu ringkasan dobel.
+ *  Desktop 1 baris 2 section, HP satu kolom urutan sama. */
+export function CreatorHomeSections({
+  greeting,
+  gelarLabel,
+  latest,
+  onLatestMore,
+  earningsAnalysisRows,
+  earningsBars,
+  earningsSummary,
+  offerAnalysisRows,
+  offerBars,
+  offerSummary,
+  onAnalysis,
+  onStats,
+}: {
+  greeting: string;
+  gelarLabel?: string | null;
+  latest: ReactNode;
+  onLatestMore: () => void;
+  earningsAnalysisRows: CreatorHomeRow[];
+  earningsBars: { date: string; value: number; title: string }[];
+  earningsSummary: [string, string][];
+  offerAnalysisRows: CreatorHomeRow[];
+  offerBars: { date: string; value: number; title: string }[];
+  offerSummary: [string, string][];
+  onAnalysis: () => void;
+  onStats: () => void;
+}) {
+  const { lang } = useI18n();
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  return (
+    <div className="aks-page-in">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-xl font-extrabold text-ink dark:text-white">{greeting}</h2>
+        {gelarLabel && (
+          <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{gelarLabel}</span>
+        )}
+      </div>
+      <div className="lg:mt-2 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10">
+        <section aria-label={L("Pekerjaan Terakhir", "Latest Work")} className="mt-8 min-w-0 scroll-mt-24 lg:mt-6">
+          <HomeSectionHead title={L("Pekerjaan Terakhir", "Latest Work")} onMore={onLatestMore} />
+          <div className="mt-3">{latest}</div>
+        </section>
+        <section aria-label={L("Analisis Pendapatan", "Earnings Analysis")} className="mt-10 min-w-0 scroll-mt-24 lg:mt-6">
+          <HomeSectionHead title={L("Analisis Pendapatan", "Earnings Analysis")} onMore={onAnalysis} />
+          <HomeRows rows={earningsAnalysisRows} empty={L("Belum ada karya kontrak.", "No contracted works yet.")} />
+        </section>
+        <section aria-label={L("Statistik Pendapatan", "Earnings Statistics")} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0">
+          <HomeSectionHead title={L("Statistik Pendapatan", "Earnings Statistics")} onMore={onStats} />
+          <p className="aks-meta mt-1 font-semibold">{L("30 hari terakhir", "Last 30 days")}</p>
+          <Bars label={L("Statistik Pendapatan", "Earnings Statistics")} empty={L("Belum ada data pendapatan.", "No earnings data yet.")} values={earningsBars} />
+          <HomeSummary rows={earningsSummary} />
+        </section>
+        <section aria-label={L("Analisis Tawaran & Job", "Job Offer Analysis")} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0">
+          <HomeSectionHead title={L("Analisis Tawaran & Job", "Job Offer Analysis")} onMore={onAnalysis} />
+          <HomeRows rows={offerAnalysisRows} empty={L("Belum ada tawaran job.", "No job offers yet.")} />
+        </section>
+        <section aria-label={L("Statistik Tawaran & Penerimaan Job", "Job Offer & Acceptance Statistics")} className="mt-10 min-w-0 scroll-mt-24 lg:col-span-2 lg:mt-0">
+          <HomeSectionHead title={L("Statistik Tawaran & Penerimaan Job", "Job Offer & Acceptance Statistics")} onMore={onStats} />
+          <p className="aks-meta mt-1 font-semibold">{L("30 hari terakhir", "Last 30 days")}</p>
+          <Bars label={L("Statistik Tawaran & Penerimaan Job", "Job Offer & Acceptance Statistics")} empty={L("Belum ada tawaran job.", "No job offers yet.")} values={offerBars} />
+          <HomeSummary rows={offerSummary} />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Beranda Ilustrator/Voice Over dari data tawaran+seri yang sama
+ *  dengan tab Statistik, jadi angka sekilas = angka source. */
+export function CreatorHomeDataSections({
+  category,
+  greeting,
+  gelarLabel,
+  latest,
+  onLatestMore,
+  series,
+  offers,
+  works,
+  onAnalysis,
+  onStats,
+}: {
+  category: "illustrator" | "voice_over";
+  greeting: string;
+  gelarLabel?: string | null;
+  latest: ReactNode;
+  onLatestMore: () => void;
+  series: EarningsSeries | null;
+  offers: CreatorOffer[];
+  works: CreatorWork[];
+  onAnalysis: () => void;
+  onStats: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  const series30 = series ? series.points.slice(-30) : [];
+  const value = (pt: { byCategory: Record<string, number> }) => pt.byCategory[category] ?? 0;
+  const total30 = series30.reduce((s, pt) => s + value(pt), 0);
+  const monthPrefix = new Intl.DateTimeFormat("en-CA", {
+    timeZone: series?.timezone ?? "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).format(new Date()).slice(0, 7);
+  const monthEarnings = series
+    ? series.points.filter((pt) => pt.date.startsWith(monthPrefix)).reduce((s, pt) => s + value(pt), 0)
+    : 0;
+  const totals = offerTotals(offers, works);
+  const rate = acceptanceRate(totals);
+  const byWork = analyzeByWork(offers, works);
+  const job30 = offerSeries30(offers, series30.map((pt) => pt.date));
+  return (
+    <CreatorHomeSections
+      greeting={greeting}
+      gelarLabel={gelarLabel}
+      latest={latest}
+      onLatestMore={onLatestMore}
+      onAnalysis={onAnalysis}
+      onStats={onStats}
+      earningsAnalysisRows={byWork.map((w) => ({
+        key: w.novelId,
+        title: w.title,
+        meta: `${L("Pendapatan dari karya ini", "Earnings from this work")}: ${formatCount(w.earningsCoins, lang)} ${t.coins}`,
+        onClick: onAnalysis,
+      }))}
+      earningsBars={series30.map((pt) => ({
+        date: pt.date,
+        value: value(pt),
+        title: `${pt.date}: ${formatCount(value(pt), lang)} ${t.coins}`,
+      }))}
+      earningsSummary={[
+        [L("Pendapatan bulan ini", "Earnings this month"), `${formatCount(monthEarnings, lang)} ${t.coins}`],
+        [L("30 hari terakhir", "Last 30 days"), `${formatCount(total30, lang)} ${t.coins}`],
+      ]}
+      offerAnalysisRows={byWork.map((w) => {
+        const r = acceptanceRate(w);
+        return {
+          key: w.novelId,
+          title: w.title,
+          meta: `${L("Tawaran", "Offers")} ${formatCount(w.offers, lang)} · ${L("diterima", "accepted")} ${formatCount(w.accepted, lang)} · ${L("ditolak", "rejected")} ${formatCount(w.rejected, lang)} · ${L("menunggu", "pending")} ${formatCount(w.pending, lang)}${r === null ? "" : ` · ${r}% ${L("diterima", "accepted")}`}`,
+          onClick: onAnalysis,
+        };
+      })}
+      offerBars={job30.map((pt) => ({
+        date: pt.date,
+        value: pt.sent,
+        title: `${pt.date}: ${pt.sent} ${L("tawaran", "offers")} · ${pt.accepted} ${L("diterima", "accepted")} · ${pt.rejected} ${L("ditolak", "rejected")}`,
+      }))}
+      offerSummary={[
+        [L("Tawaran job", "Job offers"), formatCount(totals.offers, lang)],
+        [L("Diterima", "Accepted"), formatCount(totals.accepted, lang)],
+        [L("Tingkat penerimaan", "Acceptance rate"), rate === null ? "—" : `${rate}%`],
+        [L("Kontrak aktif", "Active contracts"), formatCount(totals.contractsActive, lang)],
+      ]}
+    />
+  );
+}
+
 /** Statistik kreator: hanya Pendapatan + Tawaran & Penerimaan
  *  Job; Analisis per karya juga dua itu. */
 export function CreatorStats({
@@ -234,6 +477,8 @@ export function CreatorStats({
   series,
   offers,
   works,
+  tab: tabProp,
+  onTabChange,
 }: {
   category: "illustrator" | "voice_over";
   roleLabelId: string;
@@ -242,10 +487,17 @@ export function CreatorStats({
   series: EarningsSeries | null;
   offers: CreatorOffer[];
   works: CreatorWork[];
+  tab?: "statistik" | "analisis";
+  onTabChange?: (tab: "statistik" | "analisis") => void;
 }) {
   const { t, lang } = useI18n();
   const L = (id: string, en: string) => (lang === "id" ? id : en);
-  const [tab, setTab] = useState<"statistik" | "analisis">("statistik");
+  const [innerTab, setInnerTab] = useState<"statistik" | "analisis">("statistik");
+  const tab = tabProp ?? innerTab;
+  const setTab = (next: "statistik" | "analisis") => {
+    setInnerTab(next);
+    onTabChange?.(next);
+  };
   const value = (pt: { byCategory: Record<string, number> }) =>
     pt.byCategory[category] ?? 0;
   const series30 = series ? series.points.slice(-30) : [];

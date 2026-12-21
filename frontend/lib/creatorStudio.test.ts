@@ -81,6 +81,8 @@ test("illustrator + voice use creator frame, no shell/header rame", () => {
     assert.match(src, /CreatorStudioFrame/);
     assert.match(src, /CreatorWorkActions/);
     assert.match(src, /CreatorStats/);
+    assert.match(src, /CreatorHomeDataSections/);
+    assert.doesNotMatch(src, /Kontrak aktif", "Active contracts"\), value: formatCount\(active/);
     assert.doesNotMatch(src, /<StudioShell/);
     assert.doesNotMatch(src, /Buat Novel|Buat Fanfic|Import|Export/);
   }
@@ -95,4 +97,31 @@ test("illustrator + voice use creator frame, no shell/header rame", () => {
   assert.match(frame, /Statistik Pendapatan/);
   assert.match(frame, /Statistik Tawaran & Penerimaan Job/);
   assert.doesNotMatch(frame, /Statistik Pembaca/);
+});
+
+test("beranda kreator = susunan penulis, tanpa kartu dobel", () => {
+  const frame = readFileSync(
+    new URL("../components/CreatorStudioFrame.tsx", import.meta.url),
+    "utf8",
+  );
+  const order = [
+    "Pekerjaan Terakhir",
+    "Analisis Pendapatan",
+    "Statistik Pendapatan",
+    "Analisis Tawaran & Job",
+    "Statistik Tawaran & Penerimaan Job",
+  ].map((label) => frame.indexOf(`title={L("${label}"`));
+  assert.ok(order.every((i) => i >= 0));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.match(frame, /lg:grid-cols-2/);
+  for (const file of [
+    "components/StudioIllustratorClient.tsx",
+    "components/StudioVoiceClient.tsx",
+  ]) {
+    const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    // Kartu Antrean = Kontrak aktif (nilai sama) sudah dihapus.
+    assert.doesNotMatch(src, /label: L\("Antrean (cover|proyek)"/);
+    assert.match(src, /setStatsTab\("analisis"\)/);
+    assert.match(src, /setStatsTab\("statistik"\)/);
+  }
 });

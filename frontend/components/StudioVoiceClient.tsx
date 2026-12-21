@@ -67,6 +67,7 @@ import { VoiceAudioPlayer } from "./VoiceAudioPlayer";
 import { StudioDealActions } from "./StudioDealActions";
 import { StudioSubTabs, VoiceRolePanel } from "./StudioRolePanels";
 import {
+  CreatorHomeDataSections,
   CreatorStats,
   CreatorStudioFrame,
   CreatorWorkActions,
@@ -193,6 +194,7 @@ export function StudioVoiceClient() {
   // form state survive switching.
   const [section, setSection] = useState<StudioSectionKey>("queue");
   const [home, setHome] = useState(true);
+  const [statsTab, setStatsTab] = useState<"statistik" | "analisis">("statistik");
   const [offers, setOffers] = useState<CreatorOffer[]>([]);
   const [series, setSeries] = useState<EarningsSeries | null>(null);
   const [voiceEarnings, setVoiceEarnings] = useState<number | null>(null);
@@ -566,8 +568,6 @@ export function StudioVoiceClient() {
     else if (next === "stats") selectSection("earnings");
     else selectSection("queue");
   };
-  const monthPrefix = new Intl.DateTimeFormat("en-CA", { timeZone: series?.timezone ?? "Asia/Jakarta", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
-  const monthEarnings = series ? series.points.filter((pt) => pt.date.startsWith(monthPrefix)).reduce((sum, pt) => sum + (pt.byCategory.voice_over ?? 0), 0) : 0;
   const gelar = achievements?.items.filter((i) => i.category === "voice" && i.unlocked).sort((a, b) => b.tier - a.tier)[0];
   const works: CreatorWork[] = myProjects.map((project) => ({ novelId: project.novel.id, title: project.novel.title, status: project.status, earningsCoins: project.escrowReleased ?? 0, createdAt: project.createdAt }));
   const workNav = topTab === "work" ? (
@@ -601,36 +601,31 @@ export function StudioVoiceClient() {
 
       <div className="mt-6 min-w-0">
       {home && (
-        <section aria-label={L("Beranda", "Home")} className="aks-page-in">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-extrabold text-ink dark:text-white">{L(`Halo, ${user.displayName}`, `Hi, ${user.displayName}`)}</h2>
-            {gelar && <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{lang === "id" ? gelar.titleId : gelar.titleEn}</span>}
-          </div>
-          <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              { label: L("Antrean proyek", "Project queue"), value: formatCount(myActiveProjects.length, lang), hint: L("proyek berjalan", "active projects"), onClick: () => selectSection("queue") },
-              { label: L("Kontrak aktif", "Active contracts"), value: formatCount(myActiveProjects.length, lang), hint: L("audiobook", "audiobooks"), onClick: () => selectSection("queue") },
-              { label: L("Pendapatan bulan ini", "Earnings this month"), value: formatCount(monthEarnings, lang), hint: t.coins, onClick: () => selectSection("earnings") },
-              { label: L("Gelar", "Title"), value: gelar ? (lang === "id" ? gelar.titleId : gelar.titleEn) : "—", hint: gelar ? `${L("tingkat", "tier")} ${gelar.tier}` : L("belum ada", "none yet"), onClick: () => selectSection("profile") },
-            ].map((card) => (
-              <button key={card.label} type="button" onClick={card.onClick} className="aks-card aks-card-pad-compact text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]">
-                <span className="aks-stat-label block">{card.label}</span>
-                <span className="aks-stat-num mt-1 block break-words">{card.value}</span>
-                <span className="aks-meta mt-0.5 block">{card.hint}</span>
-              </button>
-            ))}
-          </div>
-          {myActiveProjects.length > 0 && (
-            <div className="aks-stagger aks-stagger-in mt-6 grid gap-3 md:grid-cols-2">
-              {myActiveProjects.slice(0, 4).map((project) => (
-                <button key={project.id} type="button" onClick={() => { setWorkspaceTab("room"); selectSection("workspace"); }} className="aks-card aks-card-pad text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]">
-                  <span className="block truncate font-reader text-[18px] font-bold text-ink dark:text-white">{project.novel.title}</span>
-                  <span className="aks-meta mt-2 block tabular-nums">{`${project.deliveredChapters}/${project.chaptersCount} ${t.chapters} · ${projectTerms(t, project, lang)}`}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
+        <CreatorHomeDataSections
+          category="voice_over"
+          greeting={L(`Halo, ${user.displayName}`, `Hi, ${user.displayName}`)}
+          gelarLabel={gelar ? (lang === "id" ? gelar.titleId : gelar.titleEn) : null}
+          onLatestMore={() => selectSection("queue")}
+          onAnalysis={() => { setStatsTab("analisis"); selectSection("earnings"); }}
+          onStats={() => { setStatsTab("statistik"); selectSection("earnings"); }}
+          series={series}
+          offers={offers}
+          works={works}
+          latest={
+            myActiveProjects.length > 0 ? (
+              <div className="aks-stagger aks-stagger-in grid gap-3 md:grid-cols-2">
+                {myActiveProjects.slice(0, 2).map((project) => (
+                  <button key={project.id} type="button" onClick={() => { setWorkspaceTab("room"); selectSection("workspace"); }} className="aks-card aks-card-pad text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]">
+                    <span className="block truncate font-reader text-[18px] font-bold text-ink dark:text-white">{project.novel.title}</span>
+                    <span className="aks-meta mt-2 block tabular-nums">{`${project.deliveredChapters}/${project.chaptersCount} ${t.chapters} · ${projectTerms(t, project, lang)}`}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="aks-meta">{L("Belum ada pekerjaan berjalan.", "No active work yet.")}</p>
+            )
+          }
+        />
       )}
 
       {!home && section === "workspace" && (
@@ -1601,6 +1596,8 @@ export function StudioVoiceClient() {
           series={series}
           offers={offers}
           works={works}
+          tab={statsTab}
+          onTabChange={setStatsTab}
         />
       )}
       </div>
