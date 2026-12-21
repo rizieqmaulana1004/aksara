@@ -67,10 +67,21 @@ export interface SuggestionModePanelProps {
   onPendingChange?: (pending: number) => void;
   /**
    * Guest editor room (Rizieq, 2026-12-21): review owns the full
-   * screen beside the sidebar — wider text column + wider
-   * suggestion rail. Author/translator surfaces keep the default.
+   * screen beside the sidebar — wider text column. Author/
+   * translator surfaces keep the default.
    */
   wide?: boolean;
+  /**
+   * Guest editor room (Rizieq, 2026-12-21): the filter tabs +
+   * comment/suggestion list do NOT sit under/beside the text —
+   * they live in the right Riwayat drawer, opened from the guest
+   * navbar, so the review text is full-screen and clean. Clicking
+   * a highlight opens the drawer to its card; clicking a card
+   * jumps to the text (and closes the drawer on phones).
+   */
+  historyDrawer?: boolean;
+  historyOpen?: boolean;
+  onHistoryOpenChange?: (open: boolean) => void;
 }
 
 type FilterTab = "all" | "pending" | "comment" | "done";
@@ -246,6 +257,9 @@ export function SuggestionModePanel({
   fetchBody,
   onPendingChange,
   wide = false,
+  historyDrawer = false,
+  historyOpen = false,
+  onHistoryOpenChange,
 }: SuggestionModePanelProps) {
   const { lang } = useI18n();
   const L = useCallback(
@@ -406,10 +420,33 @@ export function SuggestionModePanel({
     }
   }, [fetchBody, onBodyChanged]);
 
-  const selectAndScrollCard = useCallback((id: string) => {
-    setSelectedId(id);
-    cardRefs.current.get(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, []);
+  const selectAndScrollCard = useCallback(
+    (id: string) => {
+      setSelectedId(id);
+      // Riwayat drawer: a highlight click opens the drawer to its
+      // card; wait a beat for the slide-in before scrolling.
+      if (historyDrawer) onHistoryOpenChange?.(true);
+      window.setTimeout(
+        () =>
+          cardRefs.current
+            .get(id)
+            ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+        historyDrawer ? 90 : 0,
+      );
+    },
+    [historyDrawer, onHistoryOpenChange],
+  );
+
+  // Escape closes the Riwayat drawer (draft/legend keep priority
+  // in onPanelKeyDown when focus is inside the panel).
+  useEffect(() => {
+    if (!historyDrawer || !historyOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onHistoryOpenChange?.(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [historyDrawer, historyOpen, onHistoryOpenChange]);
 
   const selectAndScrollHighlight = useCallback((id: string) => {
     setSelectedId(id);
@@ -1014,17 +1051,23 @@ export function SuggestionModePanel({
       {/* Phone: chapter text takes the leftover height and the
           card rail hugs its content (capped at 58dvh, then the
           list scrolls) — the old fixed 55/45 split left a tall
-          empty void under a single comment card. */}
+          empty void under a single comment card.
+          Guest Riwayat drawer: no rail at all — the text owns the
+          full screen and the tabs/list overlay from the right. */}
       <div
-        className={`grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-none ${
-          wide
-            ? "lg:grid-cols-[minmax(0,1fr)_440px] xl:grid-cols-[minmax(0,1fr)_480px]"
-            : "lg:grid-cols-[minmax(0,1fr)_400px]"
-        }`}
+        className={
+          historyDrawer
+            ? "relative flex min-h-0 flex-1"
+            : `grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-none ${
+                wide
+                  ? "lg:grid-cols-[minmax(0,1fr)_440px] xl:grid-cols-[minmax(0,1fr)_480px]"
+                  : "lg:grid-cols-[minmax(0,1fr)_400px]"
+              }`
+        }
       >
         {/* Chapter text with stabilo highlights */}
         <div
-          className={`min-h-0 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6 ${wide ? "lg:px-12 lg:py-8" : ""}`}
+          className={`min-h-0 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6 ${wide ? "lg:px-12 lg:py-8" : ""} ${historyDrawer ? "min-w-0 flex-1" : ""}`}
           onMouseUp={captureSelection}
           onTouchEnd={captureSelection}
         >
@@ -1077,8 +1120,51 @@ export function SuggestionModePanel({
           )}
         </div>
 
-        {/* Right anchored list */}
-        <aside className="flex max-h-[58dvh] min-h-0 flex-col border-t border-ink/10 dark:border-white/10 lg:max-h-none lg:border-l lg:border-t-0">
+        {/* Right anchored list — or, in the guest room, the
+            Riwayat drawer sliding over the full-screen text. */}
+        {historyDrawer && (
+          <button
+            type="button"
+            aria-label={L("Tutup riwayat", "Close history")}
+            tabIndex={historyOpen ? 0 : -1}
+            onClick={() => onHistoryOpenChange?.(false)}
+            data-open={historyOpen}
+            className="aks-drawer-backdrop absolute inset-0 z-30 h-full w-full cursor-default bg-navy-deeper/40 backdrop-blur-sm dark:bg-black/50"
+          />
+        )}
+        <aside
+          role={historyDrawer ? "dialog" : undefined}
+          aria-modal={historyDrawer ? true : undefined}
+          aria-label={
+            historyDrawer ? L("Riwayat", "History") : undefined
+          }
+          aria-hidden={historyDrawer ? !historyOpen : undefined}
+          inert={historyDrawer ? !historyOpen : undefined}
+          data-open={historyDrawer ? historyOpen : undefined}
+          className={
+            historyDrawer
+              ? "aks-drawer-panel-right absolute inset-y-2 right-2 z-40 flex w-[min(92vw,400px)] flex-col overflow-hidden rounded-[28px] border border-ink/[0.06] bg-white/85 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/85 lg:inset-y-3 lg:right-3 lg:w-[420px]"
+              : "flex max-h-[58dvh] min-h-0 flex-col border-t border-ink/10 dark:border-white/10 lg:max-h-none lg:border-l lg:border-t-0"
+          }
+        >
+          {historyDrawer && (
+            <div className="flex shrink-0 items-center gap-2 px-4 pb-1 pt-4">
+              <h3 className="min-w-0 flex-1 truncate text-[17px] font-bold text-ink dark:text-white">
+                {L("Riwayat", "History")}
+                <span className="ml-2 text-[13px] font-medium tabular-nums text-ink/50 dark:text-white/50">
+                  {`${counts.pending} ${L("menunggu", "pending")}`}
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => onHistoryOpenChange?.(false)}
+                aria-label={L("Tutup riwayat", "Close history")}
+                className="aks-icon-btn !rounded-full bg-ink/[0.04] dark:bg-white/[0.06]"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </div>
+          )}
           <div className="px-3 pt-3">
           <div className="aks-no-scrollbar flex gap-1 overflow-x-auto rounded-full border border-ink/10 bg-ink/[0.03] p-1 backdrop-blur dark:border-white/10 dark:bg-white/[0.04]" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
             {(
@@ -1236,7 +1322,18 @@ export function SuggestionModePanel({
                     ref={(el) => {
                       if (el) cardRefs.current.set(sg.id, el);
                     }}
-                    onClick={() => selectAndScrollHighlight(sg.id)}
+                    onClick={() => {
+                      selectAndScrollHighlight(sg.id);
+                      // Phone drawer covers the text: close it so
+                      // the jump lands visible. Desktop panel
+                      // stays open beside the text.
+                      if (
+                        historyDrawer &&
+                        !window.matchMedia("(min-width: 1024px)").matches
+                      ) {
+                        onHistoryOpenChange?.(false);
+                      }
+                    }}
                     className={`cursor-pointer rounded-lg border p-3 transition-colors ${
                       selectedId === sg.id
                         ? "border-ice-deep/50 bg-ice-soft/40 ring-1 ring-ice-deep/30 dark:border-ice/50 dark:bg-ice/[0.08] dark:ring-ice/30"

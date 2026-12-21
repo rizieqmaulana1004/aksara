@@ -4122,6 +4122,106 @@ export async function replyToSuggestion(
   return toSuggestionReply(data.reply);
 }
 
+/**
+ * Editor comments per novel target (2026-12-21, migration 000083):
+ * cover / synopsis / title / structure / outline / detail. Author
+ * or active editor contract only, server-enforced; the editor can
+ * comment + reply but never edit the target directly.
+ */
+export type NovelCommentTarget =
+  | "cover"
+  | "synopsis"
+  | "title"
+  | "structure"
+  | "outline"
+  | "detail";
+
+export interface NovelTargetCommentReply {
+  id: string;
+  authorId: string;
+  authorName: string;
+  isNovelAuthor: boolean;
+  body: string;
+  createdAt: string;
+}
+
+export interface NovelTargetComment extends NovelTargetCommentReply {
+  novelId: string;
+  target: NovelCommentTarget;
+  replies: NovelTargetCommentReply[];
+}
+
+interface ApiNovelTargetCommentReply {
+  id: string;
+  author_id: string;
+  author?: { id?: string; display_name?: string } | null;
+  is_novel_author?: boolean;
+  body: string;
+  created_at?: string | null;
+}
+
+interface ApiNovelTargetComment extends ApiNovelTargetCommentReply {
+  novel_id: string;
+  target: string;
+  replies?: ApiNovelTargetCommentReply[] | null;
+}
+
+function toTargetCommentReply(
+  api: ApiNovelTargetCommentReply,
+): NovelTargetCommentReply {
+  return {
+    id: api.id,
+    authorId: api.author_id,
+    authorName: api.author?.display_name ?? "",
+    isNovelAuthor: Boolean(api.is_novel_author),
+    body: api.body ?? "",
+    createdAt: api.created_at ?? "",
+  };
+}
+
+function toTargetComment(api: ApiNovelTargetComment): NovelTargetComment {
+  return {
+    ...toTargetCommentReply(api),
+    novelId: api.novel_id,
+    target: api.target as NovelCommentTarget,
+    replies: (api.replies ?? []).map(toTargetCommentReply),
+  };
+}
+
+export async function fetchTargetComments(
+  slug: string,
+  target?: NovelCommentTarget,
+): Promise<NovelTargetComment[]> {
+  const qs = target ? `?target=${encodeURIComponent(target)}` : "";
+  const data = await authFetch<{ comments?: ApiNovelTargetComment[] }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/target-comments${qs}`,
+  );
+  return (data.comments ?? []).map(toTargetComment);
+}
+
+export async function createTargetComment(
+  slug: string,
+  target: NovelCommentTarget,
+  body: string,
+): Promise<NovelTargetComment> {
+  const data = await authFetch<{ comment: ApiNovelTargetComment }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/target-comments`,
+    { method: "POST", body: JSON.stringify({ target, body }) },
+  );
+  return toTargetComment(data.comment);
+}
+
+export async function replyToTargetComment(
+  commentId: string,
+  body: string,
+): Promise<NovelTargetCommentReply> {
+  const data = await authFetch<{ reply: ApiNovelTargetCommentReply }>(
+    `/api/v1/author/target-comments/${encodeURIComponent(commentId)}/reply`,
+    { method: "POST", body: JSON.stringify({ body }) },
+  );
+  return toTargetCommentReply(data.reply);
+}
+
 export interface AcceptAllSuggestionsResult {
   applied: number;
   orphaned: number;

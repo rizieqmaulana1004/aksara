@@ -253,6 +253,158 @@ test("tab Pekerjaan: Terima Job Baru + Studio Kerja, tanpa buat/import/export", 
   }
 });
 
+test("navbar ruang tamu: Riwayat ganti Kembali + Mode tamu, daftar di drawer kanan", () => {
+  // Rizieq, 2026-12-21: tombol Kembali + label Mode tamu di navbar
+  // dihapus, diganti tombol Riwayat. Tab Menunggu/Semua/Komentar/
+  // Selesai + daftar komentar/saran pindah dari bawah teks ke
+  // sidebar kanan yang dibuka Riwayat; review teks full layar.
+  const guestRoom = writeEditor.slice(
+    writeEditor.indexOf("function GuestEditorRoom"),
+    writeEditor.indexOf("export function WriteEditorClient"),
+  );
+  const header = guestRoom.slice(
+    guestRoom.indexOf("<header"),
+    guestRoom.indexOf("</header>"),
+  );
+  assert.ok(!header.includes('L("Kembali"'), "no back button in guest navbar");
+  assert.ok(
+    !header.includes('L("Mode tamu"'),
+    "no guest label in guest navbar",
+  );
+  assert.ok(header.includes('L("Riwayat", "History")'), "Riwayat button");
+  assert.ok(header.includes("ICON.history"), "history icon");
+  assert.ok(header.includes("setHistoryOpen"), "Riwayat toggles drawer");
+  // Sidebar kiri existing tetap: Detail/Outline/Struktur/Bab +
+  // pintu pulang Studio Editor di footer sidebar.
+  for (const label of ["Detail Novel", "Outline", "Struktur Konflik", "Bab"]) {
+    assert.ok(guestRoom.includes(label), `left sidebar keeps ${label}`);
+  }
+  assert.ok(
+    guestRoom.includes('href="/studio/editor"'),
+    "back to Studio Editor via sidebar footer",
+  );
+  assert.ok(guestRoom.includes("historyDrawer"), "list in right drawer");
+  assert.ok(
+    guestRoom.includes("onHistoryOpenChange={setHistoryOpen}"),
+    "navbar controls the drawer",
+  );
+  const panel = readFileSync(
+    join(root, "components/SuggestionModePanel.tsx"),
+    "utf8",
+  );
+  assert.ok(panel.includes("historyDrawer"), "panel drawer mode");
+  assert.ok(panel.includes("aks-drawer-panel-right"), "right slide-over");
+  assert.ok(panel.includes("aks-drawer-backdrop"), "drawer backdrop");
+  assert.ok(
+    panel.includes('L("Riwayat", "History")'),
+    "drawer titled Riwayat",
+  );
+  // Tab filter tetap hidup — sekarang di dalam drawer.
+  for (const tab of ['"pending"', '"all"', '"comment"', '"done"']) {
+    assert.ok(panel.includes(tab), `filter tab ${tab} kept`);
+  }
+  assert.ok(panel.includes('L("Menunggu", "Pending")'));
+  assert.ok(panel.includes('L("Semua", "All")'));
+  assert.ok(panel.includes('L("Komentar", "Comments")'));
+  assert.ok(panel.includes('L("Selesai", "Done")'));
+  // Klik kartu lompat ke teks; HP drawer nutup biar teks kelihatan.
+  assert.ok(panel.includes("selectAndScrollHighlight(sg.id)"));
+  assert.ok(
+    panel.includes('window.matchMedia("(min-width: 1024px)")'),
+    "phone closes drawer on jump, desktop panel stays",
+  );
+  // Klik highlight membuka drawer ke kartunya.
+  assert.ok(panel.includes("onHistoryOpenChange?.(true)"));
+});
+
+test("sidebar ruang tamu nempel atas full height", () => {
+  // Rizieq, 2026-12-21: sidebar terlalu turun — naikkan nempel
+  // atas, full height dari atas, spacing atas ringkas. Header
+  // hanya di atas kolom kanan, bukan di atas sidebar.
+  const guestRoom = writeEditor.slice(
+    writeEditor.indexOf("function GuestEditorRoom"),
+    writeEditor.indexOf("export function WriteEditorClient"),
+  );
+  assert.ok(
+    guestRoom.includes('className="aks-page-in relative flex h-dvh'),
+    "root row, sidebar owns full height",
+  );
+  assert.ok(
+    guestRoom.includes("absolute inset-y-0 left-0 z-50 flex h-full"),
+    "sidebar flush top, full height",
+  );
+  assert.ok(!guestRoom.includes("lg:m-3"), "no floating top margin");
+  assert.ok(guestRoom.includes("px-5 pt-3"), "compact top spacing");
+  assert.ok(
+    guestRoom.indexOf("<aside") < guestRoom.indexOf("<header"),
+    "sidebar before header column",
+  );
+});
+
+test("editor komentar cover/sinopsis/judul/struktur/outline/detail", () => {
+  // Rizieq, 2026-12-21: bukan cuma bab — komentar per target di
+  // sidebar Detail/Outline/Struktur, penulis balas di manager,
+  // editor tidak edit langsung, authz kontrak aktif server-side.
+  const guestRoom = writeEditor.slice(
+    writeEditor.indexOf("function GuestEditorRoom"),
+    writeEditor.indexOf("export function WriteEditorClient"),
+  );
+  assert.ok(guestRoom.includes("NovelTargetComments"), "guest comment panel");
+  assert.ok(
+    guestRoom.includes('targets={["title", "cover", "synopsis", "detail"]}'),
+    "detail targets",
+  );
+  assert.ok(guestRoom.includes("targets={[section]}"), "outline/structure target");
+  const panel = readFileSync(
+    join(root, "components/NovelTargetComments.tsx"),
+    "utf8",
+  );
+  for (const target of [
+    "title",
+    "cover",
+    "synopsis",
+    "detail",
+    "outline",
+    "structure",
+  ]) {
+    assert.ok(panel.includes(`${target}:`), `target label ${target}`);
+  }
+  assert.ok(panel.includes("createTargetComment"));
+  assert.ok(panel.includes("replyToTargetComment"));
+  const manager = readFileSync(
+    join(root, "components/StudioNovelManagerClient.tsx"),
+    "utf8",
+  );
+  assert.ok(manager.includes("Komentar Editor"), "author reply surface");
+  assert.ok(manager.includes('id="komentar-editor"'), "notification anchor");
+  assert.ok(manager.includes("NovelTargetComments"));
+  const api = readFileSync(join(root, "lib/api.ts"), "utf8");
+  assert.ok(api.includes("/target-comments"), "target comments API");
+  const backendComments = readFileSync(
+    join(root, "../backend/internal/app/novel_target_comments.go"),
+    "utf8",
+  );
+  assert.ok(
+    backendComments.includes("type = 'editor' AND status = 'active'"),
+    "active editor contract authz",
+  );
+  const migration = readFileSync(
+    join(root, "../backend/migrations/000083_novel_target_comments.up.sql"),
+    "utf8",
+  );
+  assert.ok(migration.includes("novel_target_comments"), "migration 000083");
+  for (const target of [
+    "'cover'",
+    "'synopsis'",
+    "'title'",
+    "'structure'",
+    "'outline'",
+    "'detail'",
+  ]) {
+    assert.ok(migration.includes(target), `migration target ${target}`);
+  }
+});
+
 test("klik kartu buku langsung masuk ruang tamu, kartu ringkas", () => {
   // Rizieq, 2026-12-21: review buku ribet — klik kartu buku
   // kontrak langsung masuk bab antrean/pertama, tanpa pilih-pilih.

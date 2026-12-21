@@ -568,6 +568,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				s.acceptAllSuggestions)
 			r.Post("/author/suggestions/{id}/decide", s.decideSuggestion)
 			r.Post("/author/suggestions/{id}/reply", s.replySuggestion)
+			// Editor comments per novel target (000083): cover,
+			// synopsis, title, structure, outline, detail — author
+			// or active editor contract, checked in handlers.
+			r.Get("/author/novels/{slug}/target-comments",
+				s.listTargetComments)
+			r.Post("/author/novels/{slug}/target-comments",
+				s.createTargetComment)
+			r.Post("/author/target-comments/{id}/reply",
+				s.replyTargetComment)
 			r.Get("/author/editor-dashboard", s.editorDashboard)
 			r.Get("/author/comments", s.authorComments)
 			r.Post("/author/comments/{id}/reply", s.replyToComment)

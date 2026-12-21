@@ -46,6 +46,7 @@ import {
   type NovelFormValue,
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
+import { NovelTargetComments } from "./NovelTargetComments";
 import {
   ShareCardEditor,
   shareLayoutLabel,
@@ -672,6 +673,33 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
             </div>
           )}
         </AccordionSection>
+      )}
+
+      {novel && user && (
+        <div id="komentar-editor">
+          <AccordionSection
+            title={lang === "id" ? "Komentar Editor" : "Editor Comments"}
+            open={openSection === "editor-comments"}
+            onToggle={() =>
+              setOpenSection(
+                openSection === "editor-comments" ? null : "editor-comments",
+              )
+            }
+          >
+            <NovelTargetComments
+              slug={novel.slug}
+              targets={[
+                "title",
+                "cover",
+                "synopsis",
+                "detail",
+                "outline",
+                "structure",
+              ]}
+              currentUserId={user.id}
+            />
+          </AccordionSection>
+        </div>
       )}
 
       {novel && (

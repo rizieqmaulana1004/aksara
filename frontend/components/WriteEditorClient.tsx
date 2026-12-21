@@ -201,6 +201,7 @@ import {
 } from "@/lib/inlineFormat";
 import { NovelCover } from "@/components/NovelCover";
 import { SuggestionModePanel } from "@/components/SuggestionModePanel";
+import { NovelTargetComments } from "@/components/NovelTargetComments";
 import type { GeneratedName } from "@/lib/nameGenerator";
 import { AuthorInsightsPanel } from "@/components/AuthorInsightsPanel";
 import { FindReplacePanel } from "@/components/FindReplacePanel";
@@ -500,6 +501,15 @@ const ICON = {
     </>
   ),
   refresh: <path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4" />,
+  // Clock-with-arrow for the guest room Riwayat button (Rizieq,
+  // 2026-12-21): opens the right comment/suggestion drawer.
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l3.5 2" />
+    </>
+  ),
   // Box-customization toolbar (selected text box, 2026-12-18).
   palette: (
     <>
@@ -1025,9 +1035,11 @@ type GuestRoomSection = "review" | "detail" | "outline" | "structure";
 
 /**
  * Ruang editor tamu (Rizieq, 2026-12-21): kerangka mirip studio
- * penulis — sidebar berisi Detail Novel, Outline, Struktur Konflik,
- * dan daftar Bab; area review (saran/komentar stabilo) full layar
- * di sisanya biar nyaman. HP sidebar jadi drawer geser. Editor
+ * penulis — sidebar kiri berisi Detail Novel, Outline, Struktur
+ * Konflik, dan daftar Bab; area review teks full layar bersih,
+ * tab + daftar komentar/saran pindah ke drawer kanan Riwayat
+ * (tombol navbar, menggantikan Kembali + label Mode tamu).
+ * HP sidebar jadi drawer geser. Editor
  * tetap mode tamu: tandai teks, komentar, saran — tidak bisa edit
  * bab/publish/harga/hapus, dan Detail/Outline/Struktur hanya lihat
  * (backend documents/bible read-only untuk editor kontrak, detail
@@ -1051,6 +1063,11 @@ function GuestEditorRoom({
   const L = (id: string, en: string) => (lang === "id" ? id : en);
   const [section, setSection] = useState<GuestRoomSection>("review");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Riwayat drawer (Rizieq, 2026-12-21): tabs + comment/suggestion
+  // list live in the right drawer, opened from the navbar; the
+  // review text stays full-screen and clean underneath.
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyPending, setHistoryPending] = useState(0);
   const [isDesktop, setIsDesktop] = useState(false);
   const [detail, setDetail] = useState<GuestNovelDetail | null>(null);
   const [detailState, setDetailState] = useState<"loading" | "ready" | "error">(
@@ -1155,6 +1172,7 @@ function GuestEditorRoom({
   const openSection = (next: GuestRoomSection) => {
     setSection(next);
     setSidebarOpen(false);
+    setHistoryOpen(false);
   };
 
   const navItem = (
@@ -1306,53 +1324,7 @@ onClick={() => loadDocBody(meta)}
   };
 
   return (
-    <div className="aks-page-in flex h-dvh flex-col bg-white dark:bg-graphite">
-      <header className="relative z-[45] mx-2 mt-2 flex min-h-[52px] shrink-0 items-center gap-1.5 rounded-full border border-ink/10 bg-white/85 px-2 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85 sm:mx-3 sm:mt-3 sm:gap-2 sm:px-3">
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(true)}
-          aria-label={t.wrOpenChapterList}
-          title={t.wrOpenChapterList}
-          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
-        >
-          <RailIcon path={ICON.list} />
-          <span className="max-sm:hidden">{t.wrOpenChapterList}</span>
-        </button>
-        <Link
-          href="/studio/editor"
-          className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-white/10"
-        >
-          <span aria-hidden="true">‹</span>
-          <span className="hidden sm:inline">
-            {L("Studio Editor", "Editor Studio")}
-          </span>
-          <span className="sm:hidden">{L("Kembali", "Back")}</span>
-        </Link>
-        <p
-          className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-ink dark:text-white"
-          title={section === "review" ? guestTitle : novelTitle}
-        >
-          {section === "review"
-            ? guestTitle
-            : section === "detail"
-              ? L("Detail Novel", "Novel Detail")
-              : section === "outline"
-                ? "Outline"
-                : L("Struktur Konflik", "Conflict Structure")}
-        </p>
-        <span className="shrink-0 rounded-full bg-ice-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-          {L("Mode tamu", "Guest mode")}
-        </span>
-        {guestChapter && section === "review" && (
-          <span className="hidden shrink-0 rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-white/60 sm:inline">
-            {guestChapter.isPublished
-              ? L("Terbit", "Published")
-              : L("Draf", "Draft")}
-          </span>
-        )}
-      </header>
-
-      <div className="relative flex min-h-0 flex-1">
+    <div className="aks-page-in relative flex h-dvh bg-white dark:bg-graphite">
         {/* HP drawer backdrop; desktop sidebar is static. */}
         <button
           type="button"
@@ -1369,9 +1341,9 @@ onClick={() => loadDocBody(meta)}
           aria-hidden={!sidebarVisible}
           inert={!sidebarVisible}
           data-open={sidebarVisible}
-          className="aks-drawer-panel absolute inset-y-2 left-2 z-50 flex h-auto max-h-[calc(100dvh-1rem)] w-[320px] max-w-[calc(100vw-1rem)] shrink-0 flex-col overflow-hidden rounded-[28px] border border-ink/[0.06] bg-white/80 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/80 dark:text-white lg:static lg:inset-auto lg:m-3 lg:mr-0 lg:max-h-none lg:w-[340px]"
+          className="aks-drawer-panel absolute inset-y-0 left-0 z-50 flex h-full w-[320px] max-w-[92vw] shrink-0 flex-col overflow-hidden rounded-r-[28px] border-r border-ink/[0.06] bg-white/85 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/85 dark:text-white lg:static lg:w-[340px] lg:rounded-none lg:shadow-none"
         >
-          <div className="flex shrink-0 items-center justify-between px-5 pt-4">
+          <div className="flex shrink-0 items-center justify-between px-5 pt-3">
             <Logo markClassName="h-7 w-7" wordmarkClassName="text-[19px]" />
             <button
               type="button"
@@ -1383,7 +1355,7 @@ onClick={() => loadDocBody(meta)}
             </button>
           </div>
           <p
-            className="shrink-0 truncate px-5 pt-4 text-[15px] font-semibold leading-snug text-ink dark:text-white"
+            className="shrink-0 truncate px-5 pt-3 text-[15px] font-semibold leading-snug text-ink dark:text-white"
             title={novelTitle}
           >
             {novelTitle}
@@ -1397,7 +1369,7 @@ onClick={() => loadDocBody(meta)}
 
           <nav
             aria-label={L("Ruang editor tamu", "Guest editor room")}
-            className="shrink-0 px-3 pt-4"
+            className="shrink-0 px-3 pt-3"
           >
             <ul className="space-y-1">
               {navItem(
@@ -1454,6 +1426,7 @@ onClick={() => loadDocBody(meta)}
                         onClick={() => {
                           setSection("review");
                           setSidebarOpen(false);
+                          setHistoryOpen(false);
                         }}
                         className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 transition duration-200 active:scale-[0.99] ${
                           active && section === "review"
@@ -1503,6 +1476,61 @@ onClick={() => loadDocBody(meta)}
             </Link>
           </div>
         </aside>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="relative z-[45] mx-2 mt-2 flex min-h-[52px] shrink-0 items-center gap-1.5 rounded-full border border-ink/10 bg-white/85 px-2 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85 sm:mx-3 sm:mt-2 sm:gap-2 sm:px-3">
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          aria-label={t.wrOpenChapterList}
+          title={t.wrOpenChapterList}
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
+        >
+          <RailIcon path={ICON.list} />
+          <span className="max-sm:hidden">{t.wrOpenChapterList}</span>
+        </button>
+        <p
+          className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-ink dark:text-white"
+          title={section === "review" ? guestTitle : novelTitle}
+        >
+          {section === "review"
+            ? guestTitle
+            : section === "detail"
+              ? L("Detail Novel", "Novel Detail")
+              : section === "outline"
+                ? "Outline"
+                : L("Struktur Konflik", "Conflict Structure")}
+        </p>
+        {guestChapter && section === "review" && (
+          <span className="hidden shrink-0 rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-white/60 sm:inline">
+            {guestChapter.isPublished
+              ? L("Terbit", "Published")
+              : L("Draf", "Draft")}
+          </span>
+        )}
+        {/* Riwayat replaces the old Kembali + Mode tamu label
+            (Rizieq, 2026-12-21): opens the right drawer with the
+            filter tabs + comment/suggestion list. Back to Studio
+            Editor lives in the left sidebar footer. */}
+        <button
+          type="button"
+          disabled={!guestChapter}
+          aria-haspopup="dialog"
+          aria-expanded={historyOpen}
+          onClick={() => {
+            setSection("review");
+            setHistoryOpen((open) => !open);
+          }}
+          className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft/70 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25 [&_svg]:h-[18px] [&_svg]:w-[18px]"
+        >
+          <RailIcon path={ICON.history} />
+          {L("Riwayat", "History")}
+          {historyPending > 0 && (
+            <span className="rounded-full bg-ice-calm px-1.5 py-0.5 text-[11px] font-bold tabular-nums leading-none text-white">
+              {historyPending}
+            </span>
+          )}
+        </button>
+      </header>
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           {section === "review" && (
@@ -1517,6 +1545,10 @@ onClick={() => loadDocBody(meta)}
                   currentUserId={currentUserId}
                   isNovelAuthor={false}
                   wide
+                  historyDrawer
+                  historyOpen={historyOpen}
+                  onHistoryOpenChange={setHistoryOpen}
+                  onPendingChange={setHistoryPending}
                   fetchBody={async () => {
                     const fresh = await fetchStudioChapter(
                       slug,
@@ -1641,6 +1673,16 @@ onClick={() => loadDocBody(meta)}
                       </div>
                     </section>
                   )}
+                  {/* Editor comments per target (2026-12-21):
+                      judul/cover/sinopsis/detail — comment only,
+                      never direct edit; author replies in manager. */}
+                  <div className="mt-9 border-t border-ink/[0.08] pt-7 dark:border-white/10">
+                    <NovelTargetComments
+                      slug={slug}
+                      targets={["title", "cover", "synopsis", "detail"]}
+                      currentUserId={currentUserId}
+                    />
+                  </div>
                 </article>
               )}
             </div>
@@ -1652,10 +1694,19 @@ onClick={() => loadDocBody(meta)}
               className="aks-fade-in min-h-0 flex-1 overflow-y-auto overscroll-contain"
             >
               {docSection(section)}
+              <div className="mx-auto w-full max-w-4xl px-5 pb-8 sm:px-8">
+                <div className="border-t border-ink/[0.08] pt-7 dark:border-white/10">
+                  <NovelTargetComments
+                    slug={slug}
+                    targets={[section]}
+                    currentUserId={currentUserId}
+                  />
+                </div>
+              </div>
             </div>
           )}
         </main>
-      </div>
+        </div>
     </div>
   );
 }

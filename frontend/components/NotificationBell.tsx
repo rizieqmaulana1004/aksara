@@ -138,6 +138,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
       cover_delivered: t.notifCoverDelivered,
       cover_revision_requested: t.notifCoverRevisionRequested,
       suggestion_new: t.notifSuggestionNew,
+      target_comment_new: t.notifTargetCommentNew,
       dispute_resolved: t.notifDisputeResolved,
       job_alert: t.notifJobAlert,
       talent_invited: t.notifTalentInvited,
