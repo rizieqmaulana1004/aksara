@@ -90,6 +90,8 @@ test("illustrator + voice use creator frame, no shell/header rame", () => {
   );
   assert.match(frame, /Terima Job Baru/);
   assert.match(frame, /Studio Kerja/);
+  // Tombol Pekerjaan satu baris, teks tidak wrap/kepotong di HP.
+  assert.match(frame, /whitespace-nowrap rounded-full px-2/);
   assert.match(frame, /Statistik Pendapatan/);
   assert.match(frame, /Statistik Tawaran & Penerimaan Job/);
   assert.doesNotMatch(frame, /Statistik Pembaca/);

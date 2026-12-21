@@ -119,9 +119,9 @@ export function CreatorWorkActions({
       <button
         type="button"
         onClick={onNewJob}
-        className="aks-btn-primary flex min-h-[52px] items-center justify-center gap-2 rounded-full px-3 text-center font-semibold"
+        className="aks-btn-primary flex min-h-[52px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-center text-[13px] font-semibold min-[420px]:text-sm"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="hidden h-5 w-5 shrink-0 min-[380px]:block" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
         </svg>
         {L("Terima Job Baru", "Take a New Job")}
@@ -129,9 +129,9 @@ export function CreatorWorkActions({
       <button
         type="button"
         onClick={onWorkStudio}
-        className="aks-btn-secondary flex min-h-[52px] items-center justify-center gap-2 rounded-full px-3 text-center font-semibold"
+        className="aks-btn-secondary flex min-h-[52px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-center text-[13px] font-semibold min-[420px]:text-sm"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="hidden h-5 w-5 shrink-0 min-[380px]:block" aria-hidden="true">
           <path d={workIconPath} />
         </svg>
         {L("Studio Kerja", "Work Studio")}

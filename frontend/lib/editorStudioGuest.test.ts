@@ -30,7 +30,6 @@ const backend = readFileSync(
 test("beranda editor: antrean, kontrak aktif, saran, pendapatan bulan ini", () => {
   for (const label of [
     "Beranda",
-    "Mode tamu",
     "Antrean",
     "Kontrak aktif",
     "Diterima / ditolak",
@@ -43,6 +42,21 @@ test("beranda editor: antrean, kontrak aktif, saran, pendapatan bulan ini", () =
   }
   assert.ok(studio.includes("monthEarnings"), "month earnings from series");
   assert.ok(studio.includes("aks-stagger"), "animated cards");
+  // Rizieq, 2026-12-21: Beranda tanpa label Mode tamu + copy
+  // "Tandai teks · saran · komentar" yang dobel; label tamu
+  // cuma di ruang review. Chip Naskah Kontrak tidak wrap dua
+  // baris di HP: selebar halaman + whitespace-nowrap.
+  assert.ok(!studio.includes('L("Mode tamu"'), "no guest badge in studio");
+  assert.ok(
+    !studio.includes("Tandai teks · saran · komentar"),
+    "no repeated guest copy on Beranda",
+  );
+  assert.ok(
+    studio.includes(
+      "min-h-[48px] min-w-0 flex-[1.35] justify-center whitespace-nowrap",
+    ),
+    "Naskah Kontrak/Pekerjaan/Kontrak satu baris pill, no wrap",
+  );
 });
 
 test("statistik editor: pendapatan + tawaran job, tanpa pembaca", () => {
@@ -86,7 +100,8 @@ test("guest editor cannot autosave directly, server enforced", () => {
   assert.ok(backend.includes("editor_suggestion_only"));
   assert.ok(writeEditor.includes('"guest"'), "writing editor guest guard");
   assert.ok(writeEditor.includes("Mode tamu"), "guest room banner/badge");
-  assert.ok(studio.includes("Mode tamu · saran + komentar"));
+  // Label tamu hanya di ruang review, bukan permukaan Studio.
+  assert.ok(!studio.includes("Mode tamu · saran + komentar"));
 });
 
 test("editor masuk ruang editor penulis sebagai tamu, bukan ditolak", () => {

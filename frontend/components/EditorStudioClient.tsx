@@ -1275,7 +1275,7 @@ export function EditorStudioClient({
       <div className="aks-page-in mt-5 grid grid-cols-2 gap-3">
         <PendingLink
           href="/marketplace"
-          className="aks-btn-primary flex min-h-[52px] items-center justify-center gap-2 rounded-full px-3 text-center font-semibold"
+          className="aks-btn-primary flex min-h-[52px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-center text-[13px] font-semibold min-[420px]:text-sm"
         >
           <svg
             viewBox="0 0 24 24"
@@ -1284,7 +1284,7 @@ export function EditorStudioClient({
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="h-5 w-5 shrink-0"
+            className="hidden h-5 w-5 shrink-0 min-[380px]:block"
             aria-hidden="true"
           >
             <path d="M12 5v14M5 12h14" />
@@ -1297,7 +1297,7 @@ export function EditorStudioClient({
             setSection("workspace");
             setWorkspaceTab("chapters");
           }}
-          className="aks-btn-secondary flex min-h-[52px] items-center justify-center gap-2 rounded-full px-3 text-center font-semibold"
+          className="aks-btn-secondary flex min-h-[52px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-center text-[13px] font-semibold min-[420px]:text-sm"
         >
           <svg
             viewBox="0 0 24 24"
@@ -1306,7 +1306,7 @@ export function EditorStudioClient({
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="h-5 w-5 shrink-0"
+            className="hidden h-5 w-5 shrink-0 min-[380px]:block"
             aria-hidden="true"
           >
             <path d="m9 11-6 6v3h9l3-3" />
@@ -1426,8 +1426,8 @@ export function EditorStudioClient({
               "Contracted manuscripts · queue · earnings",
             )
           : L(
-              "Mode tamu · saran + komentar",
-              "Guest mode · suggestions + comments",
+              "Antrean · kontrak · pendapatan",
+              "Queue · contracts · earnings",
             )
       }
       primaryAction={{
@@ -1710,20 +1710,11 @@ export function EditorStudioClient({
             {roleFilter !== "translator" && (
             <StudioTabPanel idPrefix="editor" tabKey="home" active={effectiveQueueTab}>
               <div className="aks-page-in mt-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-extrabold text-ink dark:text-white">
-                    {L(`Halo, ${user.displayName}`, `Hi, ${user.displayName}`)}
-                  </h2>
-                  <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                    {L("Mode tamu", "Guest mode")}
-                  </span>
-                </div>
-                <p className="aks-meta mt-1 max-w-2xl">
-                  {L(
-                    "Tandai teks · saran · komentar",
-                    "Highlight · suggest · comment",
-                  )}
-                </p>
+                {/* Tanpa label Mode tamu di Beranda (Rizieq,
+                    2026-12-21): label itu cuma di ruang review. */}
+                <h2 className="text-xl font-extrabold text-ink dark:text-white">
+                  {L(`Halo, ${user.displayName}`, `Hi, ${user.displayName}`)}
+                </h2>
                 <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
                   {[
                     {
@@ -1786,14 +1777,20 @@ export function EditorStudioClient({
                     )}
                   </button>
                 )}
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setQueueTab("books")} className={`${primaryButtonClass} min-h-[48px] flex-1 justify-center rounded-full sm:flex-none sm:px-8`}>
-                    {L("Naskah Kontrak", "Contracted Manuscripts")}
+                {/* Satu baris pill rata halaman (Rizieq,
+                    2026-12-21): lebar proporsional + teks nowrap
+                    kecil di HP, jadi Naskah Kontrak/Pekerjaan/
+                    Kontrak tidak wrap dua baris dan tidak
+                    terpotong. Label EN dipendekkan khusus chip
+                    ini biar muat satu baris. */}
+                <div className="mt-5 flex gap-2">
+                  <button type="button" onClick={() => setQueueTab("books")} className={`${primaryButtonClass} min-h-[48px] min-w-0 flex-[1.35] justify-center whitespace-nowrap rounded-full px-2 text-[13px] min-[420px]:text-sm sm:flex-none sm:px-8`}>
+                    {L("Naskah Kontrak", "Manuscripts")}
                   </button>
-                  <button type="button" onClick={() => setSection("jobs")} className={`${secondaryButtonClass} min-h-[48px] flex-1 justify-center rounded-full sm:flex-none sm:px-8`}>
+                  <button type="button" onClick={() => setSection("jobs")} className={`${secondaryButtonClass} min-h-[48px] min-w-0 flex-1 justify-center whitespace-nowrap rounded-full px-2 text-[13px] min-[420px]:text-sm sm:flex-none sm:px-8`}>
                     {L("Pekerjaan", "Jobs")}
                   </button>
-                  <PendingLink href="/contracts" className={`${secondaryButtonClass} min-h-[48px] flex-1 justify-center rounded-full sm:flex-none sm:px-8`}>
+                  <PendingLink href="/contracts" className={`${secondaryButtonClass} min-h-[48px] min-w-0 flex-1 justify-center whitespace-nowrap rounded-full px-2 text-[13px] min-[420px]:text-sm sm:flex-none sm:px-8`}>
                     {L("Kontrak", "Contracts")}
                   </PendingLink>
                 </div>
@@ -1934,14 +1931,6 @@ export function EditorStudioClient({
             <>
               {/* Chapters + deadline queue */}
               <div className={section === "workspace" ? "" : "hidden"}>
-              {book.role === "editor" && (
-                <p className="aks-page-in mt-4 rounded-full border border-ice-calm/40 bg-ice-soft/60 px-4 py-2 text-sm font-semibold text-ice-deep backdrop-blur dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright">
-                  {L(
-                    "Mode tamu · saran + komentar saja",
-                    "Guest mode · suggestions + comments only",
-                  )}
-                </p>
-              )}
               <StudioSubTabs
                 idPrefix="editor-workspace"
                 label={t["estudio.navWorkspace"]}
