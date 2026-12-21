@@ -518,3 +518,91 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 		t.Fatalf("stranger dashboard: %d %s", res.status, res.raw)
 	}
 }
+
+// Error types (Rizieq, 2026-12-21, migration 000084): the editor
+// picks Typo / Kurang Tepat / Hapus before the form; the type is
+// stored server-side so the author sees label + marker color on
+// accept/reject. Hapus forces an empty replacement (delete span).
+func TestSuggestionErrorTypes(t *testing.T) {
+	setup(t)
+	authorToken, _, author := register(t, "author", "id")
+	authorID, _ := author["id"].(string)
+	body1 := "Nirmala membuka pintu gudang. Angin laut masuk perlahan. " +
+		"Ia menghitung peti satu per satu. Lonceng berbunyi jauh."
+	slug, ch1 := makeSuggestionNovel(t, authorToken, "id", body1)
+	novelID := novelIDBySlug(t, slug)
+	editorToken, _, editor := register(t, "reader", "id")
+	editorID, _ := editor["id"].(string)
+	insertContract(t, "editor", authorID, editorID, novelID, nil)
+
+	typo := propose(t, editorToken, slug, ch1, map[string]any{
+		"kind": "suggestion", "error_type": "typo", "paragraph_index": 0,
+		"quoted_text":      "Angin laut masuk perlahan.",
+		"replacement_text": "Angin laut masuk perlahan!",
+	})
+	if typo["error_type"] != "typo" {
+		t.Fatalf("typo error_type: %v", typo)
+	}
+	inaccurate := propose(t, editorToken, slug, ch1, map[string]any{
+		"kind": "comment", "error_type": "inaccurate", "paragraph_index": 0,
+		"quoted_text": "Ia menghitung peti satu per satu.",
+		"comment":     "ritmenya kurang pas di sini",
+	})
+	if inaccurate["error_type"] != "inaccurate" || inaccurate["kind"] != "comment" {
+		t.Fatalf("inaccurate comment: %v", inaccurate)
+	}
+	// Hapus: replacement is forced empty server-side.
+	del := propose(t, editorToken, slug, ch1, map[string]any{
+		"kind": "suggestion", "error_type": "delete", "paragraph_index": 0,
+		"quoted_text":      "Lonceng berbunyi jauh.",
+		"replacement_text": "Sisipan yang harus dibuang.",
+		"comment":          "kalimat ini mubazir",
+	})
+	if del["error_type"] != "delete" || del["replacement_text"] != "" {
+		t.Fatalf("delete proposal: %v", del)
+	}
+	// Legacy empty replacement is labeled delete too.
+	legacy := propose(t, editorToken, slug, ch1, map[string]any{
+		"kind": "suggestion", "paragraph_index": 0,
+		"quoted_text":      "Nirmala membuka pintu gudang.",
+		"replacement_text": "",
+	})
+	if legacy["error_type"] != "delete" {
+		t.Fatalf("legacy delete label: %v", legacy)
+	}
+	// Invalid type and comment+delete are rejected.
+	if res := do(t, "POST", suggestPath(slug, ch1), editorToken, map[string]any{
+		"kind": "suggestion", "error_type": "aneh",
+		"quoted_text":      "Angin laut masuk perlahan.",
+		"replacement_text": "Pengganti.",
+	}); res.status != 400 {
+		t.Fatalf("invalid error_type: %d %s, want 400", res.status, res.raw)
+	}
+	if res := do(t, "POST", suggestPath(slug, ch1), editorToken, map[string]any{
+		"kind": "comment", "error_type": "delete",
+		"quoted_text": "Angin laut masuk perlahan.", "comment": "hapus ya",
+	}); res.status != 400 {
+		t.Fatalf("comment+delete: %d %s, want 400", res.status, res.raw)
+	}
+	// Filter by error_type; author sees the stored type.
+	res := do(t, "GET", suggestPath(slug, ch1)+"?error_type=delete", authorToken, nil)
+	if got := itemsOf(t, res, "suggestions"); len(got) != 2 {
+		t.Fatalf("delete filter: %s", res.raw)
+	}
+	if res := do(t, "GET", suggestPath(slug, ch1)+"?error_type=aneh", authorToken, nil); res.status != 400 {
+		t.Fatalf("bad error_type filter: %d, want 400", res.status)
+	}
+	// Accepting Hapus removes the span (live chapter: pending draft
+	// carries the deletion, readers keep the published version).
+	res = do(t, "POST", "/api/v1/author/suggestions/"+del["id"].(string)+"/decide",
+		authorToken, map[string]any{"action": "accept"})
+	decided, _ := res.body["suggestion"].(map[string]any)
+	chapter, _ := res.body["chapter"].(map[string]any)
+	if res.status != 200 || decided["status"] != "accepted" ||
+		decided["error_type"] != "delete" {
+		t.Fatalf("accept delete: %d %s", res.status, res.raw)
+	}
+	if chapterBody, _ := chapter["body"].(string); strings.Contains(chapterBody, "Lonceng berbunyi jauh.") {
+		t.Fatalf("delete accept kept span: %q", chapterBody)
+	}
+}

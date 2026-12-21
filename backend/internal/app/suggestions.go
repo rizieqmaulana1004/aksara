@@ -68,7 +68,8 @@ type chapterSuggestion struct {
 	NovelID         string            `json:"novel_id"`
 	AuthorID        string            `json:"author_id"` // the proposer
 	Author          partyRef          `json:"author"`
-	Kind            string            `json:"kind"` // suggestion | comment
+	Kind            string            `json:"kind"`       // suggestion | comment
+	ErrorType       *string           `json:"error_type"` // typo | inaccurate | delete | null (legacy)
 	ParagraphIndex  int               `json:"paragraph_index"`
 	StartOffset     int               `json:"start_offset"`
 	EndOffset       int               `json:"end_offset"`
@@ -86,7 +87,8 @@ type chapterSuggestion struct {
 // suggestionCols expects the suggestion row aliased cs and the
 // proposer joined as pu.
 const suggestionCols = `cs.id::text, cs.chapter_id::text, cs.novel_id::text,
-	cs.author_id::text, pu.display_name, cs.kind, cs.paragraph_index,
+	cs.author_id::text, pu.display_name, cs.kind, cs.error_type,
+	cs.paragraph_index,
 	cs.start_offset, cs.end_offset, cs.quoted_text, cs.original_text,
 	cs.replacement_text, cs.comment, cs.status, cs.decided_by::text,
 	cs.decided_at, cs.created_at`
@@ -94,7 +96,7 @@ const suggestionCols = `cs.id::text, cs.chapter_id::text, cs.novel_id::text,
 func (sg *chapterSuggestion) scanTargets() []any {
 	return []any{
 		&sg.ID, &sg.ChapterID, &sg.NovelID, &sg.AuthorID,
-		&sg.Author.DisplayName, &sg.Kind, &sg.ParagraphIndex,
+		&sg.Author.DisplayName, &sg.Kind, &sg.ErrorType, &sg.ParagraphIndex,
 		&sg.StartOffset, &sg.EndOffset, &sg.QuotedText, &sg.OriginalText,
 		&sg.ReplacementText, &sg.Comment, &sg.Status, &sg.DecidedBy,
 		&sg.DecidedAt, &sg.CreatedAt,
@@ -380,6 +382,7 @@ func (s *server) suggestionChapter(w http.ResponseWriter, r *http.Request, novel
 
 type createSuggestionBody struct {
 	Kind            string `json:"kind"`
+	ErrorType       string `json:"error_type"`
 	ParagraphIndex  *int   `json:"paragraph_index"`
 	StartOffset     *int   `json:"start_offset"`
 	EndOffset       *int   `json:"end_offset"`
@@ -400,6 +403,7 @@ func (s *server) createSuggestion(w http.ResponseWriter, r *http.Request) {
 	if body.Kind == "" {
 		body.Kind = "suggestion"
 	}
+	body.ErrorType = strings.ToLower(strings.TrimSpace(body.ErrorType))
 	body.Comment = strings.TrimSpace(body.Comment)
 	needle := body.OriginalText
 	if needle == "" {
@@ -418,6 +422,9 @@ func (s *server) createSuggestion(w http.ResponseWriter, r *http.Request) {
 		endOffset = *body.EndOffset
 	}
 	invalid := (body.Kind != "suggestion" && body.Kind != "comment") ||
+		(body.ErrorType != "" && body.ErrorType != "typo" &&
+			body.ErrorType != "inaccurate" && body.ErrorType != "delete") ||
+		(body.ErrorType == "delete" && body.Kind != "suggestion") ||
 		strings.TrimSpace(body.QuotedText) == "" ||
 		utf8.RuneCountInString(body.QuotedText) > 10000 ||
 		utf8.RuneCountInString(body.OriginalText) > 10000 ||
@@ -426,6 +433,16 @@ func (s *server) createSuggestion(w http.ResponseWriter, r *http.Request) {
 		paragraphIndex < 0 || paragraphIndex > 100000 ||
 		startOffset < 0 || startOffset > 1000000 ||
 		endOffset < startOffset || endOffset > 1000000
+	if body.ErrorType == "delete" {
+		// Hapus means the span itself goes: the replacement is
+		// forced empty server-side, whatever the client sent.
+		replacement = ""
+	} else if body.ErrorType == "" && body.Kind == "suggestion" && replacement == "" {
+		// Legacy clients (workspace milestone submit) proposing an
+		// empty replacement are deletion proposals; label them so
+		// the author sees the red Hapus marker too.
+		body.ErrorType = "delete"
+	}
 	if body.Kind == "comment" {
 		// Anchored remark: a comment is required, a replacement is not
 		// allowed to sneak in.
@@ -463,17 +480,21 @@ func (s *server) createSuggestion(w http.ResponseWriter, r *http.Request) {
 	if loc.anchored {
 		paragraphIndex, startOffset, endOffset = loc.paragraphIndex, loc.startOffset, loc.endOffset
 	}
+	var errorType *string
+	if body.ErrorType != "" {
+		errorType = &body.ErrorType
+	}
 	sg, err := scanSuggestion(s.pool.QueryRow(r.Context(),
 		`WITH cs AS (
 		   INSERT INTO chapter_suggestions
-		     (chapter_id, novel_id, author_id, kind, paragraph_index,
-		      start_offset, end_offset, quoted_text, original_text,
-		      replacement_text, comment)
-		   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		     (chapter_id, novel_id, author_id, kind, error_type,
+		      paragraph_index, start_offset, end_offset, quoted_text,
+		      original_text, replacement_text, comment)
+		   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		   RETURNING *)
 		 SELECT `+suggestionCols+`
 		   FROM cs JOIN users pu ON pu.id = cs.author_id`,
-		chapterID, acc.novelID, u.ID, body.Kind, paragraphIndex,
+		chapterID, acc.novelID, u.ID, body.Kind, errorType, paragraphIndex,
 		startOffset, endOffset, body.QuotedText, needle, replacement,
 		body.Comment))
 	if err != nil {
@@ -492,6 +513,7 @@ func (s *server) listSuggestions(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
 	kind := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
+	errorType := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("error_type")))
 	if status != "" && status != "pending" && status != "accepted" &&
 		status != "rejected" && status != "orphaned" {
 		writeError(w, http.StatusBadRequest, "invalid_status")
@@ -499,6 +521,11 @@ func (s *server) listSuggestions(w http.ResponseWriter, r *http.Request) {
 	}
 	if kind != "" && kind != "suggestion" && kind != "comment" {
 		writeError(w, http.StatusBadRequest, "invalid_kind")
+		return
+	}
+	if errorType != "" && errorType != "typo" && errorType != "inaccurate" &&
+		errorType != "delete" {
+		writeError(w, http.StatusBadRequest, "invalid_error_type")
 		return
 	}
 	acc, ok := s.suggestionNovel(w, r, u, chi.URLParam(r, "slug"))
@@ -516,8 +543,9 @@ func (s *server) listSuggestions(w http.ResponseWriter, r *http.Request) {
 		  WHERE cs.chapter_id = $1
 		    AND ($2 = '' OR cs.status = $2)
 		    AND ($3 = '' OR cs.kind = $3)
+		    AND ($4 = '' OR cs.error_type = $4)
 		  ORDER BY cs.seq ASC LIMIT 500`,
-		chapterID, status, kind)
+		chapterID, status, kind, errorType)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -1166,7 +1194,6 @@ type dashboardBook struct {
 	Stats              dashboardStats        `json:"stats"`
 	EarningsCoins      int64                 `json:"earnings_coins"`
 }
-
 
 // Job offer statistics for the Editor Statistik tab (Rizieq,
 // 2026-12-21): no reader statistics for editors — only earnings

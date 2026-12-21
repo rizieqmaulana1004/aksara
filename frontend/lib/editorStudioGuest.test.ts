@@ -426,3 +426,44 @@ test("klik kartu buku langsung masuk ruang tamu, kartu ringkas", () => {
   assert.ok(!card.includes("termsLine"), "no terms line on book card");
   assert.ok(!card.includes("revisionsUsed"), "no revision detail on book card");
 });
+
+test("blok teks: pilih tipe kesalahan dulu, warna penanda per tipe", () => {
+  // Rizieq, 2026-12-21: selesai blok teks tampil dialog tipe
+  // kesalahan dulu (Typo kuning, Kurang Tepat biru, Hapus merah),
+  // setelah pilih baru form komentar/pengganti. Tipe tersimpan
+  // server-side; penulis lihat label+warna saat accept/reject.
+  const panel = readFileSync(
+    join(root, "components/SuggestionModePanel.tsx"),
+    "utf8",
+  );
+  const api = readFileSync(join(root, "lib/api.ts"), "utf8");
+  assert.ok(panel.includes("draftErrorType"), "type picked before form");
+  assert.ok(panel.includes('L("Tipe kesalahan", "Error type")'));
+  assert.ok(panel.includes('label: { id: "Typo", en: "Typo" }'));
+  assert.ok(
+    panel.includes('label: { id: "Kurang Tepat", en: "Inaccurate" }'),
+  );
+  assert.ok(panel.includes('label: { id: "Hapus", en: "Delete" }'));
+  // Warna: typo kuning, kurang tepat biru (ice), hapus merah.
+  assert.ok(panel.includes('dot: "bg-[#eab308]"'), "typo yellow dot");
+  assert.ok(panel.includes('dot: "bg-ice-calm"'), "inaccurate blue dot");
+  assert.ok(panel.includes('dot: "bg-danger"'), "delete red dot");
+  assert.ok(panel.includes("ERROR_TYPE_META[errorType].highlight"));
+  assert.ok(panel.includes("ERROR_TYPE_META[errorType].chip"));
+  assert.ok(panel.includes('L("Ganti tipe", "Change type")'));
+  assert.ok(panel.includes('L("Usulkan Hapus", "Propose Delete")'));
+  assert.ok(panel.includes("errorType: draftErrorType"), "type sent to server");
+  assert.ok(
+    !panel.includes('["suggestion", L("Pengganti", "Replacement")]'),
+    "old Pengganti/Komentar tabs gone",
+  );
+  assert.ok(api.includes("SuggestionErrorType"), "api error type");
+  assert.ok(api.includes("error_type: input.errorType"), "api sends error_type");
+  const migration = readFileSync(
+    join(root, "../backend/migrations/000084_suggestion_error_type.up.sql"),
+    "utf8",
+  );
+  for (const value of ["'typo'", "'inaccurate'", "'delete'"]) {
+    assert.ok(migration.includes(value), `migration error type ${value}`);
+  }
+});

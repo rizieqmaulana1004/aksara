@@ -3895,6 +3895,8 @@ export async function markAuthorCommentRead(commentId: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export type SuggestionKind = "suggestion" | "comment";
+/** Editor error type (2026-12-21): typo yellow, inaccurate blue, delete red. */
+export type SuggestionErrorType = "typo" | "inaccurate" | "delete";
 export type SuggestionStatus = "pending" | "accepted" | "rejected" | "orphaned";
 
 export interface SuggestionReply {
@@ -3914,6 +3916,8 @@ export interface ChapterSuggestion {
   authorId: string;
   authorName: string;
   kind: SuggestionKind;
+  /** Null on legacy rows created before error types existed. */
+  errorType: SuggestionErrorType | null;
   paragraphIndex: number;
   /** Rune offsets [start, end) inside the trimmed paragraph. */
   startOffset: number;
@@ -3952,6 +3956,7 @@ interface ApiChapterSuggestion {
   author_id: string;
   author?: { id?: string; display_name?: string } | null;
   kind: string;
+  error_type?: string | null;
   paragraph_index: number;
   start_offset: number;
   end_offset: number;
@@ -3991,6 +3996,12 @@ function toChapterSuggestion(api: ApiChapterSuggestion): ChapterSuggestion {
     authorId: api.author_id,
     authorName: api.author?.display_name ?? "",
     kind: api.kind === "comment" ? "comment" : "suggestion",
+    errorType:
+      api.error_type === "typo" ||
+      api.error_type === "inaccurate" ||
+      api.error_type === "delete"
+        ? api.error_type
+        : null,
     paragraphIndex: api.paragraph_index ?? 0,
     startOffset: api.start_offset ?? 0,
     endOffset: api.end_offset ?? 0,
@@ -4012,6 +4023,7 @@ function suggestionsPath(slug: string, chapterId: string): string {
 
 export interface CreateSuggestionInput {
   kind: SuggestionKind;
+  errorType?: SuggestionErrorType;
   paragraphIndex: number;
   startOffset: number;
   endOffset: number;
@@ -4035,6 +4047,7 @@ export async function createSuggestion(
       method: "POST",
       body: JSON.stringify({
         kind: input.kind,
+        ...(input.errorType ? { error_type: input.errorType } : {}),
         paragraph_index: input.paragraphIndex,
         start_offset: input.startOffset,
         end_offset: input.endOffset,

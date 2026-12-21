@@ -1013,6 +1013,7 @@ var errorMessagesID = map[string]string{
 	"invalid_href":                     "Tautan tujuan tidak valid.",
 	"invalid_category":                 "Kategori tidak dikenal.",
 	"invalid_kind":                     "Jenis tidak dikenal.",
+	"invalid_error_type":               "Tipe kesalahan tidak dikenal.",
 	"invalid_limit":                    "Jumlah data yang diminta tidak valid.",
 	"invalid_month":                    "Format bulan tidak valid. Gunakan format YYYY-MM.",
 	"invalid_days":                     "Rentang hari tidak valid. Pilih 14 atau 30 hari.",

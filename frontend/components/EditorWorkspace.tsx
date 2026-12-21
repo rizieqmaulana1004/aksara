@@ -312,6 +312,7 @@ export function EditorWorkspace({
           quotedText: row.original,
           originalText: row.original,
           replacementText: row.replacement,
+          errorType: row.replacement === "" ? "delete" : "inaccurate",
         });
         sent += 1;
       }

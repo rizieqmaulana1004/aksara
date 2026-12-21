@@ -2,9 +2,11 @@
 
 // Suggestion mode (Maulana, 2026-12-13): Google-Docs-style per-span
 // suggestions over one chapter. Stabilo highlights are rendered over
-// the chapter text (pending suggestion = yellow, comment = ice blue,
-// accepted = faded green, rejected/orphaned = faded grey), selecting
-// text opens a propose-replacement / comment popup, and the right
+// the chapter text; pending markers follow the Editor error type
+// (Rizieq, 2026-12-21: typo = yellow, inaccurate = blue, delete =
+// red; accepted = faded green, rejected/orphaned = faded grey).
+// Selecting text first opens the error-type dialog, then the
+// replacement/comment form, and the right
 // list is anchored to the same spans (click highlight ⇄ scroll card).
 // The novel author accepts/rejects/replies and can accept-all or
 // batch-decide by type; editors/translators propose + reply. The same
@@ -33,6 +35,7 @@ import {
   replyToSuggestion,
   type ChapterSuggestion,
   type SuggestionCounts,
+  type SuggestionErrorType,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { chapterTooShortDetail } from "@/lib/chapterPublish";
@@ -225,12 +228,64 @@ function spanPriority(sg: ChapterSuggestion): number {
   return 3;
 }
 
+/** Stored error type, with legacy empty-replacement rows read as Hapus. */
+export function suggestionErrorType(
+  sg: ChapterSuggestion,
+): SuggestionErrorType | null {
+  if (sg.errorType) return sg.errorType;
+  if (sg.kind === "suggestion" && sg.replacementText === "") return "delete";
+  return null;
+}
+
+const ERROR_TYPE_META: Record<
+  SuggestionErrorType,
+  {
+    label: { id: string; en: string };
+    hint: { id: string; en: string };
+    dot: string;
+    chip: string;
+    border: string;
+    highlight: string;
+  }
+> = {
+  typo: {
+    label: { id: "Typo", en: "Typo" },
+    hint: { id: "Ejaan / tanda baca", en: "Spelling / punctuation" },
+    dot: "bg-[#eab308]",
+    chip: "bg-[#fef9c3] text-[#854d0e] dark:bg-warning/15 dark:text-warning-bright",
+    border: "border-[#eab308]",
+    highlight:
+      "bg-[#fef08a]/70 text-inherit underline decoration-[#ca8a04]/70 decoration-2 underline-offset-4 dark:bg-[#facc15]/30 dark:decoration-[#facc15]/70",
+  },
+  inaccurate: {
+    label: { id: "Kurang Tepat", en: "Inaccurate" },
+    hint: { id: "Kata / kalimat kurang pas", en: "Word / sentence feels off" },
+    dot: "bg-ice-calm",
+    chip: "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright",
+    border: "border-ice-calm",
+    highlight:
+      "bg-ice/35 text-inherit underline decoration-ice-deep/70 decoration-2 underline-offset-4 dark:bg-ice/25 dark:decoration-ice-bright/70",
+  },
+  delete: {
+    label: { id: "Hapus", en: "Delete" },
+    hint: { id: "Teks ini diusulkan dihapus", en: "Propose removing this text" },
+    dot: "bg-danger",
+    chip: "bg-danger-soft text-danger dark:bg-danger/15 dark:text-danger-bright",
+    border: "border-danger",
+    highlight:
+      "bg-danger/20 text-inherit line-through decoration-danger/80 decoration-2 dark:bg-danger/25 dark:decoration-danger-bright/80",
+  },
+};
+
 function highlightClass(sg: ChapterSuggestion, active: boolean): string {
   const ring = active ? " ring-2 ring-ice-deep dark:ring-ice-bright" : "";
-  if (sg.status === "pending" && sg.kind === "suggestion")
-    return `bg-[#fef08a]/60 text-inherit dark:bg-[#facc15]/30${ring}`;
-  if (sg.status === "pending")
+  if (sg.status === "pending") {
+    const errorType = suggestionErrorType(sg);
+    if (errorType) return `${ERROR_TYPE_META[errorType].highlight}${ring}`;
+    if (sg.kind === "suggestion")
+      return `bg-[#fef08a]/60 text-inherit dark:bg-[#facc15]/30${ring}`;
     return `bg-ice/30 text-inherit underline decoration-ice-deep/70 decoration-2 underline-offset-4 dark:bg-ice/25${ring}`;
+  }
   if (sg.status === "accepted")
     return `bg-success/50 text-inherit dark:bg-success/20${ring}`;
   return `bg-ink/15 text-inherit line-through decoration-ink/40 dark:bg-white/10 dark:decoration-white/40${ring}`;
@@ -284,7 +339,8 @@ export function SuggestionModePanel({
   const [batchBusy, setBatchBusy] = useState(false);
   const [confirmAcceptAll, setConfirmAcceptAll] = useState(false);
   const [draft, setDraft] = useState<SelectionDraft | null>(null);
-  const [draftKind, setDraftKind] = useState<"suggestion" | "comment">("suggestion");
+  const [draftErrorType, setDraftErrorType] =
+    useState<SuggestionErrorType | null>(null);
   const [draftText, setDraftText] = useState("");
   const [draftComment, setDraftComment] = useState("");
   const [draftBusy, setDraftBusy] = useState(false);
@@ -509,28 +565,37 @@ export function SuggestionModePanel({
       x: Math.max(12, Math.min(rect.left, window.innerWidth - 332)),
       y: Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 340)),
     });
-    setDraftKind("suggestion");
+    setDraftErrorType(null);
     setDraftText(selected);
     setDraftComment("");
   }, [L]);
 
   const submitDraft = async () => {
-    if (!draft || draftBusy) return;
-    if (draftKind === "suggestion" && draftText === draft.text) {
-      setNotice(L("Pengganti sama dengan teks asli.", "Replacement equals the original."));
-      return;
-    }
-    if (draftKind === "comment" && !draftComment.trim()) return;
+    if (!draft || !draftErrorType || draftBusy) return;
+    // Hapus always proposes deleting the span. Typo/Kurang Tepat
+    // with an unchanged replacement and a note is a typed comment;
+    // a changed replacement is a text suggestion.
+    const kind =
+      draftErrorType !== "delete" && draftText === draft.text
+        ? "comment"
+        : "suggestion";
+    if (kind === "comment" && !draftComment.trim()) return;
     setDraftBusy(true);
     try {
       const created = await createSuggestion(slug, chapterId, {
-        kind: draftKind,
+        kind,
+        errorType: draftErrorType,
         paragraphIndex: draft.paragraphIndex,
         startOffset: draft.startOffset,
         endOffset: draft.endOffset,
         quotedText: draft.text,
         originalText: draft.text,
-        replacementText: draftKind === "suggestion" ? draftText : undefined,
+        replacementText:
+          kind === "suggestion"
+            ? draftErrorType === "delete"
+              ? ""
+              : draftText
+            : undefined,
         comment: draftComment.trim() || undefined,
       });
       setSuggestions((prev) => [...prev, created]);
@@ -541,7 +606,7 @@ export function SuggestionModePanel({
       setDraft(null);
       window.getSelection()?.removeAllRanges();
       setNotice(
-        draftKind === "comment"
+        kind === "comment"
           ? L("Komentar terkirim.", "Comment posted.")
           : L("Saran terkirim, menunggu keputusan penulis.", "Suggestion sent, awaiting the author."),
       );
@@ -748,6 +813,7 @@ export function SuggestionModePanel({
       try {
         await createSuggestion(slug, chapterId, {
           kind: "suggestion",
+          errorType: "typo",
           paragraphIndex: fix.paragraphIndex,
           startOffset,
           endOffset: startOffset + runeLen(fix.original),
@@ -818,7 +884,11 @@ export function SuggestionModePanel({
   const batchGroups = useMemo(
     () =>
       suggestBatchGroups(
-        pending.map((sg) => ({ id: sg.id, type: sg.kind, status: sg.status })),
+        pending.map((sg) => ({
+          id: sg.id,
+          type: suggestionErrorType(sg) ?? sg.kind,
+          status: sg.status,
+        })),
         { minGroupSize: 2 },
       ).byType,
     [pending],
@@ -869,7 +939,13 @@ export function SuggestionModePanel({
               if (el) highlightRefs.current.set(sg.id, el);
             }}
             data-suggestion-id={sg.id}
-            title={`${sg.authorName} · ${sg.kind === "comment" ? L("Komentar", "Comment") : L("Saran", "Suggestion")} · ${statusLabel(sg)}`}
+            title={`${sg.authorName} · ${
+              suggestionErrorType(sg)
+                ? ERROR_TYPE_META[suggestionErrorType(sg)!].label[lang]
+                : sg.kind === "comment"
+                  ? L("Komentar", "Comment")
+                  : L("Saran", "Suggestion")
+            } · ${statusLabel(sg)}`}
             onClick={() => selectAndScrollCard(sg.id)}
             className={`cursor-pointer rounded-[3px] px-px ${highlightClass(sg, selectedId === sg.id)}`}
           >
@@ -1015,8 +1091,9 @@ export function SuggestionModePanel({
                 {L("Keterangan", "Legend")}
               </p>
               <ul className="mt-2 space-y-1.5 text-[13px] font-medium text-ink/75 dark:text-white/75">
-                <li><mark className="mr-1.5 rounded-[3px] bg-[#fef08a]/60 px-1 dark:bg-[#facc15]/30">Aa</mark>{L("Saran menunggu", "Pending suggestion")}</li>
-                <li><mark className="mr-1.5 rounded-[3px] bg-ice/30 px-1">Aa</mark>{L("Komentar", "Comment")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-[#fef08a]/70 px-1 underline decoration-[#ca8a04]/70 decoration-2 underline-offset-4 dark:bg-[#facc15]/30">Aa</mark>{L("Typo", "Typo")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-ice/35 px-1 underline decoration-ice-deep/70 decoration-2 underline-offset-4">Aa</mark>{L("Kurang Tepat", "Inaccurate")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-danger/20 px-1 line-through decoration-danger/80 decoration-2">Aa</mark>{L("Hapus", "Delete")}</li>
                 <li><mark className="mr-1.5 rounded-[3px] bg-success/50 px-1">Aa</mark>{L("Diterima", "Accepted")}</li>
                 <li><mark className="mr-1.5 rounded-[3px] bg-ink/15 px-1 line-through dark:bg-white/10">Aa</mark>{L("Ditolak/terlepas", "Rejected/orphaned")}</li>
               </ul>
@@ -1202,14 +1279,24 @@ export function SuggestionModePanel({
                 </p>
                 <div className="mt-1.5 space-y-1">
                   {batchGroups.map((group) => {
-                    const rows = pending.filter((sg) => sg.kind === group.type);
+                    const rows = pending.filter(
+                      (sg) => (suggestionErrorType(sg) ?? sg.kind) === group.type,
+                    );
                     return (
                       <div key={group.key} className="flex items-center gap-1.5 text-sm">
                         <span className="min-w-0 flex-1 text-[13px] font-medium tabular-nums text-ink dark:text-white">
-                          {`${group.type === "comment" ? L("Komentar", "Comments") : L("Saran teks", "Text suggestions")} · ${group.count}`}
+                          {`${
+                            group.type === "typo" ||
+                            group.type === "inaccurate" ||
+                            group.type === "delete"
+                              ? ERROR_TYPE_META[group.type].label[lang]
+                              : group.type === "comment"
+                                ? L("Komentar", "Comments")
+                                : L("Saran teks", "Text suggestions")
+                          } · ${group.count}`}
                         </span>
                         <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[44px] rounded-full px-2.5 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
-                          {group.type === "comment" ? L("Selesaikan", "Resolve") : L("Terima", "Accept")}
+                          {rows.every((sg) => sg.kind === "comment") ? L("Selesaikan", "Resolve") : L("Terima", "Accept")}
                         </button>
                         <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[44px] rounded-full px-2.5 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
                           {L("Tolak", "Reject")}
@@ -1341,13 +1428,24 @@ export function SuggestionModePanel({
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className={`aks-badge ${
-                        sg.kind === "comment"
-                          ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                          : "bg-[#fef9c3] text-[#854d0e] dark:bg-warning/15 dark:text-warning-bright"
-                      }`}>
-                        {sg.kind === "comment" ? L("Komentar", "Comment") : L("Saran", "Suggestion")}
-                      </span>
+                      {(() => {
+                        const errorType = suggestionErrorType(sg);
+                        return (
+                          <span className={`aks-badge ${
+                            errorType
+                              ? ERROR_TYPE_META[errorType].chip
+                              : sg.kind === "comment"
+                                ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                                : "bg-[#fef9c3] text-[#854d0e] dark:bg-warning/15 dark:text-warning-bright"
+                          }`}>
+                            {errorType
+                              ? ERROR_TYPE_META[errorType].label[lang]
+                              : sg.kind === "comment"
+                                ? L("Komentar", "Comment")
+                                : L("Saran", "Suggestion")}
+                          </span>
+                        );
+                      })()}
                       <span className="font-medium text-ink/55 dark:text-white/55">{statusLabel(sg)}</span>
                       <span className="ml-auto font-medium tabular-nums text-ink/45 dark:text-white/45">
                         ¶{sg.paragraphIndex + 1}
@@ -1356,7 +1454,11 @@ export function SuggestionModePanel({
                     <p className="mt-1.5 text-[13px] font-semibold leading-5 text-ink dark:text-white">
                       {sg.authorName || L("Tanpa nama", "Unnamed")}
                     </p>
-                    <blockquote className="mt-1 line-clamp-4 border-l-2 border-ice-deep/40 pl-2.5 font-reader text-[15px] italic leading-[1.5] text-ink/75 dark:border-ice/50 dark:text-white/75">
+                    <blockquote className={`mt-1 line-clamp-4 border-l-2 pl-2.5 font-reader text-[15px] italic leading-[1.5] text-ink/75 dark:text-white/75 ${
+                      suggestionErrorType(sg)
+                        ? ERROR_TYPE_META[suggestionErrorType(sg)!].border
+                        : "border-ice-deep/40 dark:border-ice/50"
+                    }`}>
                       “{sg.quotedText}”
                     </blockquote>
 
@@ -1482,98 +1584,143 @@ export function SuggestionModePanel({
         </aside>
       </div>
 
-      {/* Selection popup: propose replacement or comment */}
+      {/* Selection popup (Rizieq, 2026-12-21): pick the error
+          type first — Typo yellow, Kurang Tepat blue, Hapus red —
+          then the replacement/comment form for that type. */}
       {draft && (
         <div
           role="dialog"
-          aria-label={L("Usulkan saran", "Propose a suggestion")}
+          aria-label={
+            draftErrorType
+              ? L("Usulkan saran", "Propose a suggestion")
+              : L("Pilih tipe kesalahan", "Choose the error type")
+          }
           className="aks-popover fixed z-popover max-h-[calc(100dvh-24px)] w-[320px] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90"
           style={{ left: draft.x, top: Math.max(12, draft.y) }}
         >
-          <p className="max-h-16 overflow-y-auto border-l-2 border-[#eab308] pl-2.5 font-reader text-[15px] italic leading-6 text-ink/75 dark:text-white/75">
+          <p className={`max-h-16 overflow-y-auto border-l-2 pl-2.5 font-reader text-[15px] italic leading-6 text-ink/75 dark:text-white/75 ${
+            draftErrorType
+              ? ERROR_TYPE_META[draftErrorType].border
+              : "border-ice-deep/40 dark:border-ice/50"
+          }`}>
             “{draft.text}”
           </p>
-          <div className="mt-3 flex gap-1 rounded-full border border-ink/10 bg-ink/[0.03] p-1 dark:border-white/10 dark:bg-white/[0.04]">
-            {(
-              [
-                ["suggestion", L("Pengganti", "Replacement")],
-                ["comment", L("Komentar", "Comment")],
-              ] as const
-            ).map(([kind, label]) => (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={draftKind === kind}
-                onClick={() => setDraftKind(kind)}
-                className={`min-h-[44px] flex-1 rounded-full text-[13px] font-semibold transition-all duration-200 active:scale-[0.98] ${
-                  draftKind === kind
-                    ? "bg-ice-calm text-white"
-                    : "text-ink/65 hover:bg-white hover:text-ink dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-white"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {draftKind === "suggestion" ? (
+          {!draftErrorType ? (
             <>
+              <p className="mt-3 text-[13px] font-semibold text-ink dark:text-white">
+                {L("Tipe kesalahan", "Error type")}
+              </p>
+              <div className="mt-2 grid gap-1.5">
+                {(Object.keys(ERROR_TYPE_META) as SuggestionErrorType[]).map(
+                  (errorType) => (
+                    <button
+                      key={errorType}
+                      type="button"
+                      autoFocus={errorType === "typo"}
+                      onClick={() => setDraftErrorType(errorType)}
+                      className="flex min-h-[52px] items-center gap-2.5 rounded-2xl border border-ink/10 bg-white/70 px-3 text-left transition-all duration-200 hover:border-ink/25 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-white/25"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-3 w-3 shrink-0 rounded-full ${ERROR_TYPE_META[errorType].dot}`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-ink dark:text-white">
+                          {ERROR_TYPE_META[errorType].label[lang]}
+                        </span>
+                        <span className="block truncate text-xs text-ink/55 dark:text-white/55">
+                          {ERROR_TYPE_META[errorType].hint[lang]}
+                        </span>
+                      </span>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-ink/40 dark:text-white/40"><path d="m9 6 6 6-6 6" /></svg>
+                    </button>
+                  ),
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setDraft(null)}
+                className="aks-btn-ghost mt-3 w-full"
+              >
+                {L("Batal", "Cancel")}
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="mt-3 flex items-center gap-2">
+                <span className={`aks-badge ${ERROR_TYPE_META[draftErrorType].chip}`}>
+                  {ERROR_TYPE_META[draftErrorType].label[lang]}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDraftErrorType(null)}
+                  className="ml-auto min-h-[44px] rounded-full px-2.5 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                >
+                  {L("Ganti tipe", "Change type")}
+                </button>
+              </div>
+              {draftErrorType === "delete" ? (
+                <p className="mt-2 rounded-2xl bg-danger-soft/70 px-3 py-2.5 text-sm font-medium leading-6 text-danger dark:bg-danger/10 dark:text-danger-bright">
+                  {L(
+                    "Teks ini diusulkan dihapus.",
+                    "This text is proposed for deletion.",
+                  )}
+                </p>
+              ) : (
+                <label className="aks-label mt-3">
+                  {L("Teks pengganti", "Replacement text")}
+                  <textarea
+                    value={draftText}
+                    maxLength={10000}
+                    onChange={(e) => setDraftText(e.target.value)}
+                    rows={3}
+                    autoFocus
+                    className="aks-input resize-y text-sm leading-6"
+                  />
+                </label>
+              )}
               <label className="aks-label mt-3">
-                {L("Teks pengganti (kosong = hapus)", "Replacement text (empty = delete)")}
+                {draftErrorType === "delete" || draftText !== draft.text
+                  ? L("Komentar (opsional)", "Comment (optional)")
+                  : L("Komentar", "Comment")}
                 <textarea
-                  value={draftText}
-                  maxLength={10000}
-                  onChange={(e) => setDraftText(e.target.value)}
-                  rows={3}
-                  autoFocus
-                  className="aks-input resize-y text-sm leading-6"
-                />
-              </label>
-              <label className="aks-label mt-3">
-                {L("Catatan (opsional)", "Note (optional)")}
-                <input
                   value={draftComment}
                   maxLength={2000}
                   onChange={(e) => setDraftComment(e.target.value)}
+                  rows={2}
+                  autoFocus={draftErrorType === "delete"}
                   placeholder={L("Kenapa diubah?", "Why this change?")}
-                  className="aks-input text-sm"
+                  className="aks-input resize-y text-sm leading-6"
                 />
               </label>
+              <div className="mt-3 flex gap-1.5">
+                <button
+                  type="button"
+                  disabled={
+                    draftBusy ||
+                    (draftErrorType !== "delete" &&
+                      draftText === draft.text &&
+                      !draftComment.trim())
+                  }
+                  onClick={() => void submitDraft()}
+                  className="aks-btn-primary flex-1"
+                >
+                  {draftErrorType === "delete"
+                    ? L("Usulkan Hapus", "Propose Delete")
+                    : draftText === draft.text
+                      ? L("Kirim komentar", "Post comment")
+                      : L("Usulkan", "Propose")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraft(null)}
+                  className="aks-btn-ghost"
+                >
+                  {L("Batal", "Cancel")}
+                </button>
+              </div>
             </>
-          ) : (
-            <label className="aks-label mt-3">
-              {L("Komentar", "Comment")}
-              <textarea
-                value={draftComment}
-                maxLength={2000}
-                onChange={(e) => setDraftComment(e.target.value)}
-                rows={3}
-                autoFocus
-                placeholder={L("Tulis komentar untuk span ini…", "Comment on this span…")}
-                className="aks-input resize-y text-sm leading-6"
-              />
-            </label>
           )}
-          <div className="mt-3 flex gap-1.5">
-            <button
-              type="button"
-              disabled={
-                draftBusy ||
-                (draftKind === "suggestion" && draftText === draft.text) ||
-                (draftKind === "comment" && !draftComment.trim())
-              }
-              onClick={() => void submitDraft()}
-              className="aks-btn-primary flex-1"
-            >
-              {draftKind === "comment" ? L("Kirim komentar", "Post comment") : L("Usulkan", "Propose")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDraft(null)}
-              className="aks-btn-ghost"
-            >
-              {L("Batal", "Cancel")}
-            </button>
-          </div>
         </div>
       )}
     </div>
