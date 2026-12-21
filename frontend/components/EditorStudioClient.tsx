@@ -170,11 +170,12 @@ function writeLocal(key: string, value: unknown): void {
 const MAX_BODY_CHAPTERS = 40;
 
 
-type EditorTopTab = "home" | "manuscripts" | "stats";
+type EditorTopTab = "home" | "work" | "stats";
 
 const EDITOR_TAB_ICONS = {
   home: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M9.5 21v-6h5v6",
-  book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5",
+  briefcase:
+    "M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 6V5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v1M3 13h18",
   chart: "M3 3v18h18M8 17V9M13 17V5M18 17v-7",
 };
 
@@ -204,12 +205,16 @@ function EditorStudioHeadline({ title }: { title: string }) {
 
 /**
  * Kerangka Studio Editor = kerangka Studio Penulis (Rizieq,
- * 2026-12-21): headline tengah + tab pill Beranda|Naskah|Statistik
- * rata selebar halaman, tanpa sidebar kiri dobel dan tanpa header
- * besar bertombol. Section lama (antrean/ruang kerja/pekerjaan/
- * profil/penghasilan) tetap hidup di balik tiga tab itu — lihat
- * pemetaan topTab di EditorStudioClient. Studio Penerjemah belum
- * diminta berubah, jadi tetap memakai StudioShell lama.
+ * 2026-12-21): headline tengah + tab pill
+ * Beranda|Pekerjaan|Statistik rata selebar halaman, tanpa sidebar
+ * kiri dobel dan tanpa header besar bertombol. Tab Pekerjaan
+ * menggantikan tab Karya Penulis: tombolnya Terima Job Baru +
+ * Studio Kerja, tanpa Buat Novel Baru/Buat Fanfic/Import/Export
+ * naskah. Section lama (antrean/naskah kontrak/ruang kerja/
+ * lowongan/profil/penghasilan) tetap hidup di balik tiga tab itu
+ * — lihat pemetaan topTab di EditorStudioClient. Studio
+ * Penerjemah belum diminta berubah, jadi tetap memakai
+ * StudioShell lama.
  */
 function EditorStudioFrame({
   editor,
@@ -269,9 +274,9 @@ function EditorStudioFrame({
           tabs={[
             { key: "home", label: t.wr2TabHome, icon: EDITOR_TAB_ICONS.home },
             {
-              key: "manuscripts",
-              label: lang === "id" ? "Naskah" : "Manuscripts",
-              icon: EDITOR_TAB_ICONS.book,
+              key: "work",
+              label: lang === "id" ? "Pekerjaan" : "Jobs",
+              icon: EDITOR_TAB_ICONS.briefcase,
             },
             { key: "stats", label: t.wr2TabStats, icon: EDITOR_TAB_ICONS.chart },
           ]}
@@ -1129,15 +1134,16 @@ export function EditorStudioClient({
   };
 
   // Tiga tab atas ala Studio Penulis memetakan section lama:
-  // Beranda = antrean/home, Naskah = antrean+naskah+ruang kerja+
-  // pekerjaan+profil, Statistik = penghasilan (statistik waktu /
-  // analisis karya). Deep link ?section= lama tetap mendarat benar.
+  // Beranda = antrean/home, Pekerjaan (pengganti tab Karya) =
+  // naskah kontrak+antrean+ruang kerja+lowongan/kontrak+profil,
+  // Statistik = penghasilan (statistik waktu / analisis karya).
+  // Deep link ?section= lama tetap mendarat benar.
   const topTab: EditorTopTab =
     section === "earnings"
       ? "stats"
       : section === "queue" && effectiveQueueTab === "home"
         ? "home"
-        : "manuscripts";
+        : "work";
   const goTopTab = (next: EditorTopTab) => {
     if (next === "home") {
       setSection("queue");
@@ -1149,12 +1155,61 @@ export function EditorStudioClient({
       setQueueTab("books");
     }
   };
-  // Navigasi kedua di tab Naskah: semua tujuan lama tetap
+  // Tab Pekerjaan ala tab Karya Penulis (Rizieq, 2026-12-21):
+  // Buat Novel Baru -> Terima Job Baru (lowongan/tawaran job),
+  // Buat Fanfic -> Studio Kerja (ruang kerja editor tamu), dan
+  // Import/Export naskah tidak ada di permukaan Editor. Di
+  // bawahnya navigasi kedua: semua tujuan lama (naskah kontrak,
+  // antrean, ruang kerja, lowongan/kontrak, profil) tetap
   // kejangkau tanpa sidebar dobel.
-  const manuscriptsNav =
-    editorFrame && topTab === "manuscripts" ? (
+  const workNav =
+    editorFrame && topTab === "work" ? (
+      <>
+      <div className="aks-page-in mt-5 grid grid-cols-2 gap-3">
+        <PendingLink
+          href="/marketplace"
+          className="aks-btn-primary flex min-h-[52px] items-center justify-center gap-2 rounded-full px-3 text-center font-semibold"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-5 w-5 shrink-0"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          {L("Terima Job Baru", "Take a New Job")}
+        </PendingLink>
+        <button
+          type="button"
+          onClick={() => {
+            setSection("workspace");
+            setWorkspaceTab("chapters");
+          }}
+          className="aks-btn-secondary flex min-h-[52px] items-center justify-center gap-2 rounded-full px-3 text-center font-semibold"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-5 w-5 shrink-0"
+            aria-hidden="true"
+          >
+            <path d="m9 11-6 6v3h9l3-3" />
+            <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+          </svg>
+          {L("Studio Kerja", "Work Studio")}
+        </button>
+      </div>
       <nav
-        aria-label={L("Bagian naskah", "Manuscript sections")}
+        aria-label={L("Bagian pekerjaan", "Job sections")}
         className="aks-no-scrollbar aks-page-in mt-4 flex gap-2 overflow-x-auto overflow-y-hidden pb-1"
       >
         {(
@@ -1162,7 +1217,7 @@ export function EditorStudioClient({
             {
               key: "books",
               id: "editor-queue-tab-books",
-              label: L("Naskah", "Manuscripts"),
+              label: L("Naskah Kontrak", "Contracted Manuscripts"),
               active: section === "queue" && effectiveQueueTab === "books",
               onClick: () => {
                 setSection("queue");
@@ -1205,7 +1260,7 @@ export function EditorStudioClient({
             {
               key: "jobs",
               id: "editor-nav-jobs",
-              label: L("Pekerjaan", "Jobs"),
+              label: L("Lowongan & Kontrak", "Jobs & Contracts"),
               active: section === "jobs",
               onClick: () => setSection("jobs"),
             },
@@ -1246,6 +1301,7 @@ export function EditorStudioClient({
           </button>
         ))}
       </nav>
+      </>
     ) : undefined;
 
   return (
@@ -1254,7 +1310,7 @@ export function EditorStudioClient({
       editor={editorFrame}
       topTab={topTab}
       onTopTab={goTopTab}
-      belowTabs={manuscriptsNav}
+      belowTabs={workNav}
       title={studioTitle}
       subtitle={
         roleFilter === "translator"

@@ -1,10 +1,12 @@
 // Studio Editor mode tamu (Rizieq, 2026-12-20): Beranda antrean/
-// kontrak aktif/hasil saran/pendapatan bulan ini, Naskah, Statistik
-// berdasarkan waktu, Analisis berdasarkan karya, Pekerjaan/Kontrak;
+// kontrak aktif/hasil saran/pendapatan bulan ini, Pekerjaan,
+// Statistik berdasarkan waktu, Analisis berdasarkan karya;
 // editor cuma lihat + sarankan ubah/komentar, server menolak
 // autosave langsung. Kerangka disamakan Studio Penulis
-// (2026-12-21): tab pill Beranda|Naskah|Statistik rata halaman,
-// tanpa sidebar dobel/header besar bertombol.
+// (2026-12-21): tab pill Beranda|Pekerjaan|Statistik rata halaman
+// (Pekerjaan menggantikan tab Karya: Terima Job Baru + Studio
+// Kerja, tanpa Buat Novel/Fanfic/Import/Export), tanpa sidebar
+// dobel/header besar bertombol.
 // Run: node --test lib/editorStudioGuest.test.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -121,7 +123,9 @@ test("kerangka editor = penulis: tab pill rata halaman, tanpa sidebar/header ram
   assert.ok(studio.includes("fullWidth"), "tabs rata selebar halaman");
   assert.ok(studio.includes('variant="pill"'), "pill variant");
   assert.ok(studio.includes("t.wr2TabHome"), "Beranda tab");
-  assert.ok(studio.includes('"Naskah"'), "Naskah tab");
+  assert.ok(studio.includes('"Pekerjaan"'), "Pekerjaan tab replaces Karya");
+  assert.ok(studio.includes('key: "work"'), "work top tab key");
+  assert.ok(!studio.includes('key: "manuscripts"'), "no Naskah top tab");
   assert.ok(studio.includes("t.wr2TabStats"), "Statistik tab");
   assert.ok(
     studio.includes("lg:max-w-[1200px]"),
@@ -149,7 +153,36 @@ test("section lama tetap kejangkau dari tiga tab", () => {
   ]) {
     assert.ok(studio.includes(dest), `reachable: ${dest}`);
   }
-  assert.ok(studio.includes("manuscriptsNav"), "nav kedua tab Naskah");
+  assert.ok(studio.includes("workNav"), "nav kedua tab Pekerjaan");
   assert.ok(studio.includes("Profil & Portofolio"), "profile reachable");
   assert.ok(studio.includes("Ruang Kerja"), "workspace reachable");
+  assert.ok(studio.includes("Naskah Kontrak"), "contract manuscripts reachable");
+  assert.ok(studio.includes("Lowongan & Kontrak"), "jobs/contracts reachable");
+});
+
+test("tab Pekerjaan: Terima Job Baru + Studio Kerja, tanpa buat/import/export", () => {
+  // Pengganti tombol tab Karya Penulis (Rizieq, 2026-12-21).
+  assert.ok(studio.includes('L("Terima Job Baru", "Take a New Job")'));
+  assert.ok(studio.includes('href="/marketplace"'), "new job -> listings");
+  assert.ok(studio.includes('L("Studio Kerja", "Work Studio")'));
+  assert.ok(
+    studio.includes('setSection("workspace")'),
+    "Studio Kerja -> ruang kerja editor tamu",
+  );
+  for (const banned of [
+    'L("Buat Novel',
+    'L("Buat Fanfic"',
+    'L("Import',
+    'L("Export',
+    'L("Impor',
+    'L("Ekspor',
+    "wr2CreateNovel",
+    "wr2CreateFanfic",
+    "wr2Import",
+    "wr2Export",
+    "ImportManuscriptModal",
+    "downloadNovelExport",
+  ]) {
+    assert.ok(!studio.includes(banned), `editor surface has no ${banned}`);
+  }
 });
