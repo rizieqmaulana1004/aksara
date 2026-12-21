@@ -86,19 +86,6 @@ function turnaroundText(t: Dict, lang: UiLanguage, days: number): string {
   return template.replace("{days}", formatCount(days, lang));
 }
 
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-1 border-b border-ink/[0.07] py-3 dark:border-white/[0.07] sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-5">
-      <dt className="aks-stat-label pt-0.5">
-        {label}
-      </dt>
-      <dd className="min-w-0 break-words text-[15px] font-medium leading-6 text-ink/85 dark:text-white/85">
-        {children}
-      </dd>
-    </div>
-  );
-}
-
 function AcceptingBadge({ accepting }: { accepting: boolean }) {
   const { t } = useI18n();
   return (
@@ -114,35 +101,27 @@ function AcceptingBadge({ accepting }: { accepting: boolean }) {
   );
 }
 
-function AvailabilityRows({
-  packages,
-  availableFrom,
-  weeklyHours,
-}: {
-  packages: TalentPackage[];
-  availableFrom: string | null;
-  weeklyHours: number | null;
-}) {
-  const { lang } = useI18n();
-  const L = (id: string, en: string) => (lang === "id" ? id : en);
+function Chips({ items }: { items: string[] }) {
+  const clean = items.map((x) => x.trim()).filter(Boolean);
+  if (clean.length === 0) return null;
   return (
-    <>
-      {packages.length > 0 && (
-        <DetailRow label={L("Paket tarif", "Rate packages")}>
-          <TalentPackageList packages={packages} />
-        </DetailRow>
-      )}
-      {availableFrom && (
-        <DetailRow label={L("Tersedia mulai", "Available from")}>
-          {formatDate(availableFrom, lang) || availableFrom}
-        </DetailRow>
-      )}
-      {weeklyHours !== null && (
-        <DetailRow label={L("Jam kerja", "Working hours")}>
-          {L(`${weeklyHours} jam per minggu`, `${weeklyHours} hours per week`)}
-        </DetailRow>
-      )}
-    </>
+    <ul className="flex flex-wrap gap-1.5">
+      {clean.map((item) => (
+        <li key={item} className="rounded-full bg-ice-soft px-2.5 py-1 text-[13px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{item}</li>
+      ))}
+    </ul>
+  );
+}
+
+function MetaPills({ items }: { items: string[] }) {
+  const clean = items.filter(Boolean);
+  if (clean.length === 0) return null;
+  return (
+    <ul className="mt-3 flex flex-wrap gap-1.5">
+      {clean.map((item) => (
+        <li key={item} className="rounded-full border border-ink/10 px-2.5 py-1 text-[13px] font-medium text-ink/70 dark:border-white/10 dark:text-white/70">{item}</li>
+      ))}
+    </ul>
   );
 }
 
@@ -620,7 +599,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             half and leaving the right half empty. */}
         <div
           className={`mt-4 grid gap-8 lg:gap-14 ${
-            profile.capabilities.some((c) => c.bio.trim())
+            profile.capabilities.some((c) => c.bio.trim() && !HIREABLE.includes(c.capability))
               ? "lg:grid-cols-2"
               : ""
           }`}
@@ -638,10 +617,10 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </div>
           ))}
         </dl>
-        {profile.capabilities.some((c) => c.bio.trim()) && (
+        {profile.capabilities.some((c) => c.bio.trim() && !HIREABLE.includes(c.capability)) && (
           <dl className="divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10">
             {profile.capabilities
-              .filter((c) => c.bio.trim())
+              .filter((c) => c.bio.trim() && !HIREABLE.includes(c.capability))
               .map((c) => (
                 <div key={c.capability} className="grid gap-1 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-5">
                   <dt className="aks-h3">
@@ -665,49 +644,42 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         <section
           key={worker.capability}
           aria-label={capabilityLabel(t, worker.capability)}
-          className="mt-12"
+          className="aks-card aks-card-pad aks-page-in mt-8"
         >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h2 className="aks-section-title">
               {capabilityLabel(t, worker.capability)}
             </h2>
             <AcceptingBadge accepting={worker.acceptingJobs} />
+            {profile.ratingCount > 0 && (
+              <span className="text-sm font-semibold tabular-nums text-ink/70 dark:text-white/70">{`★ ${formatDecimal(profile.ratingAverage, lang)} (${formatCount(profile.ratingCount, lang)})`}</span>
+            )}
           </div>
           {worker.headline && (
-            <p className="mt-2 max-w-2xl break-words font-reader text-[18px] italic leading-[1.65] text-ink/85 dark:text-white/85">
+            <p className="mt-1.5 max-w-2xl break-words text-[15px] leading-6 text-ink/75 dark:text-white/75">
               {worker.headline}
             </p>
           )}
-          <dl className="mt-4 border-t border-ink/10 dark:border-white/10">
-            {worker.specialties && (
-              <DetailRow label={t.pubProfileSpecialties}>
-                {worker.specialties}
-              </DetailRow>
+          <div className="mt-3">
+            <Chips items={[
+              ...(worker.specialties ? worker.specialties.split(/[,;]/) : []),
+              ...(worker.languages ? worker.languages.split(",").map((code) => languageName(code.trim(), lang)) : []),
+            ]} />
+            <MetaPills items={[
+              worker.rateNote || "",
+              worker.turnaroundDays !== null ? `${t.profTurnaroundLabel} ${turnaroundText(t, lang, worker.turnaroundDays)}` : "",
+              worker.weeklyHours !== null ? (lang === "id" ? `${worker.weeklyHours} jam/minggu` : `${worker.weeklyHours} hrs/week`) : "",
+              worker.availableFrom ? `${lang === "id" ? "Tersedia" : "Available"} ${formatDate(worker.availableFrom, lang) || worker.availableFrom}` : "",
+            ]} />
+            {worker.packages.length > 0 && (
+              <div className="mt-4">
+                <p className="text-[13px] font-semibold text-ink/50 dark:text-white/50">{lang === "id" ? "Paket tarif" : "Rate packages"}</p>
+                <TalentPackageList packages={worker.packages} />
+              </div>
             )}
-            {worker.languages && (
-              <DetailRow label={t.pubProfileLanguages}>
-                {worker.languages
-                  .split(",")
-                  .map((code) => languageName(code.trim(), lang))
-                  .join(", ")}
-              </DetailRow>
-            )}
-            {worker.rateNote && (
-              <DetailRow label={t.pubProfileRate}>{worker.rateNote}</DetailRow>
-            )}
-            {worker.turnaroundDays !== null && (
-              <DetailRow label={t.profTurnaroundLabel}>
-                {turnaroundText(t, lang, worker.turnaroundDays)}
-              </DetailRow>
-            )}
-            <AvailabilityRows
-              packages={worker.packages}
-              availableFrom={worker.availableFrom}
-              weeklyHours={worker.weeklyHours}
-            />
-          </dl>
-          <div className="mt-6">
-            <h3 className="aks-h2">
+          </div>
+          <div className="mt-5 border-t border-ink/[0.07] pt-4 dark:border-white/[0.07]">
+            <h3 className="aks-h3">
               {t.pubProfileSamples}
             </h3>
             {worker.samples.length === 0 ? (
@@ -751,9 +723,9 @@ export function PublicProfileClient({ userId }: { userId: string }) {
       {hasVoice && (
         <section
           aria-label={capabilityLabel(t, "voice_over")}
-          className="mt-12"
+          className="aks-card aks-card-pad aks-page-in mt-8"
         >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h2 className="aks-section-title">
               {capabilityLabel(t, "voice_over")}
             </h2>
@@ -765,40 +737,27 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </p>
           )}
           {voice && (
-            <dl className="mt-4 border-t border-ink/10 dark:border-white/10">
-              {voice.vocalRange && (
-                <DetailRow label={t.profVoiceRange}>{voice.vocalRange}</DetailRow>
+            <div className="mt-3">
+              <Chips items={voice.languages.map((code) => languageName(code.trim(), lang))} />
+              <MetaPills items={[
+                voice.vocalRange || "",
+                voice.accent || "",
+                voice.equipment || "",
+                voice.rateNote || "",
+                voice.turnaroundDays !== null ? `${t.profTurnaroundLabel} ${turnaroundText(t, lang, voice.turnaroundDays)}` : "",
+                voice.weeklyHours !== null ? (lang === "id" ? `${voice.weeklyHours} jam/minggu` : `${voice.weeklyHours} hrs/week`) : "",
+                voice.availableFrom ? `${lang === "id" ? "Tersedia" : "Available"} ${formatDate(voice.availableFrom, lang) || voice.availableFrom}` : "",
+              ]} />
+              {voice.packages.length > 0 && (
+                <div className="mt-4">
+                  <p className="text-[13px] font-semibold text-ink/50 dark:text-white/50">{lang === "id" ? "Paket tarif" : "Rate packages"}</p>
+                  <TalentPackageList packages={voice.packages} />
+                </div>
               )}
-              {voice.accent && (
-                <DetailRow label={t.profAccent}>{voice.accent}</DetailRow>
-              )}
-              {voice.equipment && (
-                <DetailRow label={t.profEquipment}>{voice.equipment}</DetailRow>
-              )}
-              {voice.languages.length > 0 && (
-                <DetailRow label={t.pubProfileLanguages}>
-                  {voice.languages
-                    .map((code) => languageName(code.trim(), lang))
-                    .join(", ")}
-                </DetailRow>
-              )}
-              {voice.rateNote && (
-                <DetailRow label={t.pubProfileRate}>{voice.rateNote}</DetailRow>
-              )}
-              {voice.turnaroundDays !== null && (
-                <DetailRow label={t.profTurnaroundLabel}>
-                  {turnaroundText(t, lang, voice.turnaroundDays)}
-                </DetailRow>
-              )}
-              <AvailabilityRows
-                packages={voice.packages}
-                availableFrom={voice.availableFrom}
-                weeklyHours={voice.weeklyHours}
-              />
-            </dl>
+            </div>
           )}
-          <div className="mt-6">
-            <h3 className="aks-h2">
+          <div className="mt-5 border-t border-ink/[0.07] pt-4 dark:border-white/[0.07]">
+            <h3 className="aks-h3">
               {t.pubProfileVoiceSample}
             </h3>
             {voice?.hasSample && !voiceSampleFailed ? (
@@ -830,9 +789,9 @@ export function PublicProfileClient({ userId }: { userId: string }) {
       {hasIllustrator && (
         <section
           aria-label={capabilityLabel(t, "illustrator")}
-          className="mt-12"
+          className="aks-card aks-card-pad aks-page-in mt-8"
         >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h2 className="aks-section-title">
               {capabilityLabel(t, "illustrator")}
             </h2>
@@ -847,31 +806,24 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               </p>
             )}
           {illustrator && (
-            <dl className="mt-4 border-t border-ink/10 dark:border-white/10">
-              {illustrator.styles.length > 0 && (
-                <DetailRow label={t.profStyles}>
-                  {illustrator.styles.join(", ")}
-                </DetailRow>
+            <div className="mt-3">
+              <Chips items={illustrator.styles} />
+              <MetaPills items={[
+                illustrator.rateNote || "",
+                illustrator.turnaroundDays !== null ? `${t.profTurnaroundLabel} ${turnaroundText(t, lang, illustrator.turnaroundDays)}` : "",
+                illustrator.weeklyHours !== null ? (lang === "id" ? `${illustrator.weeklyHours} jam/minggu` : `${illustrator.weeklyHours} hrs/week`) : "",
+                illustrator.availableFrom ? `${lang === "id" ? "Tersedia" : "Available"} ${formatDate(illustrator.availableFrom, lang) || illustrator.availableFrom}` : "",
+              ]} />
+              {illustrator.packages.length > 0 && (
+                <div className="mt-4">
+                  <p className="text-[13px] font-semibold text-ink/50 dark:text-white/50">{lang === "id" ? "Paket tarif" : "Rate packages"}</p>
+                  <TalentPackageList packages={illustrator.packages} />
+                </div>
               )}
-              {illustrator.rateNote && (
-                <DetailRow label={t.pubProfileRate}>
-                  {illustrator.rateNote}
-                </DetailRow>
-              )}
-              {illustrator.turnaroundDays !== null && (
-                <DetailRow label={t.profTurnaroundLabel}>
-                  {turnaroundText(t, lang, illustrator.turnaroundDays)}
-                </DetailRow>
-              )}
-              <AvailabilityRows
-                packages={illustrator.packages}
-                availableFrom={illustrator.availableFrom}
-                weeklyHours={illustrator.weeklyHours}
-              />
-            </dl>
+            </div>
           )}
-          <div className="mt-6">
-            <h3 className="aks-h2">
+          <div className="mt-5 border-t border-ink/[0.07] pt-4 dark:border-white/[0.07]">
+            <h3 className="aks-h3">
               {t.profPortfolio}
             </h3>
             {(illustrator?.portfolio.length ?? 0) > 0 && (

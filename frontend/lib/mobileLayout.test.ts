@@ -598,6 +598,16 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(pubProfile.includes("order-2 h-11 w-11"), "message 44px icon target HP");
   assert.ok(pubProfile.includes("order-3 h-11 w-11"), "gift 44px icon target HP");
   assert.ok(pubProfile.includes("order-1 min-w-0 flex-1"), "follow primary labelled row");
+  // Worker role profile (Rizieq, 2026-12-21): one card per role,
+  // no doubled Editor header bio, chips + meta pills + package
+  // cards instead of uppercase label rows.
+  assert.ok(pubProfile.includes("!HIREABLE.includes(c.capability)"), "hireable bios not doubled in header");
+  assert.ok(pubProfile.includes("aks-card aks-card-pad aks-page-in mt-8"), "role section card");
+  assert.ok(pubProfile.includes("function Chips"), "specialty chips");
+  assert.ok(pubProfile.includes("function MetaPills"), "rate/hours meta pills");
+  assert.ok(!pubProfile.includes("aks-stat-label pt-0.5"), "no uppercase detail labels");
+  const talentPkgs = read("components/TalentPackagesEditor.tsx");
+  assert.ok(talentPkgs.includes("sm:grid-cols-2"), "package cards grid");
   const giftBtn = read("components/GiftButton.tsx");
   assert.ok(giftBtn.includes('"hidden sm:inline"'), "gift label desktop only");
   // Dropdown profile stats bar (Karya|Suka|Pengikut, real /me stats).

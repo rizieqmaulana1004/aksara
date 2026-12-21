@@ -192,13 +192,18 @@ export function TalentPackageList({
   const { lang } = useI18n();
   if (packages.length === 0) return null;
   return (
-    <ul className="mt-1.5 space-y-0.5">
+    <ul className="mt-2 grid gap-2 sm:grid-cols-2">
       {packages.map((pkg, i) => (
-        <li key={i} className="aks-meta">
-          <span className="font-semibold text-ink dark:text-white">
-            {`${pkg.name} `}
+        <li key={i} className="rounded-2xl border border-ink/[0.08] bg-ink/[0.02] px-3.5 py-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
+          <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            <span className="font-semibold text-ink dark:text-white">{`${pkg.name} `}</span>
+            <span className="text-sm font-bold tabular-nums text-ice-deep dark:text-ice-bright">
+              {`${pkg.priceCoins.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${lang === "id" ? "koin" : "coins"} ${packageUnitLabel(pkg.unit, lang)}`}
+            </span>
           </span>
-          {`· ${pkg.priceCoins.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${lang === "id" ? "koin" : "coins"} ${packageUnitLabel(pkg.unit, lang)}${pkg.description ? ` — ${pkg.description}` : ""}`}
+          {pkg.description && (
+            <span className="mt-0.5 block text-sm leading-5 text-ink/65 dark:text-white/65">{pkg.description}</span>
+          )}
         </li>
       ))}
     </ul>
