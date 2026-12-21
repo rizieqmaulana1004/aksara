@@ -175,15 +175,16 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 		t.Fatalf("bad status filter: %d, want 400", res.status)
 	}
 
-	// Replies: proposer + novel author only.
+	// Replies: novel author + active contract workers (audit
+	// 2026-12-20 opened two-way discussion); strangers stay out.
 	replyPath := "/api/v1/author/suggestions/" + first["id"].(string) + "/reply"
 	if res := do(t, "POST", replyPath, strangerToken,
 		map[string]any{"body": "ikut nimbrung"}); res.status != 403 {
 		t.Fatalf("stranger reply: %d, want 403", res.status)
 	}
 	if res := do(t, "POST", replyPath, translatorToken,
-		map[string]any{"body": "bukan urusanku"}); res.status != 403 {
-		t.Fatalf("non-proposer worker reply: %d, want 403", res.status)
+		map[string]any{"body": "ikut diskusi kontrak"}); res.status != 201 {
+		t.Fatalf("contract worker reply: %d %s, want 201", res.status, res.raw)
 	}
 	if res := do(t, "POST", replyPath, editorToken,
 		map[string]any{"body": "biar lebih terasa anginnya"}); res.status != 201 {
@@ -197,7 +198,7 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 	for _, sg := range list {
 		if sg["id"] == first["id"] {
 			replies, _ := sg["replies"].([]any)
-			if len(replies) != 2 {
+			if len(replies) != 3 {
 				t.Fatalf("embedded replies = %v", sg["replies"])
 			}
 		}
@@ -387,6 +388,24 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 			t.Fatalf("seed ledger %s: %v", row.kind, err)
 		}
 	}
+	// Job offers for Statistik Tawaran & Penerimaan Job: one editor
+	// job on this novel with accepted + rejected + pending bids.
+	var jobID string
+	if err := testPool.QueryRow(context.Background(),
+		`INSERT INTO marketplace_jobs
+		   (writer_id, novel_id, type, scheme, source_language,
+		    revenue_share_percent, chapters_count, status)
+		 VALUES ($1, $2, 'editor', 'revenue_share', 'id', 10, 2, 'filled')
+		 RETURNING id::text`, authorID, novelID).Scan(&jobID); err != nil {
+		t.Fatalf("seed editor job: %v", err)
+	}
+	for _, status := range []string{"accepted", "rejected", "pending"} {
+		if _, err := testPool.Exec(context.Background(),
+			`INSERT INTO job_bids (job_id, bidder_id, revenue_share_percent, status)
+			 VALUES ($1, $2, 10, $3)`, jobID, editorID, status); err != nil {
+			t.Fatalf("seed bid %s: %v", status, err)
+		}
+	}
 	res = do(t, "GET", "/api/v1/author/editor-dashboard", editorToken, nil)
 	dashboard, _ := res.body["dashboard"].(map[string]any)
 	books, _ := dashboard["books"].([]any)
@@ -419,6 +438,29 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 	if earnings["total_earned"] != float64(130) ||
 		byKind["retainer"] != float64(90) || byKind["revenue_share"] != float64(40) {
 		t.Fatalf("editor earnings: %v", earnings)
+	}
+	// Statistik tawaran job rides the same dashboard: totals,
+	// 30-day series, and per-work rows, editor role only here.
+	jobs, _ := dashboard["jobs"].(map[string]any)
+	jobTotals, _ := jobs["totals"].([]any)
+	if len(jobTotals) != 1 {
+		t.Fatalf("editor job totals: %v", jobs)
+	}
+	jt, _ := jobTotals[0].(map[string]any)
+	if jt["role"] != "editor" || jt["offers"] != float64(3) ||
+		jt["accepted"] != float64(1) || jt["rejected"] != float64(1) ||
+		jt["pending"] != float64(1) || jt["contracts_active"] != float64(1) ||
+		jt["contracts_completed"] != float64(0) {
+		t.Fatalf("editor job totals row: %v", jt)
+	}
+	if series, _ := jobs["series"].([]any); len(series) == 0 {
+		t.Fatalf("editor job series empty: %v", jobs)
+	}
+	byWork, _ := jobs["by_work"].([]any)
+	if len(byWork) != 1 ||
+		byWork[0].(map[string]any)["offers"] != float64(3) ||
+		byWork[0].(map[string]any)["novel"].(map[string]any)["slug"] != slug {
+		t.Fatalf("editor job by_work: %v", byWork)
 	}
 	// Translator variant: role + translated book + source novel.
 	res = do(t, "GET", "/api/v1/author/editor-dashboard", translatorToken, nil)

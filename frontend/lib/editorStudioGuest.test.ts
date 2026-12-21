@@ -43,12 +43,37 @@ test("beranda editor: antrean, kontrak aktif, saran, pendapatan bulan ini", () =
   assert.ok(studio.includes("aks-stagger"), "animated cards");
 });
 
-test("statistik berdasarkan waktu, analisis berdasarkan karya", () => {
+test("statistik editor: pendapatan + tawaran job, tanpa pembaca", () => {
+  // Statistik berdasarkan waktu, Analisis berdasarkan karya —
+  // isinya cuma pendapatan + tawaran/penerimaan job (2026-12-21).
+  for (const label of [
+    "Statistik Pendapatan",
+    "Statistik Tawaran & Penerimaan Job",
+    "Analisis Pendapatan",
+    "Analisis Tawaran & Job",
+    "Tingkat penerimaan",
+    "Kontrak aktif",
+    "Kontrak selesai",
+    "Menunggu keputusan",
+  ]) {
+    assert.ok(studio.includes(label), `statistik shows ${label}`);
+  }
   assert.ok(studio.includes("Statistik berdasarkan waktu"));
+  assert.ok(studio.includes("Analisis berdasarkan karya"));
   assert.ok(studio.includes("series30"), "30-day earnings bars");
+  assert.ok(studio.includes("jobSeries30"), "30-day job offer bars");
+  assert.ok(studio.includes("jobByWork"), "per-work job analysis");
   assert.ok(studio.includes("Pendapatan dari karya ini"));
   assert.ok(studio.includes('key: "statistik"'));
   assert.ok(studio.includes('key: "analisis"'));
+  assert.ok(
+    !studio.includes('L("Statistik Pembaca"'),
+    "no reader statistics for editors",
+  );
+  assert.ok(
+    !studio.includes('L("Kemajuan tinjauan"'),
+    "suggestion progress out of Statistik",
+  );
 });
 
 test("guest editor cannot autosave directly, server enforced", () => {

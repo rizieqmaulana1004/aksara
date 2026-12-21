@@ -86,9 +86,99 @@ export interface QueueBook {
   earningsCoins: number;
 }
 
+/** Statistik Tawaran & Penerimaan Job (Rizieq, 2026-12-21):
+ * editor tidak punya statistik pembaca — Statistik isinya
+ * pendapatan + tawaran job, Analisis per karya juga sama. */
+export interface JobOfferTotals {
+  role: "editor" | "translator";
+  offers: number;
+  pending: number;
+  accepted: number;
+  rejected: number;
+  withdrawn: number;
+  contractsActive: number;
+  contractsCompleted: number;
+  contractsCancelled: number;
+}
+
+export interface JobOfferPoint {
+  date: string;
+  role: "editor" | "translator";
+  sent: number;
+  accepted: number;
+  rejected: number;
+}
+
+export interface JobOfferWork {
+  novel: { id: string; slug: string; title: string; language: string };
+  role: "editor" | "translator";
+  offers: number;
+  pending: number;
+  accepted: number;
+  rejected: number;
+  withdrawn: number;
+  contractsActive: number;
+  contractsCompleted: number;
+  lastOfferAt: string | null;
+}
+
+export interface JobOfferStats {
+  totals: JobOfferTotals[];
+  series: JobOfferPoint[];
+  byWork: JobOfferWork[];
+}
+
+export const EMPTY_JOB_STATS: JobOfferStats = {
+  totals: [],
+  series: [],
+  byWork: [],
+};
+
+/** Tingkat penerimaan tawaran: diterima dari yang sudah diputuskan
+ * penulis (diterima + ditolak); null bila belum ada keputusan. */
+export function jobAcceptanceRate(row: {
+  accepted: number;
+  rejected: number;
+}): number | null {
+  const decided = row.accepted + row.rejected;
+  return decided > 0 ? Math.round((row.accepted / decided) * 100) : null;
+}
+
+/** Gabung total tawaran untuk peran yang tampil di studio ini. */
+export function sumJobTotals(
+  totals: JobOfferTotals[],
+  roleFilter: "all" | "editor" | "translator",
+): Omit<JobOfferTotals, "role"> {
+  const rows =
+    roleFilter === "all" ? totals : totals.filter((r) => r.role === roleFilter);
+  return rows.reduce(
+    (acc, r) => ({
+      offers: acc.offers + r.offers,
+      pending: acc.pending + r.pending,
+      accepted: acc.accepted + r.accepted,
+      rejected: acc.rejected + r.rejected,
+      withdrawn: acc.withdrawn + r.withdrawn,
+      contractsActive: acc.contractsActive + r.contractsActive,
+      contractsCompleted: acc.contractsCompleted + r.contractsCompleted,
+      contractsCancelled: acc.contractsCancelled + r.contractsCancelled,
+    }),
+    {
+      offers: 0,
+      pending: 0,
+      accepted: 0,
+      rejected: 0,
+      withdrawn: 0,
+      contractsActive: 0,
+      contractsCompleted: 0,
+      contractsCancelled: 0,
+    },
+  );
+}
+
 export interface EditorQueueData {
   books: QueueBook[];
   stats: QueueBook["stats"];
+  jobs: JobOfferStats;
   earnings: { totalEarned: number; byKind: { escrowRelease: number; revenueShare: number; retainer: number } };
 }
 
@@ -143,7 +233,46 @@ export async function fetchEditorQueue(): Promise<EditorQueueData> {
   const dash = (data.dashboard ?? {}) as {
     books?: Record<string, unknown>[];
     stats?: Record<string, number>;
+    jobs?: {
+      totals?: Record<string, any>[];
+      series?: Record<string, any>[];
+      by_work?: Record<string, any>[];
+    };
     earnings?: { total_earned?: number; by_kind?: Record<string, number> };
+  };
+  const jobRole = (r: unknown): "editor" | "translator" =>
+    r === "translator" ? "translator" : "editor";
+  const jobs: JobOfferStats = {
+    totals: (dash.jobs?.totals ?? []).map((r) => ({
+      role: jobRole(r.role),
+      offers: r.offers ?? 0,
+      pending: r.pending ?? 0,
+      accepted: r.accepted ?? 0,
+      rejected: r.rejected ?? 0,
+      withdrawn: r.withdrawn ?? 0,
+      contractsActive: r.contracts_active ?? 0,
+      contractsCompleted: r.contracts_completed ?? 0,
+      contractsCancelled: r.contracts_cancelled ?? 0,
+    })),
+    series: (dash.jobs?.series ?? []).map((r) => ({
+      date: r.date ?? "",
+      role: jobRole(r.role),
+      sent: r.sent ?? 0,
+      accepted: r.accepted ?? 0,
+      rejected: r.rejected ?? 0,
+    })),
+    byWork: (dash.jobs?.by_work ?? []).map((r) => ({
+      novel: r.novel,
+      role: jobRole(r.role),
+      offers: r.offers ?? 0,
+      pending: r.pending ?? 0,
+      accepted: r.accepted ?? 0,
+      rejected: r.rejected ?? 0,
+      withdrawn: r.withdrawn ?? 0,
+      contractsActive: r.contracts_active ?? 0,
+      contractsCompleted: r.contracts_completed ?? 0,
+      lastOfferAt: r.last_offer_at ?? null,
+    })),
   };
   const stats = (s?: Record<string, number>) => ({
     proposed: s?.proposed ?? 0,
@@ -200,6 +329,7 @@ export async function fetchEditorQueue(): Promise<EditorQueueData> {
   return {
     books,
     stats: stats(dash.stats),
+    jobs,
     earnings: {
       totalEarned: dash.earnings?.total_earned ?? 0,
       byKind: {

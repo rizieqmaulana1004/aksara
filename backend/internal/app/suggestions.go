@@ -38,6 +38,7 @@ package app
 // resolve to the nearest one rather than always the first.
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"sort"
@@ -1166,6 +1167,223 @@ type dashboardBook struct {
 	EarningsCoins      int64                 `json:"earnings_coins"`
 }
 
+
+// Job offer statistics for the Editor Statistik tab (Rizieq,
+// 2026-12-21): no reader statistics for editors — only earnings
+// and job offers/acceptance. Offers are the caller's own job_bids
+// (applications to marketplace jobs); acceptance is the writer's
+// decision on them. Split by role so Studio Editor counts editor
+// jobs only and Studio Translator counts translation jobs only.
+type dashboardJobTotals struct {
+	Role               string `json:"role"` // editor | translator
+	Offers             int64  `json:"offers"`
+	Pending            int64  `json:"pending"`
+	Accepted           int64  `json:"accepted"`
+	Rejected           int64  `json:"rejected"`
+	Withdrawn          int64  `json:"withdrawn"`
+	ContractsActive    int64  `json:"contracts_active"`
+	ContractsCompleted int64  `json:"contracts_completed"`
+	ContractsCancelled int64  `json:"contracts_cancelled"`
+}
+
+type dashboardJobPoint struct {
+	Date     string `json:"date"` // Asia/Jakarta day, YYYY-MM-DD
+	Role     string `json:"role"`
+	Sent     int64  `json:"sent"`
+	Accepted int64  `json:"accepted"`
+	Rejected int64  `json:"rejected"`
+}
+
+type dashboardJobWork struct {
+	Novel              novelRef   `json:"novel"`
+	Role               string     `json:"role"`
+	Offers             int64      `json:"offers"`
+	Pending            int64      `json:"pending"`
+	Accepted           int64      `json:"accepted"`
+	Rejected           int64      `json:"rejected"`
+	Withdrawn          int64      `json:"withdrawn"`
+	ContractsActive    int64      `json:"contracts_active"`
+	ContractsCompleted int64      `json:"contracts_completed"`
+	LastOfferAt        *time.Time `json:"last_offer_at"`
+}
+
+type dashboardJobs struct {
+	Totals []dashboardJobTotals `json:"totals"`
+	Series []dashboardJobPoint  `json:"series"`
+	ByWork []dashboardJobWork   `json:"by_work"`
+}
+
+func jobRole(jobType string) string {
+	if jobType == "translation" {
+		return "translator"
+	}
+	return "editor"
+}
+
+// loadDashboardJobs aggregates the caller's job offers: totals per
+// role, a sparse 30-day Asia/Jakarta series (sent by created_at,
+// decisions by updated_at), and per-work rows for Analisis.
+// Contracts without a bid (direct hires) still appear per work.
+func (s *server) loadDashboardJobs(ctx context.Context, userID string) (dashboardJobs, error) {
+	jobs := dashboardJobs{
+		Totals: []dashboardJobTotals{},
+		Series: []dashboardJobPoint{},
+		ByWork: []dashboardJobWork{},
+	}
+	byRole := map[string]*dashboardJobTotals{}
+	ensure := func(jobType string) *dashboardJobTotals {
+		role := jobRole(jobType)
+		if row, ok := byRole[role]; ok {
+			return row
+		}
+		jobs.Totals = append(jobs.Totals, dashboardJobTotals{Role: role})
+		row := &jobs.Totals[len(jobs.Totals)-1]
+		byRole[role] = row
+		return row
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT j.type, COUNT(*),
+		        COUNT(*) FILTER (WHERE b.status = 'pending'),
+		        COUNT(*) FILTER (WHERE b.status = 'accepted'),
+		        COUNT(*) FILTER (WHERE b.status = 'rejected'),
+		        COUNT(*) FILTER (WHERE b.status = 'withdrawn')
+		   FROM job_bids b
+		   JOIN marketplace_jobs j ON j.id = b.job_id
+		  WHERE b.bidder_id = $1
+		  GROUP BY j.type`, userID)
+	if err != nil {
+		return jobs, err
+	}
+	for rows.Next() {
+		var jobType string
+		var offers, pending, accepted, rejected, withdrawn int64
+		if err := rows.Scan(&jobType, &offers, &pending, &accepted, &rejected, &withdrawn); err != nil {
+			rows.Close()
+			return jobs, err
+		}
+		row := ensure(jobType)
+		row.Offers, row.Pending, row.Accepted = offers, pending, accepted
+		row.Rejected, row.Withdrawn = rejected, withdrawn
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return jobs, err
+	}
+	rows, err = s.pool.Query(ctx,
+		`SELECT type,
+		        COUNT(*) FILTER (WHERE status IN ('active', 'disputed', 'payment_failed')),
+		        COUNT(*) FILTER (WHERE status = 'completed'),
+		        COUNT(*) FILTER (WHERE status = 'cancelled')
+		   FROM contracts WHERE worker_id = $1 GROUP BY type`, userID)
+	if err != nil {
+		return jobs, err
+	}
+	for rows.Next() {
+		var jobType string
+		var active, completed, cancelled int64
+		if err := rows.Scan(&jobType, &active, &completed, &cancelled); err != nil {
+			rows.Close()
+			return jobs, err
+		}
+		row := ensure(jobType)
+		row.ContractsActive = active
+		row.ContractsCompleted = completed
+		row.ContractsCancelled = cancelled
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return jobs, err
+	}
+	rows, err = s.pool.Query(ctx,
+		`WITH events AS (
+		   SELECT (b.created_at AT TIME ZONE 'Asia/Jakarta')::date AS day,
+		          j.type, 1 AS sent, 0 AS accepted, 0 AS rejected
+		     FROM job_bids b JOIN marketplace_jobs j ON j.id = b.job_id
+		    WHERE b.bidder_id = $1
+		   UNION ALL
+		   SELECT (b.updated_at AT TIME ZONE 'Asia/Jakarta')::date,
+		          j.type, 0,
+		          CASE WHEN b.status = 'accepted' THEN 1 ELSE 0 END,
+		          CASE WHEN b.status = 'rejected' THEN 1 ELSE 0 END
+		     FROM job_bids b JOIN marketplace_jobs j ON j.id = b.job_id
+		    WHERE b.bidder_id = $1 AND b.status IN ('accepted', 'rejected')
+		 )
+		 SELECT to_char(day, 'YYYY-MM-DD'), type,
+		        SUM(sent), SUM(accepted), SUM(rejected)
+		   FROM events
+		  WHERE day >= (now() AT TIME ZONE 'Asia/Jakarta')::date - 29
+		  GROUP BY day, type ORDER BY day ASC, type ASC`, userID)
+	if err != nil {
+		return jobs, err
+	}
+	for rows.Next() {
+		var pt dashboardJobPoint
+		var jobType string
+		if err := rows.Scan(&pt.Date, &jobType, &pt.Sent, &pt.Accepted, &pt.Rejected); err != nil {
+			rows.Close()
+			return jobs, err
+		}
+		pt.Role = jobRole(jobType)
+		jobs.Series = append(jobs.Series, pt)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return jobs, err
+	}
+	rows, err = s.pool.Query(ctx,
+		`WITH bid_agg AS (
+		   SELECT j.novel_id, j.type, COUNT(*) AS offers,
+		          COUNT(*) FILTER (WHERE b.status = 'pending') AS pending,
+		          COUNT(*) FILTER (WHERE b.status = 'accepted') AS accepted,
+		          COUNT(*) FILTER (WHERE b.status = 'rejected') AS rejected,
+		          COUNT(*) FILTER (WHERE b.status = 'withdrawn') AS withdrawn,
+		          MAX(b.created_at) AS last_offer_at
+		     FROM job_bids b JOIN marketplace_jobs j ON j.id = b.job_id
+		    WHERE b.bidder_id = $1
+		    GROUP BY j.novel_id, j.type
+		 ), contract_agg AS (
+		   SELECT novel_id, type,
+		          COUNT(*) FILTER (WHERE status IN ('active', 'disputed', 'payment_failed')) AS active,
+		          COUNT(*) FILTER (WHERE status = 'completed') AS completed
+		     FROM contracts WHERE worker_id = $1
+		    GROUP BY novel_id, type
+		 ), keys AS (
+		   SELECT novel_id, type FROM bid_agg
+		   UNION
+		   SELECT novel_id, type FROM contract_agg
+		 )
+		 SELECT n.id::text, n.slug, n.title, n.language, k.type,
+		        COALESCE(ba.offers, 0), COALESCE(ba.pending, 0),
+		        COALESCE(ba.accepted, 0), COALESCE(ba.rejected, 0),
+		        COALESCE(ba.withdrawn, 0),
+		        COALESCE(ca.active, 0), COALESCE(ca.completed, 0),
+		        ba.last_offer_at
+		   FROM keys k
+		   JOIN novels n ON n.id = k.novel_id
+		   LEFT JOIN bid_agg ba ON ba.novel_id = k.novel_id AND ba.type = k.type
+		   LEFT JOIN contract_agg ca ON ca.novel_id = k.novel_id AND ca.type = k.type
+		  ORDER BY ba.last_offer_at DESC NULLS LAST, n.title ASC
+		  LIMIT 100`, userID)
+	if err != nil {
+		return jobs, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var work dashboardJobWork
+		var jobType string
+		if err := rows.Scan(&work.Novel.ID, &work.Novel.Slug, &work.Novel.Title,
+			&work.Novel.Language, &jobType, &work.Offers, &work.Pending,
+			&work.Accepted, &work.Rejected, &work.Withdrawn,
+			&work.ContractsActive, &work.ContractsCompleted,
+			&work.LastOfferAt); err != nil {
+			return jobs, err
+		}
+		work.Role = jobRole(jobType)
+		jobs.ByWork = append(jobs.ByWork, work)
+	}
+	return jobs, rows.Err()
+}
+
 func scanDashboardStats(row pgx.Row) (dashboardStats, error) {
 	var st dashboardStats
 	err := row.Scan(&st.Proposed, &st.Accepted, &st.Rejected, &st.Pending, &st.Orphaned)
@@ -1453,9 +1671,15 @@ func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	jobs, err := s.loadDashboardJobs(ctx, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"dashboard": map[string]any{
 		"books": books,
 		"stats": stats,
+		"jobs":  jobs,
 		"earnings": map[string]any{
 			"total_earned": totalEarned, "by_kind": byKind,
 		},

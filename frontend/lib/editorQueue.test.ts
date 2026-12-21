@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildQueue,
+  jobAcceptanceRate,
+  sumJobTotals,
   parseWorkingCopy,
   scopedQueueChapters,
   serializeWorkingCopy,
@@ -203,4 +205,18 @@ test("unsent diff: submitted snapshot does not flip back to unsent", () => {
   );
   // Reverted to author text: not unsent.
   assert.equal(unsentChangedParagraphs(body, body, working).changed.length, 0);
+});
+
+test("statistik tawaran job: tingkat penerimaan + total per peran", () => {
+  assert.equal(jobAcceptanceRate({ accepted: 3, rejected: 1 }), 75);
+  assert.equal(jobAcceptanceRate({ accepted: 0, rejected: 0 }), null);
+  const totals = [
+    { role: "editor" as const, offers: 4, pending: 1, accepted: 2, rejected: 1, withdrawn: 0, contractsActive: 1, contractsCompleted: 1, contractsCancelled: 0 },
+    { role: "translator" as const, offers: 2, pending: 0, accepted: 1, rejected: 1, withdrawn: 0, contractsActive: 0, contractsCompleted: 1, contractsCancelled: 0 },
+  ];
+  // Studio Editor counts editor jobs only, never translator/reader.
+  assert.equal(sumJobTotals(totals, "editor").offers, 4);
+  assert.equal(sumJobTotals(totals, "editor").contractsCompleted, 1);
+  assert.equal(sumJobTotals(totals, "all").offers, 6);
+  assert.equal(sumJobTotals([], "editor").accepted, 0);
 });

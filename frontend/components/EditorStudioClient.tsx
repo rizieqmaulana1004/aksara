@@ -28,9 +28,12 @@ import {
 } from "react";
 import { ApiError, fetchChapterContent, fetchNotifications } from "@/lib/api";
 import {
+  EMPTY_JOB_STATS,
   buildQueue,
   fetchEditorQueue,
+  jobAcceptanceRate,
   scopedQueueChapters,
+  sumJobTotals,
   type EditorQueueData,
   type QueueBook,
   type QueueChapter,
@@ -446,6 +449,7 @@ export function EditorStudioClient({
         setDashboard({
           books: [],
           stats: { proposed: 0, accepted: 0, rejected: 0, pending: 0, orphaned: 0 },
+          jobs: EMPTY_JOB_STATS,
           earnings: {
             totalEarned: 0,
             byKind: { escrowRelease: 0, revenueShare: 0, retainer: 0 },
@@ -970,12 +974,6 @@ export function EditorStudioClient({
         { proposed: 0, accepted: 0, rejected: 0, pending: 0, orphaned: 0 },
       )
     : null;
-  const overallProgress = stats
-    ? reviewProgress({
-        total: stats.proposed,
-        reviewed: stats.accepted + stats.rejected + stats.orphaned,
-      })
-    : null;
   const awaiting = books
     .filter((b) => b.role === "editor")
     .flatMap((b) =>
@@ -1073,6 +1071,46 @@ export function EditorStudioClient({
       return !best || value > best.value ? { date: pt.date, value } : best;
     },
     null,
+  );
+
+  // Statistik Editor beda dari Penulis (Rizieq, 2026-12-21): tidak
+  // ada Statistik Pembaca. Isinya Statistik Pendapatan + Statistik
+  // Tawaran & Penerimaan Job; Analisis per karya juga dua itu.
+  const jobStats = dashboard?.jobs ?? EMPTY_JOB_STATS;
+  const jobTotals = sumJobTotals(jobStats.totals, roleFilter);
+  const jobRate = jobAcceptanceRate(jobTotals);
+  const jobPoints = jobStats.series.filter(
+    (pt) => roleFilter === "all" || pt.role === roleFilter,
+  );
+  const jobByDate = new Map<string, { sent: number; accepted: number; rejected: number }>();
+  for (const pt of jobPoints) {
+    const row = jobByDate.get(pt.date) ?? { sent: 0, accepted: 0, rejected: 0 };
+    row.sent += pt.sent;
+    row.accepted += pt.accepted;
+    row.rejected += pt.rejected;
+    jobByDate.set(pt.date, row);
+  }
+  // Align to the earnings series days when present so both charts
+  // share one 30-day window; otherwise the sparse job days alone.
+  const jobSeries30 = (
+    series30.length > 0
+      ? series30.map((pt) => pt.date)
+      : [...jobByDate.keys()].sort()
+  ).map((date) => ({
+    date,
+    ...(jobByDate.get(date) ?? { sent: 0, accepted: 0, rejected: 0 }),
+  }));
+  const jobSeriesMax = Math.max(1, ...jobSeries30.map((pt) => pt.sent));
+  const job30 = jobSeries30.reduce(
+    (acc, pt) => ({
+      sent: acc.sent + pt.sent,
+      accepted: acc.accepted + pt.accepted,
+      rejected: acc.rejected + pt.rejected,
+    }),
+    { sent: 0, accepted: 0, rejected: 0 },
+  );
+  const jobByWork = jobStats.byWork.filter(
+    (w) => roleFilter === "all" || w.role === roleFilter,
   );
 
   const termsLine = (b: EditorDashboardBook) => {
@@ -1277,14 +1315,15 @@ export function EditorStudioClient({
 
       {dashboard && stats && (
         <div className="min-w-0">
-          {/* Stats + earnings */}
+          {/* Statistik Editor: pendapatan + tawaran/penerimaan job.
+              Tidak ada statistik pembaca (Rizieq, 2026-12-21). */}
           <div className={section === "earnings" ? "" : "hidden"}>
           <div className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-y aks-divider py-4">
             {[
-              [L("Saran menunggu", "Pending suggestions"), formatCount(stats.pending, lang)],
-              [L("Diterima / ditolak", "Accepted / rejected"), `${stats.accepted} / ${stats.rejected}`],
-              [L("Kemajuan tinjauan", "Review progress"), `${overallProgress?.percent ?? 0}%`],
-              [roleFilter === "translator" ? L("Penghasilan penerjemah", "Translator earnings") : L("Penghasilan editor + penerjemah", "Editor + translator earnings"), `${formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)} ${t.coins}`],
+              [roleFilter === "translator" ? L("Pendapatan penerjemah", "Translator earnings") : L("Pendapatan editor", "Editor earnings"), `${formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)} ${t.coins}`],
+              [L("Tawaran job", "Job offers"), formatCount(jobTotals.offers, lang)],
+              [L("Tingkat penerimaan", "Acceptance rate"), jobRate === null ? "—" : `${jobRate}%`],
+              [L("Kontrak aktif / selesai", "Active / completed contracts"), `${formatCount(jobTotals.contractsActive, lang)} / ${formatCount(jobTotals.contractsCompleted, lang)}`],
             ].map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <p className="aks-stat-label">{label}</p>
@@ -1293,7 +1332,7 @@ export function EditorStudioClient({
             ))}
           </div>
           <p className="aks-meta mt-3 font-semibold tabular-nums">
-            {`${L("Rincian penghasilan", "Earnings breakdown")}: ${L("escrow cair", "escrow released")} ${formatCount(dashboard.earnings.byKind.escrowRelease, lang)} · ${L("bagi hasil", "revenue share")} ${formatCount(dashboard.earnings.byKind.revenueShare, lang)} · retainer ${formatCount(dashboard.earnings.byKind.retainer, lang)} ${t.coins}${stats.orphaned > 0 ? ` · ${stats.orphaned} ${L("saran terlepas", "orphaned")}` : ""} · `}
+            {`${L("Rincian pendapatan", "Earnings breakdown")}: ${L("escrow cair", "escrow released")} ${formatCount(dashboard.earnings.byKind.escrowRelease, lang)} · ${L("bagi hasil", "revenue share")} ${formatCount(dashboard.earnings.byKind.revenueShare, lang)} · retainer ${formatCount(dashboard.earnings.byKind.retainer, lang)} ${t.coins} · `}
             <PendingLink
               href="/studio?section=earnings"
               className="aks-link"
@@ -1301,19 +1340,14 @@ export function EditorStudioClient({
               {t.hubEarningsLink}
             </PendingLink>
           </p>
-          {overallProgress && (
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10" role="progressbar" aria-valuenow={Math.round(overallProgress.percent)} aria-valuemin={0} aria-valuemax={100} aria-label={L("Kemajuan tinjauan", "Review progress")}>
-              <div className="h-full rounded-full bg-ice-calm transition-all dark:bg-ice" style={{ width: `${overallProgress.percent}%` }} />
-            </div>
-          )}
           <StudioSubTabs
             idPrefix="editor-earnings"
-            label={L("Penghasilan", "Earnings")}
+            label={L("Statistik", "Statistics")}
             tabs={[
               { key: "statistik" as const, label: L("Statistik", "Statistics") },
               { key: "analisis" as const, label: L("Analisis", "Analysis") },
               ...(book
-                ? [{ key: "forecast" as const, label: L("Proyeksi", "Forecast") }]
+                ? [{ key: "forecast" as const, label: L("Proyeksi Pendapatan", "Earnings Forecast") }]
                 : []),
             ]}
             active={effectiveEarningsTab}
@@ -1321,10 +1355,11 @@ export function EditorStudioClient({
           />
           <StudioTabPanel idPrefix="editor-earnings" tabKey="statistik" active={effectiveEarningsTab}>
             <div className="aks-page-in mt-5">
-              <p className="aks-meta font-semibold">
+              <h2 className="aks-section-title">{L("Statistik Pendapatan", "Earnings Statistics")}</h2>
+              <p className="aks-meta mt-1 font-semibold">
                 {L(
-                  "Statistik berdasarkan waktu: pendapatan editor 30 hari terakhir.",
-                  "Statistics by time: editor earnings over the last 30 days.",
+                  "Statistik berdasarkan waktu: pendapatan 30 hari terakhir.",
+                  "Statistics by time: earnings over the last 30 days.",
                 )}
               </p>
               <div
@@ -1363,17 +1398,70 @@ export function EditorStudioClient({
                   </div>
                 ))}
               </div>
+
+              <h2 className="aks-section-title mt-10">{L("Statistik Tawaran & Penerimaan Job", "Job Offer & Acceptance Statistics")}</h2>
+              <p className="aks-meta mt-1 font-semibold">
+                {L(
+                  "Statistik berdasarkan waktu: tawaran job 30 hari terakhir.",
+                  "Statistics by time: job offers over the last 30 days.",
+                )}
+              </p>
+              <div
+                className="mt-4 flex h-28 items-end gap-1"
+                role="img"
+                aria-label={L(
+                  `Tawaran job 30 hari terakhir ${formatCount(job30.sent, lang)}, diterima ${formatCount(job30.accepted, lang)}, ditolak ${formatCount(job30.rejected, lang)}`,
+                  `Job offers in the last 30 days ${formatCount(job30.sent, lang)}, accepted ${formatCount(job30.accepted, lang)}, rejected ${formatCount(job30.rejected, lang)}`,
+                )}
+              >
+                {jobSeries30.length === 0 ? (
+                  <p className="aks-meta">{L("Belum ada tawaran job.", "No job offers yet.")}</p>
+                ) : (
+                  jobSeries30.map((pt) => (
+                    <div
+                      key={pt.date}
+                      title={`${pt.date}: ${formatCount(pt.sent, lang)} ${L("tawaran", "offers")} · ${formatCount(pt.accepted, lang)} ${L("diterima", "accepted")} · ${formatCount(pt.rejected, lang)} ${L("ditolak", "rejected")}`}
+                      className="min-w-0 flex-1 rounded-t-full bg-ice-calm/80 transition-all duration-500 dark:bg-ice/80"
+                      style={{
+                        height: `${Math.max(4, (pt.sent / jobSeriesMax) * 100)}%`,
+                      }}
+                    />
+                  ))
+                )}
+              </div>
+              <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {[
+                  [L("Tawaran job", "Job offers"), formatCount(jobTotals.offers, lang)],
+                  [L("Diterima", "Accepted"), formatCount(jobTotals.accepted, lang)],
+                  [L("Ditolak", "Rejected"), formatCount(jobTotals.rejected, lang)],
+                  [L("Menunggu keputusan", "Awaiting decision"), formatCount(jobTotals.pending, lang)],
+                  [L("Tingkat penerimaan", "Acceptance rate"), jobRate === null ? "—" : `${jobRate}%`],
+                  [L("Tawaran 30 hari", "Offers, 30 days"), formatCount(job30.sent, lang)],
+                  [L("Kontrak aktif", "Active contracts"), formatCount(jobTotals.contractsActive, lang)],
+                  [L("Kontrak selesai", "Completed contracts"), formatCount(jobTotals.contractsCompleted, lang)],
+                ].map(([label, value]) => (
+                  <div key={label} className="aks-card aks-card-pad-compact">
+                    <p className="aks-stat-label">{label}</p>
+                    <p className="aks-stat-num mt-1">{value}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           </StudioTabPanel>
           <StudioTabPanel idPrefix="editor-earnings" tabKey="analisis" active={effectiveEarningsTab}>
-            <div className="aks-stagger aks-stagger-in mt-5 grid gap-3 md:grid-cols-2">
-              {homeBooks.length === 0 ? (
-                <p className="aks-meta">{L("Belum ada naskah kontrak.", "No contracted manuscripts yet.")}</p>
-              ) : (
-                homeBooks.map((b) => {
-                  const decided = b.stats.accepted + b.stats.rejected;
-                  const rate = decided > 0 ? Math.round((b.stats.accepted / decided) * 100) : null;
-                  return (
+            <div className="aks-page-in mt-5">
+              <h2 className="aks-section-title">{L("Analisis Pendapatan", "Earnings Analysis")}</h2>
+              <p className="aks-meta mt-1 font-semibold">
+                {L(
+                  "Analisis berdasarkan karya: pendapatan dari tiap naskah kontrak.",
+                  "Analysis by work: earnings from each contracted manuscript.",
+                )}
+              </p>
+              <div className="aks-stagger aks-stagger-in mt-4 grid gap-3 md:grid-cols-2">
+                {homeBooks.length === 0 ? (
+                  <p className="aks-meta">{L("Belum ada naskah kontrak.", "No contracted manuscripts yet.")}</p>
+                ) : (
+                  homeBooks.map((b) => (
                     <button
                       key={b.contractId}
                       type="button"
@@ -1388,18 +1476,66 @@ export function EditorStudioClient({
                         {b.novel.title}
                       </span>
                       <span className="aks-meta mt-1 block">
-                        {`${t.mpWriter}: ${b.writer.displayName} · ${scopedQueueChapters(b).length} ${L("bab", "chapters")}`}
+                        {`${t.mpWriter}: ${b.writer.displayName} · ${scopedQueueChapters(b).length} ${L("bab", "chapters")} · ${contractStatusLabel(t, b.status as ContractStatus)}`}
                       </span>
                       <span className="aks-meta mt-2 block tabular-nums">
-                        {`${L("Saran", "Suggestions")} ${b.stats.proposed} · ${L("diterima", "accepted")} ${b.stats.accepted} · ${L("ditolak", "rejected")} ${b.stats.rejected} · ${L("menunggu", "pending")} ${b.stats.pending}${rate === null ? "" : ` · ${rate}%`}`}
-                      </span>
-                      <span className="aks-meta mt-1 block tabular-nums">
                         {`${L("Pendapatan dari karya ini", "Earnings from this work")}: ${formatCount(b.earningsCoins, lang)} ${t.coins}`}
                       </span>
                     </button>
-                  );
-                })
-              )}
+                  ))
+                )}
+              </div>
+
+              <h2 className="aks-section-title mt-10">{L("Analisis Tawaran & Job", "Job Offer Analysis")}</h2>
+              <p className="aks-meta mt-1 font-semibold">
+                {L(
+                  "Analisis berdasarkan karya: tawaran dan penerimaan job tiap karya.",
+                  "Analysis by work: job offers and acceptance for each work.",
+                )}
+              </p>
+              <div className="aks-stagger aks-stagger-in mt-4 grid gap-3 md:grid-cols-2">
+                {jobByWork.length === 0 ? (
+                  <p className="aks-meta">{L("Belum ada tawaran job.", "No job offers yet.")}</p>
+                ) : (
+                  jobByWork.map((w) => {
+                    const rate = jobAcceptanceRate(w);
+                    const match = homeBooks.find(
+                      (b) => b.novel.id === w.novel.id && b.role === w.role,
+                    );
+                    const inner = (
+                      <>
+                        <span className="block truncate font-reader text-[18px] font-bold text-ink dark:text-white">
+                          {w.novel.title}
+                        </span>
+                        <span className="aks-meta mt-2 block tabular-nums">
+                          {`${L("Tawaran", "Offers")} ${formatCount(w.offers, lang)} · ${L("diterima", "accepted")} ${formatCount(w.accepted, lang)} · ${L("ditolak", "rejected")} ${formatCount(w.rejected, lang)} · ${L("menunggu", "pending")} ${formatCount(w.pending, lang)}${rate === null ? "" : ` · ${rate}% ${L("diterima", "accepted")}`}`}
+                        </span>
+                        <span className="aks-meta mt-1 block tabular-nums">
+                          {`${L("Kontrak aktif", "Active contracts")} ${formatCount(w.contractsActive, lang)} · ${L("selesai", "completed")} ${formatCount(w.contractsCompleted, lang)}${w.lastOfferAt ? ` · ${L("tawaran terakhir", "last offer")} ${formatDate(w.lastOfferAt, lang)}` : ""}`}
+                        </span>
+                      </>
+                    );
+                    return match ? (
+                      <button
+                        key={`${w.role}-${w.novel.id}`}
+                        type="button"
+                        onClick={() => {
+                          setSelectedContract(match.contractId);
+                          setSection("workspace");
+                          setWorkspaceTab("chapters");
+                        }}
+                        className="aks-card aks-card-pad text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
+                      >
+                        {inner}
+                      </button>
+                    ) : (
+                      <div key={`${w.role}-${w.novel.id}`} className="aks-card aks-card-pad">
+                        {inner}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           </StudioTabPanel>
 
