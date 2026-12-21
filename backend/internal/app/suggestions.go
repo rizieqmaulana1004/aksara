@@ -279,10 +279,82 @@ func locateSuggestionText(body string, paragraphIndex, startOffset, endOffset in
 		}
 		from = at + 1
 	}
-	if best == nil {
+	if best != nil {
+		return *best, true
+	}
+	// 4. Cross-paragraph span whose paragraph breaks differ from
+	// the live body: the client joins paragraphs with a single
+	// "\n" while the body may carry blank lines (or the reverse).
+	// Match with paragraph breaks normalized, mapping back to the
+	// real byte range so an accept replaces the actual span. The
+	// span is still validated against the live body only — a
+	// guest editor never sees or anchors into the author's
+	// pending-edit draft.
+	return locateNormalizedParagraphBreaks(body, needle)
+}
+
+// locateNormalizedParagraphBreaks finds needle in body treating
+// any run of whitespace containing a newline as one paragraph
+// break. Other whitespace must match exactly.
+func locateNormalizedParagraphBreaks(body, needle string) (suggestionLocation, bool) {
+	if !strings.Contains(needle, "\n") {
 		return suggestionLocation{}, false
 	}
-	return *best, true
+	normalize := func(text string) (norm []rune, byteAt []int, byteEnd []int) {
+		runes := []rune(text)
+		// Byte offset of each rune, plus the end of the string.
+		offsets := make([]int, 0, len(runes)+1)
+		for i := range text {
+			offsets = append(offsets, i)
+		}
+		offsets = append(offsets, len(text))
+		for i := 0; i < len(runes); {
+			if runes[i] == ' ' || runes[i] == '\t' || runes[i] == '\r' || runes[i] == '\n' {
+				j := i
+				hasNewline := false
+				for j < len(runes) && (runes[j] == ' ' || runes[j] == '\t' ||
+					runes[j] == '\r' || runes[j] == '\n') {
+					if runes[j] == '\n' {
+						hasNewline = true
+					}
+					j++
+				}
+				if hasNewline {
+					norm = append(norm, '\n')
+					byteAt = append(byteAt, offsets[i])
+					byteEnd = append(byteEnd, offsets[j])
+					i = j
+					continue
+				}
+			}
+			norm = append(norm, runes[i])
+			byteAt = append(byteAt, offsets[i])
+			byteEnd = append(byteEnd, offsets[i+1])
+			i++
+		}
+		return norm, byteAt, byteEnd
+	}
+	haystack, byteAt, byteEnd := normalize(body)
+	target, _, _ := normalize(needle)
+	if len(target) == 0 || len(target) > len(haystack) {
+		return suggestionLocation{}, false
+	}
+	for from := 0; from+len(target) <= len(haystack); from++ {
+		match := true
+		for i, r := range target {
+			if haystack[from+i] != r {
+				match = false
+				break
+			}
+		}
+		if match {
+			return suggestionLocation{
+				byteStart: byteAt[from],
+				byteEnd:   byteEnd[from+len(target)-1],
+			}, true
+		}
+	}
+	return suggestionLocation{}, false
 }
 
 // sanitizeReplacementText strips raw HTML from a proposed replacement

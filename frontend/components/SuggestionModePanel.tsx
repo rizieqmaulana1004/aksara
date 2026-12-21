@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import {
@@ -55,6 +56,12 @@ import {
   stepFindIndex,
   type ChapterFindMatch,
 } from "@/lib/chapterFind";
+import {
+  buildSelectionSpan,
+  expandSelectionSpan,
+  type SelectionScope,
+  type SelectionSpan,
+} from "@/lib/suggestionSelection";
 import {
   findCommonFixes,
   reviewProgressFromStatuses,
@@ -104,11 +111,10 @@ export interface SuggestionModePanelProps {
 
 type FilterTab = "all" | "pending" | "comment" | "done";
 
-interface SelectionDraft {
-  paragraphIndex: number;
-  startOffset: number;
-  endOffset: number;
-  text: string;
+interface SelectionDraft extends SelectionSpan {
+  /** The span as first selected; scope chips expand from here. */
+  base: SelectionSpan;
+  scope: SelectionScope;
   x: number;
   y: number;
 }
@@ -213,28 +219,38 @@ interface Span {
   end: number;
 }
 
-/** Highlight span for a suggestion on the current body, or null. */
-function spanFor(
+/**
+ * Highlight spans for a suggestion on the current body. A span
+ * crossing paragraphs yields one segment per paragraph so the
+ * whole marked sentence/paragraph stays stabilo-highlighted.
+ */
+function spansFor(
   paragraphs: SuggestionParagraph[],
   sg: ChapterSuggestion,
-): Span | null {
-  const entry = paragraphs[sg.paragraphIndex];
-  if (entry === undefined) return null;
-  const paragraph = entry.text;
+): { paragraphIndex: number; span: Span }[] {
   // Accepted text suggestions replaced the span: highlight the
   // replacement where it now sits; if it moved/vanished, no highlight.
   const needle =
     sg.status === "accepted" && sg.kind === "suggestion"
       ? sg.replacementText
       : sg.originalText || sg.quotedText;
-  if (!needle) return null;
-  const start = locateSpan(
-    paragraph,
-    needle,
-    sg.startOffset - entry.offsetBase,
-  );
-  if (start < 0) return null;
-  return { suggestion: sg, start, end: start + runeLen(needle) };
+  if (!needle) return [];
+  const segments = needle.split("\n");
+  const out: { paragraphIndex: number; span: Span }[] = [];
+  segments.forEach((segment, i) => {
+    const paragraphIndex = sg.paragraphIndex + i;
+    const entry = paragraphs[paragraphIndex];
+    if (entry === undefined || !segment) return;
+    const hint =
+      i === 0 ? sg.startOffset - entry.offsetBase : 0;
+    const start = locateSpan(entry.text, segment, hint);
+    if (start < 0) return;
+    out.push({
+      paragraphIndex,
+      span: { suggestion: sg, start, end: start + runeLen(segment) },
+    });
+  });
+  return out;
 }
 
 function spanPriority(sg: ChapterSuggestion): number {
@@ -405,11 +421,11 @@ export function SuggestionModePanel({
   const spansByParagraph = useMemo(() => {
     const map = new Map<number, Span[]>();
     for (const sg of suggestions) {
-      const span = spanFor(paragraphs, sg);
-      if (!span) continue;
-      const list = map.get(sg.paragraphIndex) ?? [];
-      list.push(span);
-      map.set(sg.paragraphIndex, list);
+      for (const { paragraphIndex, span } of spansFor(paragraphs, sg)) {
+        const list = map.get(paragraphIndex) ?? [];
+        list.push(span);
+        map.set(paragraphIndex, list);
+      }
     }
     return map;
   }, [paragraphs, suggestions]);
@@ -606,28 +622,54 @@ export function SuggestionModePanel({
   }, []);
 
   // --- Selection → propose popup -------------------------------------------
+  // Free-form block selection (Rizieq, 2026-12-21): a word, a
+  // sentence, a whole paragraph, or a span crossing paragraphs.
+  // On touch the popup must NOT open on touchend — a long-press
+  // selects one word first, and opening immediately made it look
+  // like only single words could be marked. Instead a floating
+  // "Buat saran" pill appears and the editor drags the selection
+  // handles as far as needed, then taps it. Mouse drags (desktop)
+  // open the popup on release as before.
+  const [touchSelection, setTouchSelection] = useState(false);
+  const draftRef = useRef<SelectionDraft | null>(null);
+  draftRef.current = draft;
+
+  const selectionPoint = useCallback(
+    (container: Node, offset: number) => {
+      const el =
+        container instanceof Element ? container : container.parentElement;
+      const paraEl = el?.closest<HTMLElement>("[data-para-index]");
+      if (!paraEl) return null;
+      const pre = document.createRange();
+      pre.selectNodeContents(paraEl);
+      pre.setEnd(container, offset);
+      return {
+        paragraphIndex: Number(paraEl.dataset.paraIndex),
+        offset: runeLen(pre.toString()),
+      };
+    },
+    [],
+  );
+
   const captureSelection = useCallback(() => {
     const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
-    const range = selection.getRangeAt(0);
-    const startEl =
-      range.startContainer instanceof Element
-        ? range.startContainer
-        : range.startContainer.parentElement;
-    const paraEl = startEl?.closest<HTMLElement>("[data-para-index]");
-    if (!paraEl) return;
-    if (!paraEl.contains(range.endContainer)) {
-      // Silent no-op read as a dead feature: anchors are
-      // per-paragraph, so say so instead of swallowing it.
-      setNotice(
-        L(
-          "Pilih dalam satu paragraf.",
-          "Select within one paragraph.",
-        ),
-      );
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0)
       return;
-    }
-    if (paraEl.dataset.box === "true") {
+    const range = selection.getRangeAt(0);
+    const start = selectionPoint(range.startContainer, range.startOffset);
+    const end = selectionPoint(range.endContainer, range.endOffset);
+    if (!start || !end) return;
+    const span = buildSelectionSpan(
+      paragraphs.map((paragraph) => ({
+        text: paragraph.text,
+        offsetBase: paragraph.offsetBase,
+        box: paragraph.box !== null,
+      })),
+      start,
+      end,
+    );
+    if (span === "empty") return;
+    if (span === "box") {
       setNotice(
         L(
           "Kotak teks tidak bisa ditandai.",
@@ -636,33 +678,76 @@ export function SuggestionModePanel({
       );
       return;
     }
-    const paragraphIndex = Number(paraEl.dataset.paraIndex);
-    const offsetBase = Number(paraEl.dataset.offsetBase ?? 0);
-    const pre = range.cloneRange();
-    pre.selectNodeContents(paraEl);
-    pre.setEnd(range.startContainer, range.startOffset);
-    const before = pre.toString();
-    const rawSelected = range.toString();
-    const leadWs = rawSelected.length - rawSelected.trimStart().length;
-    const selected = rawSelected.trim();
-    if (!selected) return;
-    const startOffset =
-      offsetBase + runeLen(before) + runeLen(rawSelected.slice(0, leadWs));
     const rect = range.getBoundingClientRect();
+    setTouchSelection(false);
     setDraft({
-      paragraphIndex,
-      startOffset,
-      endOffset: startOffset + runeLen(selected),
-      text: selected,
+      ...span,
+      base: span,
+      scope: "selection",
       // 320px phones: innerWidth-332 is negative, which used to
       // push the popup off the left edge.
       x: Math.max(12, Math.min(rect.left, window.innerWidth - 332)),
       y: Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 340)),
     });
     setDraftErrorType(null);
-    setDraftText(selected);
+    setDraftText(span.text);
     setDraftComment("");
-  }, [L]);
+  }, [L, paragraphs, selectionPoint]);
+
+  const onTextPointerUp = useCallback(
+    (e: ReactPointerEvent) => {
+      if (e.pointerType === "mouse") {
+        captureSelection();
+        return;
+      }
+      // Touch/pen: wait a beat for the native selection to settle,
+      // then offer the pill. Dragging the handles keeps the pill;
+      // collapsing the selection hides it (selectionchange below).
+      window.setTimeout(() => {
+        const selection = window.getSelection();
+        if (
+          selection &&
+          !selection.isCollapsed &&
+          selection.toString().trim() &&
+          !draftRef.current
+        ) {
+          setTouchSelection(true);
+        }
+      }, 60);
+    },
+    [captureSelection],
+  );
+
+  useEffect(() => {
+    if (!touchSelection) return;
+    const onSelectionChange = () => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed) setTouchSelection(false);
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () =>
+      document.removeEventListener("selectionchange", onSelectionChange);
+  }, [touchSelection]);
+
+  const applyScope = useCallback(
+    (scope: SelectionScope) => {
+      setDraft((current) => {
+        if (!current) return current;
+        const span = expandSelectionSpan(
+          paragraphs.map((paragraph) => ({
+            text: paragraph.text,
+            offsetBase: paragraph.offsetBase,
+            box: paragraph.box !== null,
+          })),
+          current.base,
+          scope,
+        );
+        setDraftText(span.text);
+        return { ...current, ...span, scope };
+      });
+    },
+    [paragraphs],
+  );
 
   const submitDraft = async () => {
     if (!draft || !draftErrorType || draftBusy) return;
@@ -1395,8 +1480,7 @@ export function SuggestionModePanel({
         {/* Chapter text with stabilo highlights */}
         <div
           className={`min-h-0 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6 ${wide ? "lg:px-12 lg:py-8" : ""} ${historyDrawer ? "min-w-0 flex-1 !pb-32" : ""}`}
-          onMouseUp={captureSelection}
-          onTouchEnd={captureSelection}
+          onPointerUp={onTextPointerUp}
         >
           {paragraphs.length === 0 ? (
             <p className="aks-meta">
@@ -1455,6 +1539,23 @@ export function SuggestionModePanel({
             </div>
           )}
         </div>
+
+        {/* Touch selection pill: long-press selects a word first;
+            this waits while the editor drags the handles over a
+            sentence/paragraph, then opens the error-type dialog. */}
+        {touchSelection && !draft && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 [padding-bottom:calc(4.75rem+env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={captureSelection}
+              className="aks-popover pointer-events-auto flex min-h-[48px] items-center gap-1.5 rounded-full bg-ice-calm px-5 text-sm font-semibold text-white shadow-[0_12px_32px_-12px_rgba(16,24,40,0.45)] transition active:scale-[0.97] dark:bg-ice dark:text-graphite"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="m14 4 6 6-8.5 8.5H5.5V12.5zM12 6l6 6" /></svg>
+              {L("Buat saran", "Make suggestion")}
+            </button>
+          </div>
+        )}
 
         {/* Guest floating pill (Rizieq, 2026-12-21): Find teks +
             Bab Sebelumnya/Selanjutnya, pill blur melayang di
@@ -1620,30 +1721,51 @@ export function SuggestionModePanel({
             </div>
           )}
           <div className="px-3 pt-3">
-          <div className="aks-no-scrollbar flex gap-1 overflow-x-auto rounded-full border border-ink/10 bg-ink/[0.03] p-1 backdrop-blur dark:border-white/10 dark:bg-white/[0.04]" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
+          {/* Riwayat tabs like the HP bottom bar (Rizieq,
+              2026-12-21): icon only, the label shows only on the
+              selected pill, and the pending number is just a
+              badge on the Menunggu icon. */}
+          <div className="flex gap-1 rounded-full border border-ink/10 bg-ink/[0.03] p-1 backdrop-blur dark:border-white/10 dark:bg-white/[0.04]" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
             {(
               [
-                ["pending", `${L("Menunggu", "Pending")} (${counts.pending})`],
-                ["all", L("Semua", "All")],
-                ["comment", L("Komentar", "Comments")],
-                ["done", L("Selesai", "Done")],
-              ] as [FilterTab, string][]
-            ).map(([tab, label]) => (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={filter === tab}
-                onClick={() => setFilter(tab)}
-                className={`min-h-[40px] flex-1 whitespace-nowrap rounded-full px-2.5 text-[13px] tabular-nums transition-all duration-200 active:scale-[0.98] ${
-                  filter === tab
-                    ? "bg-ice-calm font-semibold text-white shadow-sm"
-                    : "font-medium text-ink/60 hover:bg-white hover:text-ink dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+                ["pending", L("Menunggu", "Pending"), "M12 7v5l3 2M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18Z"],
+                ["all", L("Semua", "All"), "M4 6h16M4 12h16M4 18h16"],
+                ["comment", L("Komentar", "Comments"), "M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"],
+                ["done", L("Selesai", "Done"), "m5 13 4 4L19 7"],
+              ] as [FilterTab, string, string][]
+            ).map(([tab, label, icon]) => {
+              const active = filter === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={
+                    tab === "pending"
+                      ? `${label} (${counts.pending})`
+                      : label
+                  }
+                  title={label}
+                  onClick={() => setFilter(tab)}
+                  className={`relative flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-[13px] transition-all duration-300 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] ${
+                    active
+                      ? "min-w-0 flex-1 bg-ice-calm px-3 font-semibold text-white shadow-sm"
+                      : "w-11 shrink-0 font-medium text-ink/60 hover:bg-white hover:text-ink dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+                  }`}
+                >
+                  <span className="relative shrink-0">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5"><path d={icon} /></svg>
+                    {tab === "pending" && counts.pending > 0 && (
+                      <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-0.5 text-[10px] font-bold tabular-nums leading-none text-white">
+                        {counts.pending > 99 ? "99+" : counts.pending}
+                      </span>
+                    )}
+                  </span>
+                  {active && <span className="truncate">{label}</span>}
+                </button>
+              );
+            })}
           </div>
           </div>
 
@@ -2002,6 +2124,37 @@ export function SuggestionModePanel({
           </p>
           {!draftErrorType ? (
             <>
+              {/* Scope (Rizieq, 2026-12-21): widen a word selection
+                  to its sentence or paragraph in one tap, or keep
+                  the free-form block as dragged. */}
+              <div
+                role="tablist"
+                aria-label={L("Cakupan teks", "Text scope")}
+                className="mt-3 grid grid-cols-3 gap-1 rounded-full border border-ink/10 bg-ink/[0.03] p-1 dark:border-white/10 dark:bg-white/[0.04]"
+              >
+                {(
+                  [
+                    ["selection", L("Pilihan", "Selection")],
+                    ["sentence", L("Kalimat", "Sentence")],
+                    ["paragraph", L("Paragraf", "Paragraph")],
+                  ] as [SelectionScope, string][]
+                ).map(([scope, label]) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    role="tab"
+                    aria-selected={draft.scope === scope}
+                    onClick={() => applyScope(scope)}
+                    className={`min-h-[40px] min-w-0 whitespace-nowrap rounded-full px-1 text-[13px] transition-all duration-200 active:scale-[0.98] ${
+                      draft.scope === scope
+                        ? "bg-ice-calm font-semibold text-white shadow-sm"
+                        : "font-medium text-ink/60 hover:bg-white hover:text-ink dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <p className="mt-3 text-[13px] font-semibold text-ink dark:text-white">
                 {L("Tipe kesalahan", "Error type")}
               </p>

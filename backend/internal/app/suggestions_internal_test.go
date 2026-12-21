@@ -71,6 +71,19 @@ func TestLocateSuggestionText(t *testing.T) {
 		body[loc.byteStart:loc.byteEnd] != "menyusul.\n\nParagraf" {
 		t.Fatalf("cross-paragraph: %+v ok=%v", loc, ok)
 	}
+
+	// The client joins selected paragraphs with a single "\n" even
+	// when the live body separates them with a blank line: the span
+	// still validates against the live body and maps to its bytes.
+	loc, ok = locateSuggestionText(body, 0, 40, 58, "menyusul.\nParagraf kedua membuka.")
+	if !ok || loc.anchored ||
+		body[loc.byteStart:loc.byteEnd] != "menyusul.\n\nParagraf kedua membuka." {
+		t.Fatalf("cross-paragraph single newline: %+v ok=%v", loc, ok)
+	}
+	// A fabricated cross-paragraph span never locates.
+	if _, ok := locateSuggestionText(body, 0, 0, 10, "menyusul.\nTidak ada."); ok {
+		t.Fatalf("fabricated cross-paragraph span located")
+	}
 }
 
 func TestSanitizeReplacementText(t *testing.T) {

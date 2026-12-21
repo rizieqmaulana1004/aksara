@@ -611,3 +611,30 @@ test("ruang tamu: floating Find + bab sebelum/selanjutnya, tanpa strip Mode Sara
   assert.ok(panel.includes("disabled={!onPreviousChapter}"));
   assert.ok(panel.includes("disabled={!onNextChapter}"));
 });
+
+test("seleksi saran bebas: kata/kalimat/paragraf/lintas paragraf + tab Riwayat ikon", () => {
+  // Rizieq, 2026-12-21: "ini cuma bisa perkata ya? gakbisa per
+  // kalimat atau paragraf?" — long-press HP memilih satu kata lalu
+  // popup langsung kebuka. Sekarang touch menampilkan pill "Buat
+  // saran" dulu (handle bebas ditarik), blok lintas paragraf
+  // diterima, dan dialog punya cakupan Pilihan/Kalimat/Paragraf.
+  const panel = readFileSync(
+    join(root, "components/SuggestionModePanel.tsx"),
+    "utf8",
+  );
+  assert.ok(panel.includes("buildSelectionSpan"), "free-form span builder");
+  assert.ok(panel.includes("expandSelectionSpan"), "scope expansion");
+  assert.ok(panel.includes('L("Buat saran", "Make suggestion")'), "touch pill");
+  assert.ok(panel.includes("onPointerUp={onTextPointerUp}"), "pointer capture");
+  assert.ok(!panel.includes("onTouchEnd={captureSelection}"), "no instant touch popup");
+  assert.ok(!panel.includes("Pilih dalam satu paragraf"), "cross-paragraph allowed");
+  assert.ok(panel.includes('L("Kalimat", "Sentence")'), "sentence scope");
+  assert.ok(panel.includes('L("Paragraf", "Paragraph")'), "paragraph scope");
+  // Dialog tipe kesalahan tetap.
+  assert.ok(panel.includes('L("Tipe kesalahan", "Error type")'));
+  // Tab Riwayat seperti bottom bar HP: ikon saja, label hanya di
+  // pill terpilih, angka menunggu jadi badge di ikon.
+  assert.ok(panel.includes("{active && <span"), "label only when selected");
+  assert.ok(panel.includes("counts.pending > 99"), "pending badge");
+  assert.ok(!panel.includes('`${L("Menunggu", "Pending")} (${counts.pending})`'), "no count in tab label");
+});
