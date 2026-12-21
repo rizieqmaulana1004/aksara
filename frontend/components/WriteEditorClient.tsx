@@ -1059,6 +1059,7 @@ function GuestEditorRoom({
   currentUserId: string;
 }) {
   const { t, lang } = useI18n();
+  const router = useRouter();
   const cs = comfortStrings(lang);
   const L = (id: string, en: string) => (lang === "id" ? id : en);
   const [section, setSection] = useState<GuestRoomSection>("review");
@@ -1168,6 +1169,26 @@ function GuestEditorRoom({
     ? `${guestChapter.chapterLabel} ${guestChapter.number} - ${guestChapter.title}`
     : novelTitle;
   const sidebarVisible = sidebarOpen || isDesktop;
+  // Floating pill Bab Sebelumnya/Selanjutnya walks the contract
+  // chapter list (not number ± 1: contracts can skip chapters).
+  const guestChapterIndex = guestChapter
+    ? guestChapters.findIndex((c) => c.number === guestChapter.number)
+    : -1;
+  const previousGuestChapter =
+    guestChapterIndex > 0 ? guestChapters[guestChapterIndex - 1] : null;
+  const nextGuestChapter =
+    guestChapterIndex >= 0 && guestChapterIndex < guestChapters.length - 1
+      ? guestChapters[guestChapterIndex + 1]
+      : null;
+  const goToGuestChapter = (chapter: StudioChapterMeta | null) => {
+    if (!chapter) return;
+    setSection("review");
+    setSidebarOpen(false);
+    setHistoryOpen(false);
+    router.push(
+      `/studio/write/${encodeURIComponent(slug)}/${chapter.number}`,
+    );
+  };
 
   const openSection = (next: GuestRoomSection) => {
     setSection(next);
@@ -1507,25 +1528,27 @@ onClick={() => loadDocBody(meta)}
               : L("Draf", "Draft")}
           </span>
         )}
-        {/* Riwayat replaces the old Kembali + Mode tamu label
-            (Rizieq, 2026-12-21): opens the right drawer with the
-            filter tabs + comment/suggestion list. Back to Studio
-            Editor lives in the left sidebar footer. */}
+        {/* Riwayat (Rizieq, 2026-12-21): icon saja, tombol
+            transparan, badge menunggu tetap — opens the right
+            drawer with the filter tabs + comment/suggestion
+            list. Back to Studio Editor lives in the left
+            sidebar footer. */}
         <button
           type="button"
           disabled={!guestChapter}
           aria-haspopup="dialog"
           aria-expanded={historyOpen}
+          aria-label={L("Riwayat", "History")}
+          title={L("Riwayat", "History")}
           onClick={() => {
             setSection("review");
             setHistoryOpen((open) => !open);
           }}
-          className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft/70 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25 [&_svg]:h-[18px] [&_svg]:w-[18px]"
+          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-transparent text-ice-deep transition hover:bg-ink/[0.04] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 dark:text-ice-bright dark:hover:bg-white/[0.06] [&_svg]:h-5 [&_svg]:w-5"
         >
           <RailIcon path={ICON.history} />
-          {L("Riwayat", "History")}
           {historyPending > 0 && (
-            <span className="rounded-full bg-ice-calm px-1.5 py-0.5 text-[11px] font-bold tabular-nums leading-none text-white">
+            <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ice-calm px-1 text-[11px] font-bold tabular-nums leading-none text-white">
               {historyPending}
             </span>
           )}
@@ -1549,6 +1572,16 @@ onClick={() => loadDocBody(meta)}
                   historyOpen={historyOpen}
                   onHistoryOpenChange={setHistoryOpen}
                   onPendingChange={setHistoryPending}
+                  onPreviousChapter={
+                    previousGuestChapter
+                      ? () => goToGuestChapter(previousGuestChapter)
+                      : undefined
+                  }
+                  onNextChapter={
+                    nextGuestChapter
+                      ? () => goToGuestChapter(nextGuestChapter)
+                      : undefined
+                  }
                   fetchBody={async () => {
                     const fresh = await fetchStudioChapter(
                       slug,

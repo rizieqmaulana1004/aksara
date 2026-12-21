@@ -51,6 +51,11 @@ import {
   textBoxPlainText,
 } from "@/lib/textBoxes";
 import {
+  findChapterMatches,
+  stepFindIndex,
+  type ChapterFindMatch,
+} from "@/lib/chapterFind";
+import {
   findCommonFixes,
   reviewProgressFromStatuses,
   wordDiff,
@@ -88,6 +93,13 @@ export interface SuggestionModePanelProps {
   historyDrawer?: boolean;
   historyOpen?: boolean;
   onHistoryOpenChange?: (open: boolean) => void;
+  /**
+   * Guest editor room floating pill (Rizieq, 2026-12-21): Find
+   * teks + Bab Sebelumnya/Selanjutnya over the full-screen text.
+   * Undefined at the contract ends — the button renders disabled.
+   */
+  onPreviousChapter?: () => void;
+  onNextChapter?: () => void;
 }
 
 type FilterTab = "all" | "pending" | "comment" | "done";
@@ -318,6 +330,8 @@ export function SuggestionModePanel({
   historyDrawer = false,
   historyOpen = false,
   onHistoryOpenChange,
+  onPreviousChapter,
+  onNextChapter,
 }: SuggestionModePanelProps) {
   const { lang } = useI18n();
   const confirm = useConfirm();
@@ -351,6 +365,11 @@ export function SuggestionModePanel({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [showFixes, setShowFixes] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
+  // Find teks (guest floating pill): query + active result; the
+  // highlights render only while the find bar is open.
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findIndex, setFindIndex] = useState(0);
 
   // Panel identity: suggestions/body belong to one chapter + user.
   // Async completions from a previous chapter/account are dropped.
@@ -366,6 +385,9 @@ export function SuggestionModePanel({
     setCounts({ pending: 0, accepted: 0, rejected: 0, orphaned: 0 });
     setSelectedId(null);
     setDraft(null);
+    setFindOpen(false);
+    setFindQuery("");
+    setFindIndex(0);
     setConfirmAcceptAll(false);
     setNotice(null);
     setError(null);
@@ -375,6 +397,8 @@ export function SuggestionModePanel({
 
   const cardRefs = useRef(new Map<string, HTMLElement>());
   const highlightRefs = useRef(new Map<string, HTMLElement>());
+  const findRefs = useRef(new Map<number, HTMLElement>());
+  const findInputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const paragraphs = useMemo(() => suggestionParagraphs(body), [body]);
@@ -389,6 +413,72 @@ export function SuggestionModePanel({
     }
     return map;
   }, [paragraphs, suggestions]);
+
+  const findMatches = useMemo<ChapterFindMatch[]>(
+    () =>
+      historyDrawer && findOpen
+        ? findChapterMatches(
+            paragraphs.map((paragraph) => paragraph.text),
+            findQuery,
+          )
+        : [],
+    [historyDrawer, findOpen, paragraphs, findQuery],
+  );
+  const findByParagraph = useMemo(() => {
+    const map = new Map<number, ChapterFindMatch[]>();
+    for (const match of findMatches) {
+      const list = map.get(match.paragraphIndex) ?? [];
+      list.push(match);
+      map.set(match.paragraphIndex, list);
+    }
+    return map;
+  }, [findMatches]);
+  const activeFind =
+    findMatches.length > 0
+      ? Math.min(Math.max(findIndex, 0), findMatches.length - 1)
+      : -1;
+
+  // Jump to the active find result (typing, Enter, chevrons).
+  useEffect(() => {
+    if (!findOpen || activeFind < 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      findRefs.current
+        .get(activeFind)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [findOpen, activeFind, findMatches]);
+
+  const openFind = useCallback(() => {
+    setFindOpen(true);
+    window.setTimeout(() => {
+      findInputRef.current?.focus();
+      findInputRef.current?.select();
+    }, 60);
+  }, []);
+
+  const stepFind = useCallback(
+    (direction: 1 | -1) => {
+      setFindIndex((current) =>
+        stepFindIndex(current, findMatches.length, direction),
+      );
+    },
+    [findMatches.length],
+  );
+
+  // Ctrl/Cmd+F in the guest room opens Find teks, not the
+  // browser find (which cannot see past the drawer/pill chrome).
+  useEffect(() => {
+    if (!historyDrawer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        openFind();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [historyDrawer, openFind]);
 
   const pending = useMemo(
     () => suggestions.filter((s) => s.status === "pending"),
@@ -911,6 +1001,10 @@ export function SuggestionModePanel({
   // --- Keyboard review ---------------------------------------------------------
   const onPanelKeyDown = (e: ReactKeyboardEvent) => {
     if (e.key === "Escape") {
+      if (findOpen) {
+        setFindOpen(false);
+        return;
+      }
       if (draft) {
         setDraft(null);
         return;
@@ -971,8 +1065,14 @@ export function SuggestionModePanel({
     return [...map.entries()].filter(([, rows]) => rows.length >= 2);
   }, [pending]);
 
+  const findMarkClass = (match: ChapterFindMatch) =>
+    match.index === activeFind
+      ? "bg-ice-calm px-px text-white shadow-sm dark:bg-ice dark:text-graphite"
+      : "bg-ice-soft px-px text-inherit underline decoration-ice-deep/60 decoration-2 underline-offset-4 dark:bg-ice/25 dark:decoration-ice-bright/70";
+
   const renderParagraph = (paragraph: string, paragraphIndex: number) => {
     const runes = [...paragraph];
+    const findSpans = findByParagraph.get(paragraphIndex) ?? [];
     const spans = (spansByParagraph.get(paragraphIndex) ?? [])
       .map((s) => ({
         ...s,
@@ -986,6 +1086,10 @@ export function SuggestionModePanel({
       boundaries.add(s.start);
       boundaries.add(s.end);
     }
+    for (const match of findSpans) {
+      boundaries.add(Math.max(0, Math.min(match.start, runes.length)));
+      boundaries.add(Math.max(0, Math.min(match.end, runes.length)));
+    }
     const points = [...boundaries].sort((a, b) => a - b);
     const nodes: ReactNode[] = [];
     for (let i = 0; i + 1 < points.length; i++) {
@@ -995,13 +1099,16 @@ export function SuggestionModePanel({
       const text = runes.slice(from, to).join("");
       const covering = spans.filter((s) => s.start <= from && s.end >= to);
       const top = covering[0];
+      const findMatch = findSpans.find(
+        (match) => match.start <= from && match.end >= to,
+      );
+      let node: ReactNode;
       if (!top) {
-        nodes.push(<span key={i}>{text}</span>);
+        node = <span>{text}</span>;
       } else {
         const sg = top.suggestion;
-        nodes.push(
+        node = (
           <mark
-            key={i}
             ref={(el) => {
               // Always refresh: after an accept rewrites the body
               // the old node is detached and scroll silently died.
@@ -1019,9 +1126,77 @@ export function SuggestionModePanel({
             className={`cursor-pointer rounded-[3px] px-px ${highlightClass(sg, selectedId === sg.id)}`}
           >
             {text}
-          </mark>,
+          </mark>
         );
       }
+      nodes.push(
+        findMatch ? (
+          <mark
+            key={i}
+            ref={(el) => {
+              if (el && from === findMatch.start) {
+                findRefs.current.set(findMatch.index, el);
+              }
+            }}
+            data-find-index={findMatch.index}
+            className={`rounded-[3px] transition-colors duration-200 ${findMarkClass(findMatch)}`}
+          >
+            {node}
+          </mark>
+        ) : (
+          <span key={i}>{node}</span>
+        ),
+      );
+    }
+    return nodes;
+  };
+
+  // Find highlight inside a text-box line: paragraph.text joins
+  // title + lines with "\n", so each line knows its rune base.
+  const renderFindText = (
+    text: string,
+    paragraphIndex: number,
+    baseOffset: number,
+  ): ReactNode => {
+    const matches = (findByParagraph.get(paragraphIndex) ?? []).filter(
+      (match) =>
+        match.end > baseOffset && match.start < baseOffset + runeLen(text),
+    );
+    if (matches.length === 0) return text;
+    const runes = [...text];
+    const boundaries = new Set<number>([0, runes.length]);
+    for (const match of matches) {
+      boundaries.add(Math.max(0, match.start - baseOffset));
+      boundaries.add(Math.min(runes.length, match.end - baseOffset));
+    }
+    const points = [...boundaries].sort((a, b) => a - b);
+    const nodes: ReactNode[] = [];
+    for (let i = 0; i + 1 < points.length; i++) {
+      const from = points[i];
+      const to = points[i + 1];
+      if (to <= from) continue;
+      const segment = runes.slice(from, to).join("");
+      const match = matches.find(
+        (m) => m.start - baseOffset <= from && m.end - baseOffset >= to,
+      );
+      nodes.push(
+        match ? (
+          <mark
+            key={i}
+            ref={(el) => {
+              if (el && baseOffset + from === match.start) {
+                findRefs.current.set(match.index, el);
+              }
+            }}
+            data-find-index={match.index}
+            className={`rounded-[3px] transition-colors duration-200 ${findMarkClass(match)}`}
+          >
+            {segment}
+          </mark>
+        ) : (
+          <span key={i}>{segment}</span>
+        ),
+      );
     }
     return nodes;
   };
@@ -1059,7 +1234,12 @@ export function SuggestionModePanel({
       className="flex min-h-0 flex-1 flex-col bg-white outline-none dark:bg-graphite"
     >
       {/* Slim header: title · pending count · quiet actions.
-          Legend + keyboard hint live in the (i) popover. */}
+          Legend + keyboard hint live in the (i) popover.
+          Guest room (Rizieq, 2026-12-21): this whole strip is
+          gone — navbar already names the chapter, Riwayat badge
+          carries the pending count, floating pill owns Find +
+          chapter navigation. */}
+      {!historyDrawer && (
       <div className="relative flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-ink/10 px-4 py-2 dark:border-white/10">
         <h2 className="min-w-0 truncate text-[15px] font-semibold text-ink dark:text-white">
           {L("Mode Saran", "Suggestion Mode")}
@@ -1174,6 +1354,7 @@ export function SuggestionModePanel({
           </>
         )}
       </div>
+      )}
 
       {notice && (
         <p role="status" className="aks-popover mx-4 mt-3 flex items-start gap-2 rounded-[24px] border border-ice-deep/20 bg-ice-soft/70 px-3.5 py-2.5 text-sm font-medium leading-6 text-ice-deep backdrop-blur dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright">
@@ -1213,7 +1394,7 @@ export function SuggestionModePanel({
       >
         {/* Chapter text with stabilo highlights */}
         <div
-          className={`min-h-0 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6 ${wide ? "lg:px-12 lg:py-8" : ""} ${historyDrawer ? "min-w-0 flex-1" : ""}`}
+          className={`min-h-0 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6 ${wide ? "lg:px-12 lg:py-8" : ""} ${historyDrawer ? "min-w-0 flex-1 !pb-32" : ""}`}
           onMouseUp={captureSelection}
           onTouchEnd={captureSelection}
         >
@@ -1239,17 +1420,26 @@ export function SuggestionModePanel({
                   >
                     {paragraph.box.title && (
                       <p className="font-body text-[13px] font-semibold uppercase tracking-[0.06em] text-ink/70 dark:text-white/70">
-                        {paragraph.box.title}
+                        {renderFindText(paragraph.box.title, i, 0)}
                       </p>
                     )}
-                    {paragraph.box.lines.map((line, j) => (
-                      <p
-                        key={j}
-                        className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed [overflow-wrap:anywhere]"
-                      >
-                        {line}
-                      </p>
-                    ))}
+                    {paragraph.box.lines.map((line, j) => {
+                      const base =
+                        (paragraph.box!.title
+                          ? runeLen(paragraph.box!.title) + 1
+                          : 0) +
+                        paragraph.box!.lines
+                          .slice(0, j)
+                          .reduce((sum, prev) => sum + runeLen(prev) + 1, 0);
+                      return (
+                        <p
+                          key={j}
+                          className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed [overflow-wrap:anywhere]"
+                        >
+                          {renderFindText(line, i, base)}
+                        </p>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p
@@ -1265,6 +1455,124 @@ export function SuggestionModePanel({
             </div>
           )}
         </div>
+
+        {/* Guest floating pill (Rizieq, 2026-12-21): Find teks +
+            Bab Sebelumnya/Selanjutnya, pill blur melayang di
+            bawah tengah. Find expands into a search bar above it:
+            highlight semua hasil, hasil aktif beda warna, Enter /
+            chevron lompat antar hasil (wrap). */}
+        {historyDrawer && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 px-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))]">
+            {findOpen && (
+              <div
+                role="search"
+                aria-label={L("Find teks", "Find text")}
+                className="aks-popover pointer-events-auto flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-full border border-ink/10 bg-white/85 py-1 pl-3.5 pr-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0 text-ink/50 dark:text-white/50"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></svg>
+                <input
+                  ref={findInputRef}
+                  value={findQuery}
+                  onChange={(e) => {
+                    setFindQuery(e.target.value);
+                    setFindIndex(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      stepFind(e.shiftKey ? -1 : 1);
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      setFindOpen(false);
+                    }
+                  }}
+                  placeholder={L("Find teks…", "Find text…")}
+                  aria-label={L("Find teks", "Find text")}
+                  className="min-h-[44px] w-32 min-w-0 bg-transparent text-sm font-medium text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40 sm:w-52"
+                />
+                <span
+                  aria-live="polite"
+                  className="shrink-0 text-[13px] font-semibold tabular-nums text-ink/55 dark:text-white/55"
+                >
+                  {findQuery.trim()
+                    ? `${activeFind + 1}/${findMatches.length}`
+                    : "0/0"}
+                </span>
+                <button
+                  type="button"
+                  disabled={findMatches.length === 0}
+                  onClick={() => stepFind(-1)}
+                  aria-label={L("Hasil sebelumnya", "Previous result")}
+                  title={L("Hasil sebelumnya", "Previous result")}
+                  className="flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.96] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="m6 15 6-6 6 6" /></svg>
+                </button>
+                <button
+                  type="button"
+                  disabled={findMatches.length === 0}
+                  onClick={() => stepFind(1)}
+                  aria-label={L("Hasil selanjutnya", "Next result")}
+                  title={L("Hasil selanjutnya", "Next result")}
+                  className="flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.96] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="m6 9 6 6 6-6" /></svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFindOpen(false)}
+                  aria-label={L("Tutup find", "Close find")}
+                  title={L("Tutup find", "Close find")}
+                  className="flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.96] dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              </div>
+            )}
+            <nav
+              aria-label={L("Navigasi bab", "Chapter navigation")}
+              className="aks-fade-in pointer-events-auto flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full border border-ink/10 bg-white/85 p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85"
+            >
+              <button
+                type="button"
+                disabled={!onPreviousChapter}
+                onClick={onPreviousChapter}
+                aria-label={L("Bab Sebelumnya", "Previous Chapter")}
+                title={L("Bab Sebelumnya", "Previous Chapter")}
+                className="flex min-h-[44px] items-center gap-0.5 rounded-full px-2.5 text-[13px] font-semibold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-3.5"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="m15 6-6 6 6 6" /></svg>
+                <span className="max-[380px]:hidden">{L("Sebelumnya", "Previous")}</span>
+              </button>
+              <button
+                type="button"
+                aria-expanded={findOpen}
+                onClick={() => (findOpen ? setFindOpen(false) : openFind())}
+                aria-label={L("Find teks", "Find text")}
+                title={L("Find teks", "Find text")}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition active:scale-[0.97] ${
+                  findOpen
+                    ? "bg-ice-calm text-white shadow-sm"
+                    : "text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                }`}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></svg>
+                Find
+              </button>
+              <button
+                type="button"
+                disabled={!onNextChapter}
+                onClick={onNextChapter}
+                aria-label={L("Bab Selanjutnya", "Next Chapter")}
+                title={L("Bab Selanjutnya", "Next Chapter")}
+                className="flex min-h-[44px] items-center gap-0.5 rounded-full px-2.5 text-[13px] font-semibold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-3.5"
+              >
+                <span className="max-[380px]:hidden">{L("Selanjutnya", "Next")}</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="m9 6 6 6-6 6" /></svg>
+              </button>
+            </nav>
+          </div>
+        )}
 
         {/* Right anchored list — or, in the guest room, the
             Riwayat drawer sliding over the full-screen text. */}

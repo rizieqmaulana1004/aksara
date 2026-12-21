@@ -516,3 +516,55 @@ test("blok teks: pilih tipe kesalahan dulu, warna penanda per tipe", () => {
     assert.ok(migration.includes(value), `migration error type ${value}`);
   }
 });
+
+test("ruang tamu: floating Find + bab sebelum/selanjutnya, tanpa strip Mode Saran", () => {
+  // Rizieq, 2026-12-21: floating button pill blur isinya Find
+  // teks, Bab Sebelumnya, Bab Selanjutnya. Strip "Mode Saran ·
+  // Bab … / N menunggu" di bawah navbar dihapus di ruang tamu.
+  // Tombol Riwayat ikon saja transparan, badge tetap.
+  const guestRoom = writeEditor.slice(
+    writeEditor.indexOf("function GuestEditorRoom"),
+    writeEditor.indexOf("export function WriteEditorClient"),
+  );
+  const header = guestRoom.slice(
+    guestRoom.indexOf("<header"),
+    guestRoom.indexOf("</header>"),
+  );
+  assert.ok(header.includes("bg-transparent"), "Riwayat transparent");
+  assert.ok(
+    header.includes('aria-label={L("Riwayat", "History")}'),
+    "Riwayat icon-only with aria label",
+  );
+  assert.ok(!header.includes("bg-ice-soft px-3.5"), "no filled Riwayat pill");
+  assert.ok(header.includes("historyPending"), "pending badge stays");
+  assert.ok(header.includes("absolute -right-0.5 -top-0.5"), "badge on icon");
+  // Prev/next walk the contract list, disabled at the ends.
+  assert.ok(guestRoom.includes("previousGuestChapter"));
+  assert.ok(guestRoom.includes("nextGuestChapter"));
+  assert.ok(guestRoom.includes("goToGuestChapter(previousGuestChapter)"));
+  assert.ok(guestRoom.includes("goToGuestChapter(nextGuestChapter)"));
+  assert.ok(guestRoom.includes("onPreviousChapter={"));
+  assert.ok(guestRoom.includes("onNextChapter={"));
+
+  const panel = readFileSync(
+    join(root, "components/SuggestionModePanel.tsx"),
+    "utf8",
+  );
+  // Strip Mode Saran hanya untuk permukaan penulis/penerjemah.
+  assert.ok(panel.includes("{!historyDrawer && ("), "guest strip removed");
+  assert.ok(panel.includes('L("Mode Saran", "Suggestion Mode")'));
+  // Floating pill blur + Find bar.
+  assert.ok(panel.includes('L("Find teks", "Find text")'));
+  assert.ok(panel.includes('L("Bab Sebelumnya", "Previous Chapter")'));
+  assert.ok(panel.includes('L("Bab Selanjutnya", "Next Chapter")'));
+  assert.ok(panel.includes("backdrop-blur-xl"), "pill blur");
+  assert.ok(panel.includes("rounded-full"), "pill shape");
+  assert.ok(panel.includes("findChapterMatches"), "find matching wired");
+  assert.ok(panel.includes("data-find-index"), "find highlights rendered");
+  assert.ok(panel.includes("stepFindIndex"), "result stepping wraps");
+  assert.ok(panel.includes("scrollIntoView"), "jump to active result");
+  assert.ok(panel.includes('e.key === "Enter"'), "Enter next result");
+  assert.ok(panel.includes("activeFind + 1"), "result counter");
+  assert.ok(panel.includes("disabled={!onPreviousChapter}"));
+  assert.ok(panel.includes("disabled={!onNextChapter}"));
+});
