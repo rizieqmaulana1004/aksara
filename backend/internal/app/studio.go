@@ -12,8 +12,9 @@ package app
 //     self-assignable). Staff roles (admin / super_admin) are never
 //     self-assignable and are never demoted by become-author.
 //   - Draft chapters are visible only to the novel's owner, staff, or
-//     the editor holding an ACTIVE editor contract on the novel — the
-//     same trio that may edit chapter text (see editChapter). Changing
+//     the editor holding an ACTIVE editor contract on the novel. The
+//     guest editor reads + marks/comments/suggests only (editChapter
+//     refuses direct PATCH with editor_suggestion_only); changing
 //     lock/publish/price and deleting a chapter are owner/staff only.
 //   - Audiobook applications are private like marketplace bids: the
 //     writer sees all, an applicant sees only their own.

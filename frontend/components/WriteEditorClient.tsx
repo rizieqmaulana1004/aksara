@@ -244,6 +244,7 @@ import {
   type BibleKind,
   type DocumentKind,
   type NovelDocument,
+  type StudioChapter,
   type StudioChapterMeta,
   type StudioNovel,
 } from "@/lib/studio";
@@ -1034,6 +1035,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [novelTitle, setNovelTitle] = useState(() => prettifySlug(slug));
   const [myNovels, setMyNovels] = useState<StudioNovel[]>([]);
   const [chapters, setChapters] = useState<StudioChapterMeta[]>([]);
+  // Guest editor room (Rizieq 2026-12-21): a contracted editor
+  // enters the writer's editor room as a guest — read the live
+  // manuscript, stabilo-mark text, comment, suggest per-sentence
+  // changes. No direct edit/autosave/publish/price/delete; the
+  // server also refuses PATCH with editor_suggestion_only.
+  const [guestChapter, setGuestChapter] = useState<StudioChapter | null>(null);
+  const [guestChapters, setGuestChapters] = useState<StudioChapterMeta[]>([]);
   // Chapter-list load failure is NOT an empty list: the drawer
   // shows error+retry and a new chapter never defaults to "Bab 1".
   const [chaptersError, setChaptersError] = useState(false);
@@ -1677,6 +1685,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     // must not stay visible (or saveable) while this load runs.
     if (editorRef.current) editorRef.current.innerHTML = "";
     setChapters([]);
+    setGuestChapter(null);
+    setGuestChapters([]);
     setChaptersError(false);
     chaptersErrorRef.current = false;
     setDocuments([]);
@@ -1786,13 +1796,24 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     const chaptersFailed = chaptersRes.status !== "fulfilled";
     const chapterList = chaptersRes.status === "fulfilled" ? chaptersRes.value : [];
-    // Guest editor (contracted): the writing editor is author-only.
-    // They read + suggest from Studio Editor, never autosave here.
+    // Guest editor (contracted): enter the writer's editor room
+    // as a guest. The live manuscript (never the writer's pending
+    // draft) opens read-only with stabilo/comment/suggestion
+    // tools; the editable surface + autosave never mount.
     if (
       chapterList.some((c) => c.access === "editor_guest") ||
       (chapterRes.status === "fulfilled" &&
         chapterRes.value?.access === "editor_guest")
     ) {
+      setGuestChapters(
+        chapterList.filter((c) => c.access === "editor_guest"),
+      );
+      setGuestChapter(
+        chapterRes.status === "fulfilled" &&
+          chapterRes.value?.access === "editor_guest"
+          ? chapterRes.value
+          : null,
+      );
       settleLoad(key, "guest");
       return;
     }
@@ -7164,22 +7185,92 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     );
   }
   if (loadState === "guest") {
+    // Ruang editor penulis, mode tamu: read + stabilo + komentar +
+    // saran per kalimat. Teks tidak contentEditable, tidak ada
+    // autosave/toolbar edit/Terbitkan/harga/hapus di permukaan ini.
+    const guestTitle = guestChapter
+      ? `${guestChapter.chapterLabel} ${guestChapter.number} - ${guestChapter.title}`
+      : novelTitle;
     return (
-      <div className="aks-page-in flex min-h-dvh flex-col items-center justify-center bg-white px-4 text-center dark:bg-graphite">
-        <Logo />
-        <p role="alert" className="mt-6 max-w-md font-semibold text-ink/80 dark:text-white/80">
+      <div className="aks-page-in flex h-dvh flex-col bg-white dark:bg-graphite">
+        <header className="mx-2 mt-2 flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-ink/10 bg-white/85 px-2 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85 sm:mx-3 sm:mt-3 sm:px-3">
+          <Link
+            href="/studio/editor"
+            className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-white/10"
+          >
+            <span aria-hidden="true">‹</span>
+            <span className="hidden sm:inline">
+              {lang === "id" ? "Studio Editor" : "Editor Studio"}
+            </span>
+            <span className="sm:hidden">{lang === "id" ? "Kembali" : "Back"}</span>
+          </Link>
+          <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-ink dark:text-white" title={guestTitle}>
+            {guestTitle}
+          </p>
+          <span className="shrink-0 rounded-full bg-ice-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+            {lang === "id" ? "Mode tamu" : "Guest mode"}
+          </span>
+          {guestChapter && (
+            <span className="hidden shrink-0 rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-white/60 sm:inline">
+              {guestChapter.isPublished
+                ? lang === "id" ? "Terbit" : "Published"
+                : lang === "id" ? "Draf" : "Draft"}
+            </span>
+          )}
+        </header>
+        <p role="status" className="mx-2 mt-2 shrink-0 rounded-full border border-ice-calm/40 bg-ice-soft/60 px-4 py-2 text-center text-[13px] font-semibold leading-snug text-ice-deep backdrop-blur dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright sm:mx-3">
           {lang === "id"
-            ? "Mode tamu editor: naskah ini cuma bisa kamu lihat dan sarankan ubah per kalimat dari Studio Editor. Edit langsung, terbit, dan harga tetap punya penulis."
-            : "Editor guest mode: you can only read this manuscript and suggest per-sentence changes from Editor Studio. Direct editing, publishing, and pricing stay with the writer."}
+            ? "Tandai teks buat komentar / saran per kalimat. Tidak bisa edit bab, terbit, harga, atau hapus — penulis yang memutuskan."
+            : "Mark text to comment / suggest per sentence. No editing, publishing, pricing, or deleting — the writer decides."}
         </p>
-        <div className="mt-5 flex gap-3">
-          <Link href="/studio/editor" className="aks-btn-primary !px-5 text-sm">
-            {lang === "id" ? "Buka Studio Editor" : "Open Editor Studio"}
-          </Link>
-          <Link href="/studio" className="aks-btn-secondary !px-5 text-sm">
-            {t.wrBackToStudio}
-          </Link>
-        </div>
+        {guestChapters.length > 1 && (
+          <nav
+            aria-label={lang === "id" ? "Pindah bab" : "Switch chapter"}
+            className="aks-no-scrollbar mx-2 mt-2 flex shrink-0 gap-1.5 overflow-x-auto pb-0.5 sm:mx-3"
+          >
+            {guestChapters.map((c) => (
+              <Link
+                key={c.id}
+                href={`/studio/write/${encodeURIComponent(slug)}/${c.number}`}
+                aria-current={guestChapter?.number === c.number ? "page" : undefined}
+                className={`flex min-h-[40px] shrink-0 items-center rounded-full px-3.5 text-[13px] font-semibold transition active:scale-[0.98] ${
+                  guestChapter?.number === c.number
+                    ? "bg-ice-calm text-white shadow-sm"
+                    : "bg-ink/[0.04] text-ink/65 hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.06] dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                }`}
+              >
+                {`${c.chapterLabel} ${c.number}`}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {guestChapter ? (
+          <SuggestionModePanel
+            key={guestChapter.id}
+            slug={slug}
+            chapterId={guestChapter.id}
+            chapterTitle={guestTitle}
+            initialBody={guestChapter.body}
+            currentUserId={user.id}
+            isNovelAuthor={false}
+            fetchBody={async () => {
+              const fresh = await fetchStudioChapter(slug, guestChapter.number);
+              return fresh.access === "editor_guest" ? fresh.body : null;
+            }}
+          />
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 text-center">
+            <Logo />
+            <p className="mt-5 max-w-md font-semibold text-ink/75 dark:text-white/75">
+              {lang === "id"
+                ? "Pilih bab dari daftar di atas untuk masuk ruang editor sebagai tamu."
+                : "Pick a chapter above to enter the editor room as a guest."}
+            </p>
+            <Link href="/studio/editor" className="aks-btn-primary mt-5 !px-5 text-sm">
+              {lang === "id" ? "Buka Studio Editor" : "Open Editor Studio"}
+            </Link>
+          </div>
+        )}
       </div>
     );
   }

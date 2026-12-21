@@ -54,8 +54,39 @@ test("statistik berdasarkan waktu, analisis berdasarkan karya", () => {
 test("guest editor cannot autosave directly, server enforced", () => {
   assert.ok(backend.includes("editor_suggestion_only"));
   assert.ok(writeEditor.includes('"guest"'), "writing editor guest guard");
-  assert.ok(writeEditor.includes("Mode tamu editor"));
+  assert.ok(writeEditor.includes("Mode tamu"), "guest room banner/badge");
   assert.ok(studio.includes("Tidak bisa edit langsung, terbit, atau ubah harga"));
+});
+
+test("editor masuk ruang editor penulis sebagai tamu, bukan ditolak", () => {
+  // Studio Editor pintu masuknya ke ruang editor penulis.
+  assert.ok(studio.includes("guestRoomHref"), "guest room link helper");
+  assert.ok(studio.includes("/studio/write/"), "writer editor route");
+  assert.ok(studio.includes("Masuk Ruang Editor"), "enter-room action");
+  assert.ok(
+    studio.includes('b.role === "editor" ? openGuestRoom(b, c)'),
+    "antrean editor masuk ruang tamu",
+  );
+  // Ruang tamu: banner + stabilo/komentar/saran, tanpa permukaan edit.
+  assert.ok(writeEditor.includes("guestChapter"), "guest chapter loaded");
+  assert.ok(writeEditor.includes("Mode tamu"), "guest badge/banner");
+  assert.ok(
+    writeEditor.includes("Tandai teks buat komentar / saran per kalimat"),
+    "mark/comment/suggest instruction",
+  );
+  assert.ok(
+    writeEditor.includes("Tidak bisa edit bab, terbit, harga, atau hapus"),
+    "no edit/publish/price/delete copy",
+  );
+  assert.ok(
+    writeEditor.includes("isNovelAuthor={false}"),
+    "guest cannot accept/reject own suggestions",
+  );
+  assert.ok(
+    writeEditor.includes('fresh.access === "editor_guest"'),
+    "refetch stays guest-scoped (live body, never pending draft)",
+  );
+  assert.ok(writeEditor.includes("Pindah bab"), "chapter switcher in guest room");
 });
 
 test("kerangka editor = penulis: tab pill rata halaman, tanpa sidebar/header rame", () => {

@@ -11,9 +11,13 @@
 // localStorage — labelled honestly), review checklist (local),
 // manuscript search, personal dictionary (local), and a local-only
 // portfolio / sample-edit section (no backend profile endpoint).
-// Chapters open the same SuggestionModePanel the author uses.
+// Editor chapters open the writer's editor room as a guest
+// (/studio/write/<slug>/<number>): read + stabilo + comment +
+// per-sentence suggestions, never direct edit. Translator keeps
+// the SuggestionModePanel overlay on the translated novel.
 
 import { PendingLink } from "./PendingLink";
+import { useRouter } from "next/navigation";
 import { SkeletonLines } from "@/components/LogoLoader";
 import {
   useCallback,
@@ -284,6 +288,7 @@ export function EditorStudioClient({
   roleFilter?: "all" | "editor" | "translator";
 }) {
   const { t, lang } = useI18n();
+  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const L = useCallback(
     (id: string, en: string) => (lang === "id" ? id : en),
@@ -690,6 +695,15 @@ export function EditorStudioClient({
       );
     }
   }, [book, fetchBodyFor, L]);
+
+  // Guest room in the writer's editor (mode tamu). Editor only;
+  // translator suggestion rights live on the translated novel and
+  // keep the overlay panel below.
+  const guestRoomHref = (target: EditorDashboardBook, chapter: EditorDashboardChapter) =>
+    `/studio/write/${encodeURIComponent(target.novel.slug)}/${chapter.number}`;
+  const openGuestRoom = (target: EditorDashboardBook, chapter: EditorDashboardChapter) => {
+    router.push(guestRoomHref(target, chapter));
+  };
 
   const openSuggestionMode = async (
     target: EditorDashboardBook,
@@ -1560,7 +1574,7 @@ export function EditorStudioClient({
               <EditorQueue
                 items={buildQueue(books, deadlines, new Date())}
                 openingId={openingId}
-                onOpen={(b, c) => void openWorkspace(b, c)}
+                onOpen={(b, c) => (b.role === "editor" ? openGuestRoom(b, c) : void openWorkspace(b, c))}
                 onSelectBook={(contractId) => {
                   setSelectedContract(contractId);
                   setSection("workspace");
@@ -1687,10 +1701,17 @@ export function EditorStudioClient({
                         {`${c.pendingSuggestions} ${t.editorPendingLabel} (${c.myPendingSuggestions} ${L("dari kamu", "yours")}) · ${formatCount(c.wordCount, lang)} ${L("kata", "words")}`}
                       </span>
                     </span>
-                    <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(b, c)} className={awaitingIndex === 0 ? primaryButtonClass : secondaryButtonClass}>
-                      <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
-                      {L("Mode Saran", "Suggestions")}
-                    </button>
+                    {b.role === "editor" ? (
+                      <PendingLink href={guestRoomHref(b, c)} className={awaitingIndex === 0 ? primaryButtonClass : secondaryButtonClass}>
+                        <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
+                        {L("Masuk Ruang Editor", "Enter Editor Room")}
+                      </PendingLink>
+                    ) : (
+                      <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(b, c)} className={awaitingIndex === 0 ? primaryButtonClass : secondaryButtonClass}>
+                        <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
+                        {L("Mode Saran", "Suggestions")}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -1810,13 +1831,13 @@ export function EditorStudioClient({
                             : t["estudio.wsTitle"]}
                         </button>
                         {book.role === "editor" && (
-                          <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(book, c)} className={chapterIndex === 0 ? primaryButtonClass : secondaryButtonClass}>
+                          <PendingLink href={guestRoomHref(book, c)} className={chapterIndex === 0 ? primaryButtonClass : secondaryButtonClass}>
                             <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
-                            {L("Mode Saran", "Suggestions")}
+                            {L("Masuk Ruang Editor", "Enter Editor Room")}
                             {c.pendingSuggestions > 0 && (
                               <span className="aks-badge ml-1.5 bg-[#fde047] text-navy-deeper">{c.pendingSuggestions}</span>
                             )}
-                          </button>
+                          </PendingLink>
                         )}
                       </li>
                     ))}
@@ -1858,7 +1879,7 @@ export function EditorStudioClient({
                     terms={bookTerms}
                     onSubmitted={() => void load()}
                     onOpenSuggestionMode={() =>
-                      void openSuggestionMode(workChapter.book, workChapter.chapter)
+                      openGuestRoom(workChapter.book, workChapter.chapter)
                     }
                   />
                 </StudioSection>
@@ -2249,7 +2270,7 @@ export function EditorStudioClient({
                               <button
                                 type="button"
                                 disabled={!chapter}
-                                onClick={() => chapter && void openSuggestionMode(book, chapter)}
+                                onClick={() => chapter && (book.role === "editor" ? openGuestRoom(book, chapter) : void openSuggestionMode(book, chapter))}
                                 className="w-full px-1 py-2.5 text-left font-medium text-ink/85 transition hover:bg-ink/[0.03] dark:text-white/85 dark:hover:bg-white/[0.04]"
                               >
                                 <strong>{`${L("Bab", "Ch")} ${hit.chapterNumber} ¶${hit.paragraphIndex + 1}`}</strong>{` — ${hit.snippet}`}
