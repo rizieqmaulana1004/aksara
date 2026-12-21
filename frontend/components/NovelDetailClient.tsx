@@ -199,29 +199,29 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
   const renderStats = (onDark: boolean) => (
     <dl className="grid w-full grid-cols-4 gap-2 sm:gap-3">
       <div className="min-w-0 text-center">
-        <dt className={`text-[11px] font-bold uppercase tracking-[0.08em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.likesLabel}</dt>
-        <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+        <dt className={`text-[11px] font-bold uppercase tracking-[0.06em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.likesLabel}</dt>
+        <dd className="mt-0.5 flex h-[26px] items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
           <HeartIcon filled className={`h-5 w-5 shrink-0 ${onDark ? "text-danger-bright" : "text-danger dark:text-danger-bright"}`} />
           {formatCount(novel.likesCount, lang)}
         </dd>
       </div>
       <div className="min-w-0 text-center">
-        <dt className={`text-[11px] font-bold uppercase tracking-[0.08em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.readersLabel}</dt>
-        <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+        <dt className={`text-[11px] font-bold uppercase tracking-[0.06em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.readersLabel}</dt>
+        <dd className="mt-0.5 flex h-[26px] items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
           <EyeIcon className="h-5 w-5 shrink-0 text-ice" />
           {formatCount(novel.readsCount, lang)}
         </dd>
       </div>
       <div className="min-w-0 text-center">
-        <dt className={`text-[11px] font-bold uppercase tracking-[0.08em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.chapters}</dt>
-        <dd className="mt-0.5 flex items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+        <dt className={`text-[11px] font-bold uppercase tracking-[0.06em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.chapters}</dt>
+        <dd className="mt-0.5 flex h-[26px] items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
           <BookIcon className={`h-5 w-5 shrink-0 ${onDark ? "text-ice-bright" : "text-ice-deep dark:text-ice-bright"}`} />
           {formatCount(novel.totalChapters, lang)}
         </dd>
       </div>
       <div className="min-w-0 text-center">
-        <dt className={`text-[11px] font-bold uppercase tracking-[0.08em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.statusLabel}</dt>
-        <dd className="mt-0.5 break-words text-[14px] font-bold leading-[1.5] min-[400px]:text-[15px] sm:text-[17px]">
+        <dt className={`text-[11px] font-bold uppercase tracking-[0.06em] ${onDark ? "text-white/60" : "text-ink/55 dark:text-white/55"}`}>{t.statusLabel}</dt>
+        <dd className="mt-0.5 flex h-[26px] items-center justify-center break-words text-[14px] font-bold leading-none min-[400px]:text-[15px] sm:text-[17px]">
           {novelStatusLabel(t, novel.status)}
         </dd>
       </div>
@@ -247,23 +247,27 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         <>
           {/* Baca fills the row with Baca Nanti beside it and
               share at the right edge; last-read under the row. */}
-          <div className="mt-6 flex w-full items-stretch gap-1.5 sm:gap-2.5">
+          {/* Phone proportions (Rizieq, 2026-12-21): Mulai Baca
+              only slightly wider than Baca Nanti so icon + label
+              never squeeze/clip at 320-430px; from 480px up the
+              primary takes its wider 2:1 share again. */}
+          <div className="mt-5 flex w-full items-stretch gap-2 sm:mt-6 sm:gap-2.5">
             <Link
               href={`/novel/${novel.id}/chapter/${lastRead?.chapterNumber ?? chapters[0]?.number ?? 1}`}
-              className="aks-btn-primary flex h-[52px] min-w-0 flex-[2] items-center justify-center whitespace-nowrap px-1 text-[11px] min-[360px]:px-2 min-[360px]:text-[12px] min-[400px]:px-3 min-[400px]:text-[14px] min-[480px]:text-[15px] sm:px-6 sm:text-[16px]"
+              className="aks-btn-primary flex h-[52px] min-w-0 flex-[1.15] items-center justify-center whitespace-nowrap px-1.5 text-[12.5px] min-[360px]:px-2 min-[360px]:text-sm min-[480px]:flex-[2] min-[480px]:px-3 min-[480px]:text-[15px] sm:px-6 sm:text-[16px]"
             >
               {lastRead ? t.continueReadingLong : t.startReading}<span aria-hidden="true" className="hidden min-[400px]:inline">{" →"}</span>
             </Link>
-            <div className="min-w-0 flex-1 [&>span]:flex [&>span]:w-full [&_a]:w-full [&_button]:w-full [&_svg]:hidden min-[400px]:[&_svg]:block min-[400px]:[&_svg]:h-5 min-[400px]:[&_svg]:w-5">
+            <div className="min-w-0 flex-1 [&>span]:flex [&>span]:w-full [&_a]:w-full [&_button]:w-full [&_svg]:h-[18px] [&_svg]:w-[18px] min-[400px]:[&_svg]:h-5 min-[400px]:[&_svg]:w-5">
               <LibraryToggleButton
                 novel={novel}
                 readLater
-                className="h-[52px] gap-1 whitespace-nowrap px-1 text-[11px] min-[360px]:px-2 min-[360px]:text-[12px] min-[400px]:gap-2 min-[400px]:px-3 min-[400px]:text-[14px] min-[480px]:text-[15px] sm:px-6"
+                className="h-[52px] gap-1.5 whitespace-nowrap px-1.5 text-[12.5px] min-[360px]:px-2 min-[360px]:text-sm min-[480px]:text-[15px] sm:px-6"
               />
             </div>
             <ShareNovelButton
               iconOnly
-              className={`inline-flex h-[52px] w-[44px] shrink-0 items-center justify-center rounded-lg border transition ${
+              className={`inline-flex h-[52px] w-12 shrink-0 min-[360px]:w-[52px] items-center justify-center rounded-lg border transition [&>svg]:h-5 [&>svg]:w-5 ${
                 onDark
                   ? "border-white/25 text-white/80 hover:border-ice hover:text-ice-bright"
                   : "border-ink/15 text-ink/70 hover:border-ice hover:text-ice-deep dark:border-white/15 dark:text-white/70 dark:hover:text-ice-bright"
@@ -357,7 +361,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               stays readable over any cover art. */}
           <div className="absolute inset-0 bg-graphite/65" />
         </div>
-        <div className="relative px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-9">
+        <div className="relative px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-9">
           {/* ⋯ pojok kanan atas header: Buat Fanfic, Penawaran,
               Tambah ke Koleksi, Laporkan (Rizieq, 2026-12-20). */}
           <div ref={menuRef} className="absolute right-3 top-3 z-40 sm:right-5 sm:top-5 lg:right-7 lg:top-7">

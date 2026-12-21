@@ -112,7 +112,7 @@ export function LibraryToggleButton({
         } ${className}`}
       >
         <BookmarkIcon filled={saved} />
-        {!iconOnly && (busy ? t.submitting : saved ? t.inLibrary : readLater ? t.readLater : t.addToLibrary)}
+        {!iconOnly && (busy ? t.submitting : saved ? (readLater ? t.inLibraryShort : t.inLibrary) : readLater ? t.readLater : t.addToLibrary)}
       </button>
       {error && (
         <span role="alert" className="text-center text-[13px] font-semibold text-danger dark:text-danger-bright">

@@ -219,12 +219,24 @@ test("hero novel slide: banner blur cover + cover utuh, Baca + Detail", () => {
   assert.ok(detail.includes("lg:grid lg:grid-cols-2 lg:gap-x-14"), "desktop body two columns rata halaman");
   assert.ok(detail.includes("readLater"), "Baca Nanti button beside read button");
   assert.ok(
-    detail.includes('h-[52px] min-w-0 flex-[2] items-center justify-center whitespace-nowrap'),
-    "read button label never wraps, arrow stays on the line",
+    detail.includes('h-[52px] min-w-0 flex-[1.15] items-center justify-center whitespace-nowrap'),
+    "phone read button only slightly wider than Baca Nanti, label never wraps",
   );
   assert.ok(
-    detail.includes('h-[52px] gap-1 whitespace-nowrap'),
+    detail.includes('min-[480px]:flex-[2]'),
+    "wider screens restore the primary 2:1 share",
+  );
+  assert.ok(
+    detail.includes('h-[52px] gap-1.5 whitespace-nowrap'),
     "Baca Nanti same height, label never wraps",
+  );
+  assert.ok(
+    !detail.includes('[&_svg]:hidden') && detail.includes('[&_svg]:h-[18px]'),
+    "Baca Nanti bookmark icon always visible, never squeezed out",
+  );
+  assert.ok(
+    detail.includes('h-[52px] w-12 shrink-0 min-[360px]:w-[52px]'),
+    "share button square with the 52px row",
   );
   assert.ok(!detail.includes("PlagiarismClaim"), "claim links removed from detail");
   assert.ok(detail.includes("/jelajahi?genre="), "genre chip filters Jelajahi");
