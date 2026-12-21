@@ -1,0 +1,412 @@
+"use client";
+
+// Kerangka Studio kreator = kerangka Studio Penulis/Editor
+// (Rizieq, 2026-12-21): headline tengah, tab pill
+// Beranda|Pekerjaan|Statistik rata selebar halaman, tanpa sidebar
+// dobel/header rame. Dipakai Ilustrator + Voice Over.
+import type { ReactNode } from "react";
+import { formatCount, useI18n } from "@/lib/i18n";
+import type { EarningsSeries } from "@/lib/studio";
+import {
+  acceptanceRate,
+  analyzeByWork,
+  offerSeries30,
+  offerTotals,
+  type CreatorOffer,
+  type CreatorWork,
+} from "@/lib/creatorStudio";
+import { UnderlineTabs } from "./MarketplaceUi";
+import { StudioSubTabs, StudioTabPanel } from "./StudioRolePanels";
+import { formatDate } from "./StudioUi";
+import { PayoutLinkCard } from "./PayoutPanel";
+import { useState } from "react";
+
+export type CreatorTopTab = "home" | "work" | "stats";
+
+const ICONS = {
+  home: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M9.5 21v-6h5v6",
+  briefcase:
+    "M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 6V5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v1M3 13h18",
+  chart: "M3 3v18h18M8 17V9M13 17V5M18 17v-7",
+};
+
+export function CreatorHeadline({
+  title,
+  iconPath,
+}: {
+  title: string;
+  iconPath: string;
+}) {
+  return (
+    <h1 className="flex items-center justify-center gap-2.5 text-center font-reader text-[30px] font-bold leading-tight text-ink dark:text-white sm:text-[34px]">
+      <span className="text-ice-calm dark:text-ice" aria-hidden="true">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-8 w-8"
+        >
+          <path d={iconPath} />
+        </svg>
+      </span>
+      {title}
+    </h1>
+  );
+}
+
+export function CreatorStudioFrame({
+  title,
+  iconPath,
+  topTab,
+  onTopTab,
+  belowTabs,
+  children,
+}: {
+  title: string;
+  iconPath: string;
+  topTab: CreatorTopTab;
+  onTopTab: (tab: CreatorTopTab) => void;
+  belowTabs?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t, lang } = useI18n();
+  return (
+    <div className="mx-auto w-full max-w-[880px] min-w-0 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:max-w-[1200px] lg:px-0 lg:pb-16">
+      <CreatorHeadline title={title} iconPath={iconPath} />
+      <div className="mt-5">
+        <UnderlineTabs
+          idPrefix="creator"
+          label={title}
+          fullWidth
+          variant="pill"
+          tabs={[
+            { key: "home", label: t.wr2TabHome, icon: ICONS.home },
+            {
+              key: "work",
+              label: lang === "id" ? "Pekerjaan" : "Jobs",
+              icon: ICONS.briefcase,
+            },
+            { key: "stats", label: t.wr2TabStats, icon: ICONS.chart },
+          ]}
+          active={topTab}
+          onChange={onTopTab}
+        />
+      </div>
+      {belowTabs}
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** Tombol Pekerjaan ala tab Karya Penulis: Terima Job Baru +
+ *  Studio Kerja, tanpa Buat Novel/Fanfic/Import/Export. */
+export function CreatorWorkActions({
+  onNewJob,
+  onWorkStudio,
+  workIconPath,
+}: {
+  onNewJob: () => void;
+  onWorkStudio: () => void;
+  workIconPath: string;
+}) {
+  const { lang } = useI18n();
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  return (
+    <div className="aks-page-in mt-5 grid grid-cols-2 gap-3">
+      <button
+        type="button"
+        onClick={onNewJob}
+        className="aks-btn-primary flex min-h-[52px] items-center justify-center gap-2 rounded-full px-3 text-center font-semibold"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        {L("Terima Job Baru", "Take a New Job")}
+      </button>
+      <button
+        type="button"
+        onClick={onWorkStudio}
+        className="aks-btn-secondary flex min-h-[52px] items-center justify-center gap-2 rounded-full px-3 text-center font-semibold"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+          <path d={workIconPath} />
+        </svg>
+        {L("Studio Kerja", "Work Studio")}
+      </button>
+    </div>
+  );
+}
+
+export function CreatorWorkNav({
+  items,
+  label,
+}: {
+  label: string;
+  items: {
+    key: string;
+    label: string;
+    badge?: number;
+    active: boolean;
+    onClick: () => void;
+  }[];
+}) {
+  const { lang } = useI18n();
+  return (
+    <nav
+      aria-label={label}
+      className="aks-no-scrollbar aks-page-in mt-4 flex gap-2 overflow-x-auto overflow-y-hidden pb-1"
+    >
+      {items.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          aria-current={item.active ? "page" : undefined}
+          onClick={item.onClick}
+          className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm transition ${
+            item.active
+              ? "border-ice-calm/50 bg-ice-soft font-bold text-ice-deep dark:border-ice/40 dark:bg-ice/15 dark:text-ice-bright"
+              : "border-ink/10 font-semibold text-ink/60 hover:bg-ink/[0.04] hover:text-ink dark:border-white/10 dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white"
+          }`}
+        >
+          {item.label}
+          {item.badge ? (
+            <span className="aks-badge bg-ice-calm px-1.5 text-white dark:bg-ice dark:text-graphite">
+              {formatCount(item.badge, lang)}
+            </span>
+          ) : null}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function Bars({
+  values,
+  label,
+  empty,
+}: {
+  values: { date: string; value: number; title: string }[];
+  label: string;
+  empty: string;
+}) {
+  const max = Math.max(1, ...values.map((v) => v.value));
+  return (
+    <div className="mt-4 flex h-28 items-end gap-1" role="img" aria-label={label}>
+      {values.length === 0 ? (
+        <p className="aks-meta">{empty}</p>
+      ) : (
+        values.map((v) => (
+          <div
+            key={v.date}
+            title={v.title}
+            className="min-w-0 flex-1 rounded-t-full bg-ice-calm/80 transition-all duration-500 dark:bg-ice/80"
+            style={{ height: `${Math.max(4, (v.value / max) * 100)}%` }}
+          />
+        ))
+      )}
+    </div>
+  );
+}
+
+function Cards({ rows }: { rows: [string, string][] }) {
+  return (
+    <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {rows.map(([label, value]) => (
+        <div key={label} className="aks-card aks-card-pad-compact">
+          <p className="aks-stat-label">{label}</p>
+          <p className="aks-stat-num mt-1">{value}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Statistik kreator: hanya Pendapatan + Tawaran & Penerimaan
+ *  Job; Analisis per karya juga dua itu. */
+export function CreatorStats({
+  category,
+  roleLabelId,
+  roleLabelEn,
+  totalEarnings,
+  series,
+  offers,
+  works,
+}: {
+  category: "illustrator" | "voice_over";
+  roleLabelId: string;
+  roleLabelEn: string;
+  totalEarnings: number;
+  series: EarningsSeries | null;
+  offers: CreatorOffer[];
+  works: CreatorWork[];
+}) {
+  const { t, lang } = useI18n();
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  const [tab, setTab] = useState<"statistik" | "analisis">("statistik");
+  const value = (pt: { byCategory: Record<string, number> }) =>
+    pt.byCategory[category] ?? 0;
+  const series30 = series ? series.points.slice(-30) : [];
+  const total30 = series30.reduce((s, pt) => s + value(pt), 0);
+  const monthParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: series?.timezone ?? "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const monthPrefix = `${monthParts.find((p) => p.type === "year")?.value ?? ""}-${monthParts.find((p) => p.type === "month")?.value ?? ""}`;
+  const monthEarnings = series
+    ? series.points
+        .filter((pt) => pt.date.startsWith(monthPrefix))
+        .reduce((s, pt) => s + value(pt), 0)
+    : 0;
+  const best = series30.reduce<{ date: string; value: number } | null>(
+    (b, pt) => (!b || value(pt) > b.value ? { date: pt.date, value: value(pt) } : b),
+    null,
+  );
+  const totals = offerTotals(offers, works);
+  const rate = acceptanceRate(totals);
+  const job30 = offerSeries30(offers, series30.map((pt) => pt.date));
+  const job30Totals = job30.reduce(
+    (a, pt) => ({
+      sent: a.sent + pt.sent,
+      accepted: a.accepted + pt.accepted,
+      rejected: a.rejected + pt.rejected,
+    }),
+    { sent: 0, accepted: 0, rejected: 0 },
+  );
+  const byWork = analyzeByWork(offers, works);
+
+  return (
+    <div className="aks-page-in mt-5">
+      <div className="flex flex-wrap gap-x-10 gap-y-4 border-y aks-divider py-4">
+        {[
+          [
+            L(`Pendapatan ${roleLabelId}`, `${roleLabelEn} earnings`),
+            `${formatCount(totalEarnings, lang)} ${t.coins}`,
+          ],
+          [L("Tawaran job", "Job offers"), formatCount(totals.offers, lang)],
+          [
+            L("Tingkat penerimaan", "Acceptance rate"),
+            rate === null ? "—" : `${rate}%`,
+          ],
+          [
+            L("Kontrak aktif / selesai", "Active / completed contracts"),
+            `${formatCount(totals.contractsActive, lang)} / ${formatCount(totals.contractsCompleted, lang)}`,
+          ],
+        ].map(([label, v]) => (
+          <div key={label} className="min-w-0">
+            <p className="aks-stat-label">{label}</p>
+            <p className="aks-stat-num mt-1 break-words">{v}</p>
+          </div>
+        ))}
+      </div>
+      <StudioSubTabs
+        idPrefix="creator-earnings"
+        label={L("Statistik", "Statistics")}
+        tabs={[
+          { key: "statistik" as const, label: L("Statistik", "Statistics") },
+          { key: "analisis" as const, label: L("Analisis", "Analysis") },
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
+      <StudioTabPanel idPrefix="creator-earnings" tabKey="statistik" active={tab}>
+        <div className="aks-page-in mt-5">
+          <h2 className="aks-section-title">{L("Statistik Pendapatan", "Earnings Statistics")}</h2>
+          <p className="aks-meta mt-1 font-semibold">{L("30 hari terakhir", "Last 30 days")}</p>
+          <Bars
+            label={L(
+              `Pendapatan bulan ini ${formatCount(monthEarnings, lang)} ${t.coins}`,
+              `Earnings this month ${formatCount(monthEarnings, lang)} ${t.coins}`,
+            )}
+            empty={L("Belum ada data pendapatan.", "No earnings data yet.")}
+            values={series30.map((pt) => ({
+              date: pt.date,
+              value: value(pt),
+              title: `${pt.date}: ${formatCount(value(pt), lang)} ${t.coins}`,
+            }))}
+          />
+          <Cards
+            rows={[
+              [L("Pendapatan bulan ini", "Earnings this month"), `${formatCount(monthEarnings, lang)} ${t.coins}`],
+              [L("30 hari terakhir", "Last 30 days"), `${formatCount(total30, lang)} ${t.coins}`],
+              [L("Rata-rata per hari", "Daily average"), `${formatCount(Math.round(total30 / Math.max(1, series30.length)), lang)} ${t.coins}`],
+              [L("Hari terbaik", "Best day"), best && best.value > 0 ? `${formatCount(best.value, lang)} ${t.coins} · ${formatDate(`${best.date}T12:00:00`, lang)}` : "—"],
+            ]}
+          />
+          <h2 className="aks-section-title mt-10">{L("Statistik Tawaran & Penerimaan Job", "Job Offer & Acceptance Statistics")}</h2>
+          <p className="aks-meta mt-1 font-semibold">{L("30 hari terakhir", "Last 30 days")}</p>
+          <Bars
+            label={L(
+              `Tawaran 30 hari ${job30Totals.sent}, diterima ${job30Totals.accepted}, ditolak ${job30Totals.rejected}`,
+              `Offers in 30 days ${job30Totals.sent}, accepted ${job30Totals.accepted}, rejected ${job30Totals.rejected}`,
+            )}
+            empty={L("Belum ada tawaran job.", "No job offers yet.")}
+            values={job30.map((pt) => ({
+              date: pt.date,
+              value: pt.sent,
+              title: `${pt.date}: ${pt.sent} ${L("tawaran", "offers")} · ${pt.accepted} ${L("diterima", "accepted")} · ${pt.rejected} ${L("ditolak", "rejected")}`,
+            }))}
+          />
+          <Cards
+            rows={[
+              [L("Tawaran job", "Job offers"), formatCount(totals.offers, lang)],
+              [L("Diterima", "Accepted"), formatCount(totals.accepted, lang)],
+              [L("Ditolak", "Rejected"), formatCount(totals.rejected, lang)],
+              [L("Menunggu keputusan", "Awaiting decision"), formatCount(totals.pending, lang)],
+              [L("Tingkat penerimaan", "Acceptance rate"), rate === null ? "—" : `${rate}%`],
+              [L("Tawaran 30 hari", "Offers, 30 days"), formatCount(job30Totals.sent, lang)],
+              [L("Kontrak aktif", "Active contracts"), formatCount(totals.contractsActive, lang)],
+              [L("Kontrak selesai", "Completed contracts"), formatCount(totals.contractsCompleted, lang)],
+            ]}
+          />
+        </div>
+      </StudioTabPanel>
+      <StudioTabPanel idPrefix="creator-earnings" tabKey="analisis" active={tab}>
+        <div className="aks-page-in mt-5">
+          <h2 className="aks-section-title">{L("Analisis Pendapatan", "Earnings Analysis")}</h2>
+          <p className="aks-meta mt-1 font-semibold">{L("Per karya", "By work")}</p>
+          <div className="aks-stagger aks-stagger-in mt-4 grid gap-3 md:grid-cols-2">
+            {byWork.length === 0 ? (
+              <p className="aks-meta">{L("Belum ada karya kontrak.", "No contracted works yet.")}</p>
+            ) : (
+              byWork.map((w) => (
+                <div key={w.novelId} className="aks-card aks-card-pad">
+                  <span className="block truncate font-reader text-[18px] font-bold text-ink dark:text-white">{w.title}</span>
+                  <span className="aks-meta mt-2 block tabular-nums">
+                    {`${L("Pendapatan dari karya ini", "Earnings from this work")}: ${formatCount(w.earningsCoins, lang)} ${t.coins}`}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+          <h2 className="aks-section-title mt-10">{L("Analisis Tawaran & Job", "Job Offer Analysis")}</h2>
+          <p className="aks-meta mt-1 font-semibold">{L("Per karya", "By work")}</p>
+          <div className="aks-stagger aks-stagger-in mt-4 grid gap-3 md:grid-cols-2">
+            {byWork.length === 0 ? (
+              <p className="aks-meta">{L("Belum ada tawaran job.", "No job offers yet.")}</p>
+            ) : (
+              byWork.map((w) => {
+                const r = acceptanceRate(w);
+                return (
+                  <div key={w.novelId} className="aks-card aks-card-pad">
+                    <span className="block truncate font-reader text-[18px] font-bold text-ink dark:text-white">{w.title}</span>
+                    <span className="aks-meta mt-2 block tabular-nums">
+                      {`${L("Tawaran", "Offers")} ${formatCount(w.offers, lang)} · ${L("diterima", "accepted")} ${formatCount(w.accepted, lang)} · ${L("ditolak", "rejected")} ${formatCount(w.rejected, lang)} · ${L("menunggu", "pending")} ${formatCount(w.pending, lang)}${r === null ? "" : ` · ${r}% ${L("diterima", "accepted")}`}`}
+                    </span>
+                    <span className="aks-meta mt-1 block tabular-nums">
+                      {`${L("Kontrak aktif", "Active contracts")} ${formatCount(w.contractsActive, lang)} · ${L("selesai", "completed")} ${formatCount(w.contractsCompleted, lang)}${w.lastOfferAt ? ` · ${L("tawaran terakhir", "last offer")} ${formatDate(w.lastOfferAt, lang)}` : ""}`}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </StudioTabPanel>
+      <PayoutLinkCard />
+    </div>
+  );
+}

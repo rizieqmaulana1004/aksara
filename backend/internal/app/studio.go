@@ -1258,6 +1258,47 @@ func scanAudiobookApplication(row pgx.Row) (audiobookApplication, error) {
 	return a, err
 }
 
+// myAudiobookApplications: voice actor's own offers for Statistik
+// Tawaran & Penerimaan Job.
+func (s *server) myAudiobookApplications(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT a.id::text, a.job_id::text, a.status, a.created_at, a.updated_at,
+		       n.id::text, n.slug, n.title, n.language
+		  FROM audiobook_applications a
+		  JOIN audiobook_jobs j ON j.id = a.job_id
+		  JOIN novels n ON n.id = j.novel_id
+		 WHERE a.applicant_id = $1
+		 ORDER BY a.created_at DESC LIMIT 500`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	type offer struct {
+		ID        string    `json:"id"`
+		JobID     string    `json:"job_id"`
+		Status    string    `json:"status"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		Novel     novelRef  `json:"novel"`
+	}
+	offers := []offer{}
+	for rows.Next() {
+		var o offer
+		if err := rows.Scan(&o.ID, &o.JobID, &o.Status, &o.CreatedAt, &o.UpdatedAt, &o.Novel.ID, &o.Novel.Slug, &o.Novel.Title, &o.Novel.Language); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		offers = append(offers, o)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"offers": offers})
+}
+
 // getAudiobookJob: any authenticated user may view the job; applications
 // are private (writer sees all, an applicant only their own, everyone
 // else an empty list).

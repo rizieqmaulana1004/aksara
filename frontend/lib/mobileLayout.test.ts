@@ -61,19 +61,23 @@ test("grid base column cannot size to max-content (role-studio overflow)", () =>
     "shell content must shrink",
   );
   // Writer studio left StudioShell 2026-12-17 (Maulana: tab
-  // navbar Beranda|Karya|Statistik, no sidebar/drawer); Editor
-  // followed 2026-12-21 (Beranda|Naskah|Statistik, translator in
-  // the same file keeps StudioShell); voice/illustrator keep the
-  // shared shell.
+  // navbar Beranda|Karya|Statistik, no sidebar/drawer); Editor,
+  // Illustrator, and Voice followed 2026-12-21
+  // (Beranda|Pekerjaan|Statistik, translator in the Editor file
+  // keeps StudioShell).
   const writerHub = read("components/StudioHubClient.tsx");
   assert.ok(writerHub.includes("<WriterStudio"), "writer uses tab studio");
+  assert.ok(
+    read("components/EditorStudioClient.tsx").includes("<StudioShell"),
+    "translator keeps StudioShell",
+  );
   for (const file of [
-    "components/EditorStudioClient.tsx",
     "components/StudioVoiceClient.tsx",
     "components/StudioIllustratorClient.tsx",
   ]) {
     const src = read(file);
-    assert.ok(src.includes("<StudioShell"), `${file}: must use StudioShell`);
+    assert.ok(src.includes("<CreatorStudioFrame"), `${file}: must use CreatorStudioFrame`);
+    assert.ok(!src.includes("<StudioShell"), `${file}: no sidebar shell`);
     assert.ok(
       !src.includes("overflow-x-auto pb-1 lg:flex-col"),
       `${file}: role nav strip must be gone`,

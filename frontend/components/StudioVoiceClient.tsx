@@ -23,6 +23,9 @@ import {
   fetchAudiobookJobs,
   fetchMyAudiobookProjects,
   fetchMyNovels,
+  fetchEarningsBreakdown,
+  fetchEarningsSeries,
+  type EarningsSeries,
   fetchVoiceProfile,
   saveVoiceProfile,
   uploadVoiceSample,
@@ -49,7 +52,6 @@ import {
 import {
   EmptyState,
   LoadingCards,
-  StudioHeader,
   StudioSection,
   formatDate,
   studioErrorMessage,
@@ -64,8 +66,18 @@ import { formatDuration, takeFileName } from "@/lib/voiceTakes";
 import { VoiceAudioPlayer } from "./VoiceAudioPlayer";
 import { StudioDealActions } from "./StudioDealActions";
 import { StudioSubTabs, VoiceRolePanel } from "./StudioRolePanels";
-import { StudioShell } from "./StudioShell";
-import { PayoutLinkCard } from "./PayoutPanel";
+import {
+  CreatorStats,
+  CreatorStudioFrame,
+  CreatorWorkActions,
+  CreatorWorkNav,
+  CreatorHeadline,
+  type CreatorTopTab,
+} from "./CreatorStudioFrame";
+import { fetchMyVoiceOffers } from "@/lib/creatorOffersApi";
+import type { CreatorOffer, CreatorWork } from "@/lib/creatorStudio";
+import { fetchMyAchievements } from "@/lib/api";
+import type { MyAchievements } from "@/lib/achievements";
 import {
   resolveStudioSection,
   type StudioSectionKey,
@@ -180,16 +192,23 @@ export function StudioVoiceClient() {
   // my projects. Sections stay mounted (hidden) so recorder and
   // form state survive switching.
   const [section, setSection] = useState<StudioSectionKey>("queue");
+  const [home, setHome] = useState(true);
+  const [offers, setOffers] = useState<CreatorOffer[]>([]);
+  const [series, setSeries] = useState<EarningsSeries | null>(null);
+  const [voiceEarnings, setVoiceEarnings] = useState<number | null>(null);
+  const [achievements, setAchievements] = useState<MyAchievements | null>(null);
   const [workspaceTab, setWorkspaceTab] = useState<"room" | "panel">("room");
   const [jobsTab, setJobsTab] = useState<"open" | "post" | "mine">("open");
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get("section");
     setSection(resolveStudioSection("voice", param));
+    if (param) setHome(false);
     if (param === "panel") setWorkspaceTab("panel");
     if (param === "post") setJobsTab("post");
     if (param === "myjobs") setJobsTab("mine");
   }, []);
   function selectSection(next: StudioSectionKey) {
+    setHome(false);
     setSection(next);
     const url = new URL(window.location.href);
     url.searchParams.set("section", next);
@@ -229,12 +248,16 @@ export function StudioVoiceClient() {
   const load = useCallback(async () => {
     setError(null);
     setNeedsLogin(false);
-    const [profileR, openR, mineR, projectsR, novelsR] = await Promise.allSettled([
+    const [profileR, openR, mineR, projectsR, novelsR, offersR, seriesR, earningsR, achievementsR] = await Promise.allSettled([
       fetchVoiceProfile(),
       fetchAudiobookJobs(false),
       fetchAudiobookJobs(true),
       fetchMyAudiobookProjects(),
       fetchMyNovels(),
+      fetchMyVoiceOffers(),
+      fetchEarningsSeries(90),
+      fetchEarningsBreakdown(),
+      fetchMyAchievements(),
     ]);
     const failures: unknown[] = [];
     if (profileR.status === "fulfilled") {
@@ -287,6 +310,10 @@ export function StudioVoiceClient() {
     } else {
       setMyNovels([]);
     }
+    if (offersR.status === "fulfilled") setOffers(offersR.value);
+    if (seriesR.status === "fulfilled") setSeries(seriesR.value);
+    if (earningsR.status === "fulfilled") setVoiceEarnings(earningsR.value.byRole.voiceOver);
+    if (achievementsR.status === "fulfilled") setAchievements(achievementsR.value);
     const first = failures[0];
     if (first instanceof ApiError && first.status === 401) setNeedsLogin(true);
     else if (first) setError(studioErrorMessage(t, first));
@@ -297,9 +324,7 @@ export function StudioVoiceClient() {
     if (user) void load();
   }, [user, load]);
 
-  const header = (
-    <StudioHeader title={t.studioVoiceTitle} subtitle={t.studioVoiceSubtitle} />
-  );
+  const header = <CreatorHeadline title={lang === "id" ? "Studio Voice Over" : "Voice Over Studio"} iconPath="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />;
 
   if (authLoading) {
     return (
@@ -532,36 +557,83 @@ export function StudioVoiceClient() {
   const activeProjects = (projects ?? []).filter(
     (project) => project.status === "active",
   );
+
+  const myProjects = (projects ?? []).filter((project) => project.voiceActor.id === user.id);
+  const myActiveProjects = myProjects.filter((project) => project.status === "active");
+  const topTab: CreatorTopTab = home ? "home" : section === "earnings" ? "stats" : "work";
+  const goTopTab = (next: CreatorTopTab) => {
+    if (next === "home") { setHome(true); setSection("queue"); }
+    else if (next === "stats") selectSection("earnings");
+    else selectSection("queue");
+  };
+  const monthPrefix = new Intl.DateTimeFormat("en-CA", { timeZone: series?.timezone ?? "Asia/Jakarta", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+  const monthEarnings = series ? series.points.filter((pt) => pt.date.startsWith(monthPrefix)).reduce((sum, pt) => sum + (pt.byCategory.voice_over ?? 0), 0) : 0;
+  const gelar = achievements?.items.filter((i) => i.category === "voice" && i.unlocked).sort((a, b) => b.tier - a.tier)[0];
+  const works: CreatorWork[] = myProjects.map((project) => ({ novelId: project.novel.id, title: project.novel.title, status: project.status, earningsCoins: project.escrowReleased ?? 0, createdAt: project.createdAt }));
+  const workNav = topTab === "work" ? (
+    <>
+      <CreatorWorkActions
+        workIconPath="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"
+        onNewJob={() => { setJobsTab("open"); selectSection("jobs"); }}
+        onWorkStudio={() => { setWorkspaceTab("room"); selectSection("workspace"); }}
+      />
+      <CreatorWorkNav
+        label={L("Bagian pekerjaan", "Job sections")}
+        items={[
+          { key: "queue", label: L("Proyek", "Projects"), badge: myActiveProjects.length, active: section === "queue", onClick: () => selectSection("queue") },
+          { key: "workspace", label: L("Studio Kerja", "Work Studio"), active: section === "workspace", onClick: () => selectSection("workspace") },
+          { key: "jobs", label: L("Lowongan & Kontrak", "Jobs & Contracts"), active: section === "jobs", onClick: () => selectSection("jobs") },
+          { key: "profile", label: L("Profil & Portofolio", "Profile & Portfolio"), active: section === "profile", onClick: () => selectSection("profile") },
+        ]}
+      />
+    </>
+  ) : undefined;
   return (
-    <StudioShell
-      title={t.studioVoiceTitle}
-      subtitle={t.studioVoiceSubtitle}
-      primaryAction={{
-        label: L("Cari Lowongan", "Find Jobs"),
-        onClick: () => {
-          setJobsTab("open");
-          selectSection("jobs");
-        },
-      }}
-      secondaryAction={{
-        label: L("Pasang Lowongan", "Post a Job"),
-        onClick: () => {
-          setJobsTab("post");
-          selectSection("jobs");
-        },
-      }}
-      activeSection={section}
-      onSelectSection={selectSection}
-      sectionBadges={{ queue: activeProjects.length }}
+    <CreatorStudioFrame
+      title={L("Studio Voice Over", "Voice Over Studio")}
+      iconPath="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"
+      topTab={topTab}
+      onTopTab={goTopTab}
+      belowTabs={workNav}
     >
-      <p className="border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 text-sm font-medium leading-relaxed text-ink/75 dark:border-ice dark:bg-ice/10 dark:text-white/75">
-        {t.studioAudiobookNote}
-      </p>
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
       <div className="mt-6 min-w-0">
-      {section === "workspace" && (
+      {home && (
+        <section aria-label={L("Beranda", "Home")} className="aks-page-in">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-extrabold text-ink dark:text-white">{L(`Halo, ${user.displayName}`, `Hi, ${user.displayName}`)}</h2>
+            {gelar && <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{lang === "id" ? gelar.titleId : gelar.titleEn}</span>}
+          </div>
+          <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              { label: L("Antrean proyek", "Project queue"), value: formatCount(myActiveProjects.length, lang), hint: L("proyek berjalan", "active projects"), onClick: () => selectSection("queue") },
+              { label: L("Kontrak aktif", "Active contracts"), value: formatCount(myActiveProjects.length, lang), hint: L("audiobook", "audiobooks"), onClick: () => selectSection("queue") },
+              { label: L("Pendapatan bulan ini", "Earnings this month"), value: formatCount(monthEarnings, lang), hint: t.coins, onClick: () => selectSection("earnings") },
+              { label: L("Gelar", "Title"), value: gelar ? (lang === "id" ? gelar.titleId : gelar.titleEn) : "—", hint: gelar ? `${L("tingkat", "tier")} ${gelar.tier}` : L("belum ada", "none yet"), onClick: () => selectSection("profile") },
+            ].map((card) => (
+              <button key={card.label} type="button" onClick={card.onClick} className="aks-card aks-card-pad-compact text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]">
+                <span className="aks-stat-label block">{card.label}</span>
+                <span className="aks-stat-num mt-1 block break-words">{card.value}</span>
+                <span className="aks-meta mt-0.5 block">{card.hint}</span>
+              </button>
+            ))}
+          </div>
+          {myActiveProjects.length > 0 && (
+            <div className="aks-stagger aks-stagger-in mt-6 grid gap-3 md:grid-cols-2">
+              {myActiveProjects.slice(0, 4).map((project) => (
+                <button key={project.id} type="button" onClick={() => { setWorkspaceTab("room"); selectSection("workspace"); }} className="aks-card aks-card-pad text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]">
+                  <span className="block truncate font-reader text-[18px] font-bold text-ink dark:text-white">{project.novel.title}</span>
+                  <span className="aks-meta mt-2 block tabular-nums">{`${project.deliveredChapters}/${project.chaptersCount} ${t.chapters} · ${projectTerms(t, project, lang)}`}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {!home && section === "workspace" && (
         <StudioSubTabs
           idPrefix="voice-workspace"
           label={L("Ruang Kerja", "Workspace")}
@@ -576,7 +648,7 @@ export function StudioVoiceClient() {
           onChange={setWorkspaceTab}
         />
       )}
-      {section === "jobs" && (
+      {!home && section === "jobs" && (
         <StudioSubTabs
           idPrefix="voice-jobs"
           label={L("Lowongan", "Jobs")}
@@ -590,7 +662,7 @@ export function StudioVoiceClient() {
         />
       )}
       {/* Recording room: active projects where I am the voice actor */}
-      <div className={section === "workspace" && workspaceTab === "room" ? "mt-5" : "hidden"}>
+      <div className={!home && section === "workspace" && workspaceTab === "room" ? "mt-5" : "hidden"}>
       <StudioSection
         hideTitle
         title={vt(t, "vstudio.roomTitle")}
@@ -608,7 +680,7 @@ export function StudioVoiceClient() {
       </div>
 
       {/* Voice profile */}
-      <div className={section === "profile" ? "" : "hidden"}>
+      <div className={!home && section === "profile" ? "" : "hidden"}>
       <StudioSection
         title={t.studioVoiceProfileTitle}
         subtitle={t.studioVoiceProfileHint}
@@ -894,7 +966,7 @@ export function StudioVoiceClient() {
       </div>
 
       {/* Open jobs */}
-      <div className={section === "jobs" && jobsTab === "open" ? "mt-5" : "hidden"}>
+      <div className={!home && section === "jobs" && jobsTab === "open" ? "mt-5" : "hidden"}>
       <StudioSection hideTitle title={t.studioAudiobookOpenJobs} className="mt-0 !border-t-0 !pt-0">
         <div className="mb-4 flex flex-wrap gap-3">
           <label className="text-sm font-semibold text-ink/70 dark:text-white/70">
@@ -1066,7 +1138,7 @@ export function StudioVoiceClient() {
       </div>
 
       {/* My projects */}
-      <div className={section === "queue" ? "" : "hidden"}>
+      <div className={!home && section === "queue" ? "" : "hidden"}>
       <StudioSection title={t.studioAudiobookProjects} className="mt-0 !border-t-0 !pt-0">
         {projects === null ? (
           <LoadingCards count={2} />
@@ -1237,7 +1309,7 @@ export function StudioVoiceClient() {
       </div>
 
       {/* Writer side: post a job */}
-      <div className={section === "jobs" && jobsTab === "post" ? "mt-5" : "hidden"}>
+      <div className={!home && section === "jobs" && jobsTab === "post" ? "mt-5" : "hidden"}>
       <StudioSection
         hideTitle
         title={t.studioPostAudiobookJob}
@@ -1390,7 +1462,7 @@ export function StudioVoiceClient() {
       </div>
 
       {/* Writer side: my jobs + applicants */}
-      <div className={section === "jobs" && jobsTab === "mine" ? "mt-5" : "hidden"}>
+      <div className={!home && section === "jobs" && jobsTab === "mine" ? "mt-5" : "hidden"}>
       <StudioSection hideTitle title={t.studioMyAudiobookJobs} className="mt-0 !border-t-0 !pt-0">
         {myJobs === null ? (
           <LoadingCards count={2} />
@@ -1512,7 +1584,7 @@ export function StudioVoiceClient() {
           a Ruang Kerja sub-tab. */}
       <div
         className={
-          section === "workspace" && workspaceTab === "panel"
+          !home && section === "workspace" && workspaceTab === "panel"
             ? "mt-5"
             : "hidden"
         }
@@ -1520,20 +1592,18 @@ export function StudioVoiceClient() {
         <VoiceRolePanel className="mt-0 !border-t-0 !pt-0" />
       </div>
 
-      {/* Penghasilan: payout for voice earnings. */}
-      <div className={section === "earnings" ? "" : "hidden"}>
-        <h2 className="aks-section-title">
-          {L("Penghasilan", "Earnings")}
-        </h2>
-        <p className="aks-meta mt-1 max-w-2xl">
-          {L(
-            "Koin hasil proyek audiobook yang sudah cair bisa ditarik dari halaman Koin; rincian per peran ada di Ringkasan Studio.",
-            "Released coins from audiobook projects can be withdrawn from the Coins page; the per-role breakdown lives in the Studio summary.",
-          )}
-        </p>
-        <PayoutLinkCard />
+      {!home && section === "earnings" && (
+        <CreatorStats
+          category="voice_over"
+          roleLabelId="voice over"
+          roleLabelEn="Voice over"
+          totalEarnings={voiceEarnings ?? 0}
+          series={series}
+          offers={offers}
+          works={works}
+        />
+      )}
       </div>
-      </div>
-    </StudioShell>
+    </CreatorStudioFrame>
   );
 }

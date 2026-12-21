@@ -442,6 +442,49 @@ func scanCoverBid(row pgx.Row) (coverBid, error) {
 	return b, err
 }
 
+// myCoverBids: illustrator's own offers for Statistik Tawaran &
+// Penerimaan Job (status + novel + decision time).
+func (s *server) myCoverBids(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT b.id::text, b.job_id::text, b.price_coins, b.status,
+		       b.created_at, b.updated_at,
+		       n.id::text, n.slug, n.title, n.language, n.cover_url
+		  FROM cover_bids b
+		  JOIN cover_jobs j ON j.id = b.job_id
+		  JOIN novels n ON n.id = j.novel_id
+		 WHERE b.bidder_id = $1
+		 ORDER BY b.created_at DESC LIMIT 500`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	type offer struct {
+		ID         string        `json:"id"`
+		JobID      string        `json:"job_id"`
+		PriceCoins int           `json:"price_coins"`
+		Status     string        `json:"status"`
+		CreatedAt  time.Time     `json:"created_at"`
+		UpdatedAt  time.Time     `json:"updated_at"`
+		Novel      coverNovelRef `json:"novel"`
+	}
+	offers := []offer{}
+	for rows.Next() {
+		var o offer
+		if err := rows.Scan(&o.ID, &o.JobID, &o.PriceCoins, &o.Status, &o.CreatedAt, &o.UpdatedAt, &o.Novel.ID, &o.Novel.Slug, &o.Novel.Title, &o.Novel.Language, &o.Novel.CoverURL); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		offers = append(offers, o)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"offers": offers})
+}
+
 // getCoverJob: any authenticated user may view the job; bids are
 // private (writer sees all, a bidder only their own, everyone else an
 // empty list).

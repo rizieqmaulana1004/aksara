@@ -44,6 +44,8 @@ import {
   fetchCoverJob,
   fetchCoverPreviewBlobUrl,
   fetchEarningsBreakdown,
+  fetchEarningsSeries,
+  type EarningsSeries,
   fetchIllustratorProfile,
   fetchMyNovels,
   rejectCoverContract,
@@ -53,8 +55,18 @@ import {
   type StudioNovel,
 } from "@/lib/studio";
 import { IllustratorRolePanel, StudioSubTabs } from "./StudioRolePanels";
-import { StudioShell } from "./StudioShell";
-import { PayoutLinkCard } from "./PayoutPanel";
+import {
+  CreatorStats,
+  CreatorStudioFrame,
+  CreatorWorkActions,
+  CreatorWorkNav,
+  CreatorHeadline,
+  type CreatorTopTab,
+} from "./CreatorStudioFrame";
+import { fetchMyCoverOffers } from "@/lib/creatorOffersApi";
+import type { CreatorOffer, CreatorWork } from "@/lib/creatorStudio";
+import { fetchMyAchievements } from "@/lib/api";
+import type { MyAchievements } from "@/lib/achievements";
 import {
   resolveStudioSection,
   type StudioSectionKey,
@@ -80,7 +92,6 @@ import {
 import {
   EmptyState,
   LoadingCards,
-  StudioHeader,
   formatDate,
   inputClass,
   labelClass,
@@ -218,15 +229,21 @@ export function StudioIllustratorClient() {
   );
   const { user, loading: authLoading, refreshBalance } = useAuth();
   const [section, setSection] = useState<StudioSectionKey>("queue");
+  const [home, setHome] = useState(true);
+  const [offers, setOffers] = useState<CreatorOffer[]>([]);
+  const [series, setSeries] = useState<EarningsSeries | null>(null);
+  const [achievements, setAchievements] = useState<MyAchievements | null>(null);
   const [jobsTab, setJobsTab] = useState<"open" | "mine" | "ordered">("open");
 
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get("section");
     setSection(resolveStudioSection("illustrator", param));
+    if (param) setHome(false);
     if (param === "myjobs") setJobsTab("mine");
   }, []);
 
   function selectSection(next: StudioSectionKey) {
+    setHome(false);
     setSection(next);
     const url = new URL(window.location.href);
     url.searchParams.set("section", next);
@@ -277,8 +294,11 @@ export function StudioIllustratorClient() {
       fetchIllustratorContracts(),
       fetchEarningsBreakdown(),
       fetchMyNovels(),
+      fetchMyCoverOffers(),
+      fetchEarningsSeries(90),
+      fetchMyAchievements(),
     ]);
-    const [profile, open, mine, coverContracts, earnings, novels] = results;
+    const [profile, open, mine, coverContracts, earnings, novels, myOffers, earningsSeries, myAchievements] = results;
     const firstError = results
       .slice(0, 4)
       .find((r): r is PromiseRejectedResult => r.status === "rejected");
@@ -312,6 +332,9 @@ export function StudioIllustratorClient() {
     if (earnings.status === "fulfilled") {
       setIllustratorEarnings(earnings.value.byRole.illustrator);
     }
+    if (myOffers.status === "fulfilled") setOffers(myOffers.value);
+    if (earningsSeries.status === "fulfilled") setSeries(earningsSeries.value);
+    if (myAchievements.status === "fulfilled") setAchievements(myAchievements.value);
     if (novels.status === "fulfilled") {
       setMyNovels(novels.value);
       setMyNovelsError(false);
@@ -326,9 +349,7 @@ export function StudioIllustratorClient() {
     if (user) void load();
   }, [user, load]);
 
-  const header = (
-    <StudioHeader title={t.illTitle} subtitle={t.illSubtitle} />
-  );
+  const header = <CreatorHeadline title={t.illTitle} iconPath="M12 19l7-7 3 3-7 7-3-3zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5zM2 2l7.586 7.586" />;
 
   const myCommissions = useMemo(
     () =>
@@ -789,34 +810,83 @@ export function StudioIllustratorClient() {
     );
   }
 
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  const topTab: CreatorTopTab = home ? "home" : section === "earnings" ? "stats" : "work";
+  const goTopTab = (next: CreatorTopTab) => {
+    if (next === "home") { setHome(true); setSection("queue"); }
+    else if (next === "stats") selectSection("earnings");
+    else selectSection("queue");
+  };
+  const activeCommissions = myCommissions.filter((c) => c.status === "active" || c.status === "delivered");
+  const monthPrefix = new Intl.DateTimeFormat("en-CA", { timeZone: series?.timezone ?? "Asia/Jakarta", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+  const monthEarnings = series ? series.points.filter((pt) => pt.date.startsWith(monthPrefix)).reduce((sum, pt) => sum + (pt.byCategory.illustrator ?? 0), 0) : 0;
+  const gelar = achievements?.items.filter((i) => i.category === "ilustrator" && i.unlocked).sort((a, b) => b.tier - a.tier)[0];
+  const works: CreatorWork[] = myCommissions.map((c) => ({ novelId: c.novel.id, title: c.novel.title, status: c.status, earningsCoins: c.escrow.released, createdAt: c.createdAt }));
+  const workNav = topTab === "work" ? (
+    <>
+      <CreatorWorkActions
+        workIconPath="M12 19l7-7 3 3-7 7-3-3zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"
+        onNewJob={() => { setJobsTab("open"); selectSection("jobs"); }}
+        onWorkStudio={() => selectSection("workspace")}
+      />
+      <CreatorWorkNav
+        label={L("Bagian pekerjaan", "Job sections")}
+        items={[
+          { key: "queue", label: L("Antrean Cover", "Cover Queue"), badge: activeCommissions.length, active: section === "queue", onClick: () => selectSection("queue") },
+          { key: "workspace", label: L("Studio Kerja", "Work Studio"), active: section === "workspace", onClick: () => selectSection("workspace") },
+          { key: "jobs", label: L("Lowongan & Kontrak", "Jobs & Contracts"), active: section === "jobs", onClick: () => selectSection("jobs") },
+          { key: "profile", label: L("Profil & Portofolio", "Profile & Portfolio"), active: section === "profile", onClick: () => selectSection("profile") },
+        ]}
+      />
+    </>
+  ) : undefined;
+
   return (
-    <StudioShell
+    <CreatorStudioFrame
       title={t.illTitle}
-      subtitle={t.illSubtitle}
-      primaryAction={{
-        label: tx("istudio.navJobs"),
-        onClick: () => {
-          setJobsTab("open");
-          selectSection("jobs");
-        },
-      }}
-      secondaryAction={{
-        label: tx("istudio.navMyJobs"),
-        onClick: () => {
-          setJobsTab("mine");
-          selectSection("jobs");
-        },
-      }}
-      activeSection={section}
-      onSelectSection={selectSection}
-      sectionBadges={{ queue: myCommissions.length }}
+      iconPath="M12 19l7-7 3 3-7 7-3-3zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5zM2 2l7.586 7.586"
+      topTab={topTab}
+      onTopTab={goTopTab}
+      belowTabs={workNav}
     >
-      <p className="aks-meta max-w-2xl">{t.illEscrowNote}</p>
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
       <div className="mt-6 min-w-0">
-          {section === "queue" && (
+
+          {home && (
+            <section aria-label={L("Beranda", "Home")} className="aks-page-in">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-extrabold text-ink dark:text-white">{L(`Halo, ${user.displayName}`, `Hi, ${user.displayName}`)}</h2>
+                {gelar && <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{lang === "id" ? gelar.titleId : gelar.titleEn}</span>}
+              </div>
+              <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {[
+                  { label: L("Antrean cover", "Cover queue"), value: formatCount(activeCommissions.length, lang), hint: L("komisi berjalan", "active commissions"), onClick: () => selectSection("queue") },
+                  { label: L("Kontrak aktif", "Active contracts"), value: formatCount(activeCommissions.length, lang), hint: L("cover", "covers"), onClick: () => selectSection("queue") },
+                  { label: L("Pendapatan bulan ini", "Earnings this month"), value: formatCount(monthEarnings, lang), hint: t.coins, onClick: () => selectSection("earnings") },
+                  { label: L("Gelar", "Title"), value: gelar ? (lang === "id" ? gelar.titleId : gelar.titleEn) : "—", hint: gelar ? `${L("tingkat", "tier")} ${gelar.tier}` : L("belum ada", "none yet"), onClick: () => selectSection("profile") },
+                ].map((card) => (
+                  <button key={card.label} type="button" onClick={card.onClick} className="aks-card aks-card-pad-compact text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]">
+                    <span className="aks-stat-label block">{card.label}</span>
+                    <span className="aks-stat-num mt-1 block break-words">{card.value}</span>
+                    <span className="aks-meta mt-0.5 block">{card.hint}</span>
+                  </button>
+                ))}
+              </div>
+              {activeCommissions.length > 0 && (
+                <div className="aks-stagger aks-stagger-in mt-6 grid gap-3 md:grid-cols-2">
+                  {activeCommissions.slice(0, 4).map((c) => (
+                    <button key={c.id} type="button" onClick={() => selectSection("queue")} className="aks-card aks-card-pad text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]">
+                      <span className="block truncate font-reader text-[18px] font-bold text-ink dark:text-white">{c.novel.title}</span>
+                      <span className="aks-meta mt-2 block">{`${contractStatusLabel(t, c.status, lang)} · ${deadlineLine(c)}`}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+          {!home && section === "queue" && (
             <section aria-label={tx("istudio.queueTitle")}>
               <h2 className="aks-h2">
                 {tx("istudio.queueTitle")}
@@ -1384,43 +1454,18 @@ export function StudioIllustratorClient() {
             <IllustratorRolePanel className="mt-0 !border-t-0 !pt-0" />
           )}
 
-          {/* Penghasilan: illustrator earnings + payout, no longer
-              buried at the top of the queue. */}
-          {section === "earnings" && (
-            <section aria-label={tx("istudio.earningsTitle")}>
-              <h2 className="aks-h2">{tx("istudio.earningsTitle")}</h2>
-              {earningsSummary && (
-                <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3 border-y aks-divider py-4">
-                  <div>
-                    <dt className="aks-stat-label">
-                      {tx("istudio.earningsTitle")} · {tx("istudio.earningsTotal")}
-                    </dt>
-                    <dd className="aks-stat-num mt-1 text-ice-deep dark:text-ice-bright">
-                      {`${formatCount(illustratorEarnings ?? earningsSummary.releasedCoins, lang)} ${t.coins}`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="aks-stat-label">
-                      {tx("istudio.earningsHeld")}
-                    </dt>
-                    <dd className="aks-stat-num mt-1">
-                      {`${formatCount(earningsSummary.heldCoins, lang)} ${t.coins}`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="aks-stat-label">
-                      {tx("istudio.earningsActive")}
-                    </dt>
-                    <dd className="aks-stat-num mt-1">
-                      {formatCount(earningsSummary.activeCount, lang)}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-              <PayoutLinkCard />
-            </section>
+          {!home && section === "earnings" && (
+            <CreatorStats
+              category="illustrator"
+              roleLabelId="ilustrator"
+              roleLabelEn="Illustrator"
+              totalEarnings={illustratorEarnings ?? earningsSummary?.releasedCoins ?? 0}
+              series={series}
+              offers={offers}
+              works={works}
+            />
           )}
         </div>
-    </StudioShell>
+    </CreatorStudioFrame>
   );
 }

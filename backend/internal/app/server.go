@@ -619,6 +619,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/audiobook/projects/{id}/cancel", s.cancelAudiobookProject)
 			r.Post("/audiobook/jobs/{id}/applications/{appId}/accept",
 				s.acceptAudiobookApplication)
+			r.Get("/me/audiobook-applications", s.myAudiobookApplications)
 			r.Get("/me/audiobook-projects", s.myAudiobookProjects)
 			r.Post("/audiobook/projects/{id}/progress", s.audiobookProgress)
 			r.Post("/audiobook/projects/{id}/complete", s.completeAudiobookProject)
@@ -662,6 +663,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/cover-jobs/{id}/cancel", s.cancelCoverJob)
 			r.Post("/cover-jobs/{id}/bids/{bidId}/accept", s.acceptCoverBid)
 			r.Post("/cover-jobs/{id}/bids/{bidId}/withdraw", s.withdrawCoverBid)
+			r.Get("/me/cover-bids", s.myCoverBids)
 			r.Get("/me/cover-contracts", s.myCoverContracts)
 			r.Post("/cover-contracts/{id}/deliver", s.deliverCover)
 			r.Post("/cover-contracts/{id}/sketch", s.submitCoverSketch)
