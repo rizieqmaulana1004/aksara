@@ -61,8 +61,10 @@ test("grid base column cannot size to max-content (role-studio overflow)", () =>
     "shell content must shrink",
   );
   // Writer studio left StudioShell 2026-12-17 (Maulana: tab
-  // navbar Beranda|Karya|Statistik, no sidebar/drawer); the other
-  // role studios keep the shared shell.
+  // navbar Beranda|Karya|Statistik, no sidebar/drawer); Editor
+  // followed 2026-12-21 (Beranda|Naskah|Statistik, translator in
+  // the same file keeps StudioShell); voice/illustrator keep the
+  // shared shell.
   const writerHub = read("components/StudioHubClient.tsx");
   assert.ok(writerHub.includes("<WriterStudio"), "writer uses tab studio");
   for (const file of [

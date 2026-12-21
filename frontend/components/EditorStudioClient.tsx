@@ -15,7 +15,13 @@
 
 import { PendingLink } from "./PendingLink";
 import { SkeletonLines } from "@/components/LogoLoader";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { ApiError, fetchChapterContent, fetchNotifications } from "@/lib/api";
 import {
   buildQueue,
@@ -92,6 +98,7 @@ import {
   ErrorBox,
   LoginPrompt,
   StatusBadge,
+  UnderlineTabs,
   contractStatusLabel,
   contractStatusTone,
   languageName,
@@ -121,7 +128,7 @@ import {
   TranslatorRolePanel,
 } from "./StudioRolePanels";
 import { ManuscriptCheck } from "./ManuscriptCheck";
-import { StudioShell } from "./StudioShell";
+import { StudioShell, type StudioShellAction } from "./StudioShell";
 import { PayoutLinkCard } from "./PayoutPanel";
 import {
   resolveStudioSection,
@@ -154,6 +161,122 @@ function writeLocal(key: string, value: unknown): void {
 }
 
 const MAX_BODY_CHAPTERS = 40;
+
+
+type EditorTopTab = "home" | "manuscripts" | "stats";
+
+const EDITOR_TAB_ICONS = {
+  home: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M9.5 21v-6h5v6",
+  book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5",
+  chart: "M3 3v18h18M8 17V9M13 17V5M18 17v-7",
+};
+
+/** Headline tengah persis Studio Penulis (tanpa header besar +
+ *  tombol rame di kanan). */
+function EditorStudioHeadline({ title }: { title: string }) {
+  return (
+    <h1 className="flex items-center justify-center gap-2.5 text-center font-reader text-[30px] font-bold leading-tight text-ink dark:text-white sm:text-[34px]">
+      <span className="text-ice-calm dark:text-ice" aria-hidden="true">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-8 w-8"
+        >
+          <path d="m9 11-6 6v3h9l3-3" />
+          <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+        </svg>
+      </span>
+      {title}
+    </h1>
+  );
+}
+
+/**
+ * Kerangka Studio Editor = kerangka Studio Penulis (Rizieq,
+ * 2026-12-21): headline tengah + tab pill Beranda|Naskah|Statistik
+ * rata selebar halaman, tanpa sidebar kiri dobel dan tanpa header
+ * besar bertombol. Section lama (antrean/ruang kerja/pekerjaan/
+ * profil/penghasilan) tetap hidup di balik tiga tab itu — lihat
+ * pemetaan topTab di EditorStudioClient. Studio Penerjemah belum
+ * diminta berubah, jadi tetap memakai StudioShell lama.
+ */
+function EditorStudioFrame({
+  editor,
+  title,
+  topTab,
+  onTopTab,
+  belowTabs,
+  subtitle,
+  primaryAction,
+  secondaryAction,
+  activeSection,
+  onSelectSection,
+  sectionBadges,
+  navFooter,
+  children,
+}: {
+  editor: boolean;
+  title: string;
+  topTab: EditorTopTab;
+  onTopTab: (tab: EditorTopTab) => void;
+  belowTabs?: ReactNode;
+  subtitle?: string;
+  primaryAction?: StudioShellAction;
+  secondaryAction?: StudioShellAction;
+  activeSection: StudioSectionKey;
+  onSelectSection: (section: StudioSectionKey) => void;
+  sectionBadges?: Partial<Record<StudioSectionKey, number>>;
+  navFooter?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t, lang } = useI18n();
+  if (!editor) {
+    return (
+      <StudioShell
+        title={title}
+        subtitle={subtitle}
+        primaryAction={primaryAction}
+        secondaryAction={secondaryAction}
+        activeSection={activeSection}
+        onSelectSection={onSelectSection}
+        sectionBadges={sectionBadges}
+        navFooter={navFooter}
+      >
+        {children}
+      </StudioShell>
+    );
+  }
+  return (
+    <div className="mx-auto w-full max-w-[880px] min-w-0 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:max-w-[1200px] lg:px-0 lg:pb-16">
+      <EditorStudioHeadline title={title} />
+      <div className="mt-5">
+        <UnderlineTabs
+          idPrefix="editor"
+          label={title}
+          fullWidth
+          variant="pill"
+          tabs={[
+            { key: "home", label: t.wr2TabHome, icon: EDITOR_TAB_ICONS.home },
+            {
+              key: "manuscripts",
+              label: lang === "id" ? "Naskah" : "Manuscripts",
+              icon: EDITOR_TAB_ICONS.book,
+            },
+            { key: "stats", label: t.wr2TabStats, icon: EDITOR_TAB_ICONS.chart },
+          ]}
+          active={topTab}
+          onChange={onTopTab}
+        />
+      </div>
+      {belowTabs}
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
 
 export function EditorStudioClient({
   roleFilter = "all",
@@ -786,10 +909,17 @@ export function EditorStudioClient({
     roleFilter === "translator"
       ? L("Studio Penerjemah", "Translator Studio")
       : L("Studio Editor", "Editor Studio");
+  const editorFrame = roleFilter !== "translator";
   if (authLoading) {
     return (
       <div className={studioPageClass}>
-        <StudioHeader title={studioTitle} />
+        {editorFrame ? (
+          <div className="pt-6 sm:pt-8">
+            <EditorStudioHeadline title={studioTitle} />
+          </div>
+        ) : (
+          <StudioHeader title={studioTitle} />
+        )}
         <LoadingCards />
       </div>
     );
@@ -797,7 +927,13 @@ export function EditorStudioClient({
   if (!user) {
     return (
       <div className={studioPageClass}>
-        <StudioHeader title={studioTitle} />
+        {editorFrame ? (
+          <div className="pt-6 sm:pt-8">
+            <EditorStudioHeadline title={studioTitle} />
+          </div>
+        ) : (
+          <StudioHeader title={studioTitle} />
+        )}
         <LoginPrompt
           next={roleFilter === "translator" ? "/studio/translator" : "/studio/editor"}
         />
@@ -940,9 +1076,133 @@ export function EditorStudioClient({
     return parts.join(" · ");
   };
 
+  // Tiga tab atas ala Studio Penulis memetakan section lama:
+  // Beranda = antrean/home, Naskah = antrean+naskah+ruang kerja+
+  // pekerjaan+profil, Statistik = penghasilan (statistik waktu /
+  // analisis karya). Deep link ?section= lama tetap mendarat benar.
+  const topTab: EditorTopTab =
+    section === "earnings"
+      ? "stats"
+      : section === "queue" && effectiveQueueTab === "home"
+        ? "home"
+        : "manuscripts";
+  const goTopTab = (next: EditorTopTab) => {
+    if (next === "home") {
+      setSection("queue");
+      setQueueTab("home");
+    } else if (next === "stats") {
+      setSection("earnings");
+    } else {
+      setSection("queue");
+      setQueueTab("books");
+    }
+  };
+  // Navigasi kedua di tab Naskah: semua tujuan lama tetap
+  // kejangkau tanpa sidebar dobel.
+  const manuscriptsNav =
+    editorFrame && topTab === "manuscripts" ? (
+      <nav
+        aria-label={L("Bagian naskah", "Manuscript sections")}
+        className="aks-no-scrollbar aks-page-in mt-4 flex gap-2 overflow-x-auto overflow-y-hidden pb-1"
+      >
+        {(
+          [
+            {
+              key: "books",
+              id: "editor-queue-tab-books",
+              label: L("Naskah", "Manuscripts"),
+              active: section === "queue" && effectiveQueueTab === "books",
+              onClick: () => {
+                setSection("queue");
+                setQueueTab("books");
+              },
+            },
+            {
+              key: "queue",
+              id: "editor-queue-tab-queue",
+              label: t["estudio.navQueue"],
+              badge: stats?.pending ?? 0,
+              active: section === "queue" && effectiveQueueTab === "queue",
+              onClick: () => {
+                setSection("queue");
+                setQueueTab("queue");
+              },
+            },
+            ...(awaiting.length > 0
+              ? [
+                  {
+                    key: "awaiting",
+                    id: "editor-queue-tab-awaiting",
+                    label: L("Menunggu Tinjauan", "Awaiting Review"),
+                    active:
+                      section === "queue" && effectiveQueueTab === "awaiting",
+                    onClick: () => {
+                      setSection("queue");
+                      setQueueTab("awaiting");
+                    },
+                  },
+                ]
+              : []),
+            {
+              key: "workspace",
+              id: "editor-nav-workspace",
+              label: L("Ruang Kerja", "Workspace"),
+              active: section === "workspace",
+              onClick: () => setSection("workspace"),
+            },
+            {
+              key: "jobs",
+              id: "editor-nav-jobs",
+              label: L("Pekerjaan", "Jobs"),
+              active: section === "jobs",
+              onClick: () => setSection("jobs"),
+            },
+            {
+              key: "profile",
+              id: "editor-nav-profile",
+              label: L("Profil & Portofolio", "Profile & Portfolio"),
+              active: section === "profile",
+              onClick: () => setSection("profile"),
+            },
+          ] as {
+            key: string;
+            id: string;
+            label: string;
+            badge?: number;
+            active: boolean;
+            onClick: () => void;
+          }[]
+        ).map((item) => (
+          <button
+            key={item.key}
+            id={item.id}
+            type="button"
+            aria-current={item.active ? "page" : undefined}
+            onClick={item.onClick}
+            className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm transition ${
+              item.active
+                ? "border-ice-calm/50 bg-ice-soft font-bold text-ice-deep dark:border-ice/40 dark:bg-ice/15 dark:text-ice-bright"
+                : "border-ink/10 font-semibold text-ink/60 hover:bg-ink/[0.04] hover:text-ink dark:border-white/10 dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            }`}
+          >
+            {item.label}
+            {item.badge ? (
+              <span className="aks-badge bg-ice-calm px-1.5 text-white dark:bg-ice dark:text-graphite">
+                {formatCount(item.badge, lang)}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </nav>
+    ) : undefined;
+
   return (
     <>
-    <StudioShell
+    <EditorStudioFrame
+      editor={editorFrame}
+      topTab={topTab}
+      onTopTab={goTopTab}
+      belowTabs={manuscriptsNav}
       title={studioTitle}
       subtitle={
         roleFilter === "translator"
@@ -1131,6 +1391,7 @@ export function EditorStudioClient({
 
           </div>
           <div className={section === "queue" ? "" : "hidden"}>
+            {roleFilter === "translator" && (
             <StudioSubTabs
               idPrefix="editor-queue"
               label={t["estudio.navQueue"]}
@@ -1152,8 +1413,9 @@ export function EditorStudioClient({
               active={effectiveQueueTab}
               onChange={setQueueTab}
             />
+            )}
             {roleFilter !== "translator" && (
-            <StudioTabPanel idPrefix="editor-queue" tabKey="home" active={effectiveQueueTab}>
+            <StudioTabPanel idPrefix="editor" tabKey="home" active={effectiveQueueTab}>
               <div className="aks-page-in mt-5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-xl font-extrabold text-ink dark:text-white">
@@ -1171,42 +1433,76 @@ export function EditorStudioClient({
                 </p>
                 <div className="aks-stagger aks-stagger-in mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
                   {[
-                    [L("Antrean naskah", "Manuscript queue"), formatCount(queueItems.length, lang), L("bab kontrak", "contract chapters")],
-                    [L("Kontrak aktif", "Active contracts"), formatCount(activeContracts.length, lang), L("naskah", "manuscripts")],
-                    [L("Saran diterima / ditolak", "Accepted / rejected"), `${homeStats.accepted} / ${homeStats.rejected}`, acceptanceRate === null ? L("belum ada keputusan", "no decisions yet") : `${acceptanceRate}% ${L("diterima", "accepted")}`],
-                    [L("Pendapatan bulan ini", "Earnings this month"), `${formatCount(monthEarnings ?? 0, lang)}`, t.coins],
-                  ].map(([label, value, hint]) => (
-                    <div key={label} className="aks-card aks-card-pad-compact">
-                      <p className="aks-stat-label">{label}</p>
-                      <p className="aks-stat-num mt-1">{value}</p>
-                      <p className="aks-meta mt-0.5">{hint}</p>
-                    </div>
+                    {
+                      label: L("Antrean naskah", "Manuscript queue"),
+                      value: formatCount(queueItems.length, lang),
+                      hint: L("bab kontrak", "contract chapters"),
+                      onClick: () => setQueueTab("queue"),
+                    },
+                    {
+                      label: L("Kontrak aktif", "Active contracts"),
+                      value: formatCount(activeContracts.length, lang),
+                      hint: L("naskah", "manuscripts"),
+                      onClick: () => setQueueTab("books"),
+                    },
+                    {
+                      label: L("Saran diterima / ditolak", "Accepted / rejected"),
+                      value: `${homeStats.accepted} / ${homeStats.rejected}`,
+                      hint:
+                        acceptanceRate === null
+                          ? L("belum ada keputusan", "no decisions yet")
+                          : `${acceptanceRate}% ${L("diterima", "accepted")}`,
+                      onClick: () => {
+                        setSection("earnings");
+                        setEarningsTab("analisis");
+                      },
+                    },
+                    {
+                      label: L("Pendapatan bulan ini", "Earnings this month"),
+                      value: formatCount(monthEarnings ?? 0, lang),
+                      hint: t.coins,
+                      onClick: () => {
+                        setSection("earnings");
+                        setEarningsTab("statistik");
+                      },
+                    },
+                  ].map((card) => (
+                    <button
+                      key={card.label}
+                      type="button"
+                      onClick={card.onClick}
+                      className="aks-card aks-card-pad-compact text-left transition hover:border-ice-calm/70 hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:hover:bg-white/[0.04]"
+                    >
+                      <span className="aks-stat-label block">{card.label}</span>
+                      <span className="aks-stat-num mt-1 block">{card.value}</span>
+                      <span className="aks-meta mt-0.5 block">{card.hint}</span>
+                    </button>
                   ))}
                 </div>
                 {awaitingChapters.length > 0 && (
-                  <p className="aks-meta mt-4 font-semibold">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQueueTab(awaiting.length > 0 ? "awaiting" : "queue")
+                    }
+                    className="aks-meta mt-4 block min-h-[44px] text-left font-semibold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+                  >
                     {L(
                       `${awaitingChapters.length} bab menunggu keputusan penulis atas saranmu.`,
                       `${awaitingChapters.length} chapter(s) awaiting the writer's decision on your suggestions.`,
                     )}
-                  </p>
+                  </button>
                 )}
                 <div className="mt-5 flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setQueueTab("queue")} className={primaryButtonClass}>
-                    {L("Buka Antrean", "Open Queue")}
-                  </button>
-                  <button type="button" onClick={() => setQueueTab("books")} className={secondaryButtonClass}>
+                  <button type="button" onClick={() => setQueueTab("books")} className={`${primaryButtonClass} min-h-[48px] flex-1 justify-center rounded-full sm:flex-none sm:px-8`}>
                     {L("Naskah Kontrak", "Contracted Manuscripts")}
                   </button>
-                  <button type="button" onClick={() => setSection("jobs")} className={secondaryButtonClass}>
+                  <button type="button" onClick={() => setSection("jobs")} className={`${secondaryButtonClass} min-h-[48px] flex-1 justify-center rounded-full sm:flex-none sm:px-8`}>
                     {L("Pekerjaan", "Jobs")}
                   </button>
-                  <PendingLink href="/contracts" className={secondaryButtonClass}>
+                  <PendingLink href="/contracts" className={`${secondaryButtonClass} min-h-[48px] flex-1 justify-center rounded-full sm:flex-none sm:px-8`}>
                     {L("Kontrak", "Contracts")}
                   </PendingLink>
-                  <button type="button" onClick={() => setSection("earnings")} className={secondaryButtonClass}>
-                    {L("Statistik & Pendapatan", "Statistics & Earnings")}
-                  </button>
                 </div>
                 {activeContracts.length > 0 && (
                   <div className="aks-stagger aks-stagger-in mt-6 grid gap-3 md:grid-cols-2">
@@ -2256,7 +2552,7 @@ export function EditorStudioClient({
           )}
         </>
       )}
-    </StudioShell>
+    </EditorStudioFrame>
 
       {/* Suggestion mode overlay — same UI for editor/translator */}
       {openChapter && (

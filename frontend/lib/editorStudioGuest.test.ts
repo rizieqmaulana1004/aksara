@@ -2,7 +2,9 @@
 // kontrak aktif/hasil saran/pendapatan bulan ini, Naskah, Statistik
 // berdasarkan waktu, Analisis berdasarkan karya, Pekerjaan/Kontrak;
 // editor cuma lihat + sarankan ubah/komentar, server menolak
-// autosave langsung.
+// autosave langsung. Kerangka disamakan Studio Penulis
+// (2026-12-21): tab pill Beranda|Naskah|Statistik rata halaman,
+// tanpa sidebar dobel/header besar bertombol.
 // Run: node --test lib/editorStudioGuest.test.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -54,4 +56,44 @@ test("guest editor cannot autosave directly, server enforced", () => {
   assert.ok(writeEditor.includes('"guest"'), "writing editor guest guard");
   assert.ok(writeEditor.includes("Mode tamu editor"));
   assert.ok(studio.includes("Tidak bisa edit langsung, terbit, atau ubah harga"));
+});
+
+test("kerangka editor = penulis: tab pill rata halaman, tanpa sidebar/header rame", () => {
+  assert.ok(studio.includes("EditorStudioFrame"), "editor frame component");
+  assert.ok(studio.includes('editorFrame = roleFilter !== "translator"'));
+  assert.ok(studio.includes("<UnderlineTabs"), "pill tabs like writer");
+  assert.ok(studio.includes("fullWidth"), "tabs rata selebar halaman");
+  assert.ok(studio.includes('variant="pill"'), "pill variant");
+  assert.ok(studio.includes("t.wr2TabHome"), "Beranda tab");
+  assert.ok(studio.includes('"Naskah"'), "Naskah tab");
+  assert.ok(studio.includes("t.wr2TabStats"), "Statistik tab");
+  assert.ok(
+    studio.includes("lg:max-w-[1200px]"),
+    "same content column as writer studio",
+  );
+  // Header besar + tombol rame hanya hidup di shell Penerjemah.
+  assert.ok(studio.includes("if (!editor)"), "translator keeps old shell");
+  assert.ok(
+    !studio.includes('label: L("Buka Antrean"'),
+    "rame button row trimmed",
+  );
+});
+
+test("section lama tetap kejangkau dari tiga tab", () => {
+  for (const dest of [
+    'setQueueTab("queue")',
+    'setQueueTab("books")',
+    'setQueueTab("awaiting")',
+    'setSection("workspace")',
+    'setSection("jobs")',
+    'setSection("profile")',
+    'setSection("earnings")',
+    'setEarningsTab("analisis")',
+    'setEarningsTab("statistik")',
+  ]) {
+    assert.ok(studio.includes(dest), `reachable: ${dest}`);
+  }
+  assert.ok(studio.includes("manuscriptsNav"), "nav kedua tab Naskah");
+  assert.ok(studio.includes("Profil & Portofolio"), "profile reachable");
+  assert.ok(studio.includes("Ruang Kerja"), "workspace reachable");
 });
