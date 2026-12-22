@@ -311,12 +311,15 @@ test("marketplace public catalogue; gift hidden on own novel; ID labels", () => 
   }
 });
 
-test("editor queue card + translator panes + voice upload preview (HP 390)", () => {
-  // Editor queue: title owns full phone width, actions in own row.
+test("editor queue table + translator panes + voice upload preview (HP 390)", () => {
+  // Editor queue: compact table, row click opens review, no stacked
+  // Buku/Selesai/Buka buttons (Rizieq, 2026-12-22).
   const queue = read("components/EditorQueue.tsx");
-  assert.ok(queue.includes("flex flex-col gap-3 py-3 sm:flex-row"));
-  assert.ok(queue.includes("line-clamp-2 break-words"));
-  assert.ok(queue.includes("grid w-full grid-cols-2 gap-2 sm:flex"));
+  assert.ok(queue.includes("<table"));
+  assert.ok(queue.includes("table-fixed"));
+  assert.ok(queue.includes("onClick={open}"));
+  assert.ok(!queue.includes('t["estudio.queueBook"]'));
+  assert.ok(!queue.includes('t["estudio.queueOpen"]'));
   // Submitted working copy stays honest (no flip back to unsent).
   const workspace = read("components/EditorWorkspace.tsx");
   assert.ok(workspace.includes("unsentChangedParagraphs"));
