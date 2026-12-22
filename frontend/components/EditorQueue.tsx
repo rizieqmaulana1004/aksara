@@ -46,18 +46,20 @@ export function EditorQueue({
     );
   }
 
+  // Status ringkas satu badge: label panjang bikin baris HP tinggi
+  // (Rizieq, 2026-12-22: "masih kepanjangan").
   const stateLabel = (item: QueueItem): string => {
     switch (item.state) {
       case "revision":
-        return t["estudio.stateRevision"];
+        return L("Revisi", "Revision");
       case "delivered":
-        return t["estudio.stateDelivered"];
+        return L("Terkirim", "Sent");
       case "accepted":
-        return t["estudio.stateAccepted"];
+        return L("Diterima", "Accepted");
       case "pending-suggestions":
-        return t["estudio.statePending"];
+        return `${L("Saran", "Sugg.")} ${item.chapter.pendingSuggestions}`;
       default:
-        return t["estudio.stateOpen"];
+        return L("Baru", "New");
     }
   };
 
@@ -81,11 +83,12 @@ export function EditorQueue({
       <div className="aks-page-in overflow-hidden rounded-2xl border aks-divider bg-white/60 backdrop-blur dark:bg-white/[0.03]">
         <table className="w-full table-fixed border-collapse text-left">
           <thead>
-            <tr className="border-b aks-divider text-[11px] font-bold uppercase tracking-wide text-ink/50 dark:text-white/50">
-              <th scope="col" className="w-[42%] px-3 py-2.5 sm:px-4">{L("Bab", "Chapter")}</th>
-              <th scope="col" className="w-[25%] px-2 py-2.5">{L("Status", "Status")}</th>
-              <th scope="col" className="w-[21%] px-2 py-2.5">{L("Tenggat", "Deadline")}</th>
-              <th scope="col" className="w-[12%] px-3 py-2.5 text-right sm:px-4">{L("Revisi", "Rev.")}</th>
+            <tr className="border-b aks-divider text-[10px] font-bold uppercase tracking-wide text-ink/50 dark:text-white/50">
+              <th scope="col" className="w-[46%] px-3 py-2 sm:px-4">{L("Bab", "Chapter")}</th>
+              <th scope="col" className="w-[23%] px-1.5 py-2">{L("Status", "Status")}</th>
+              <th scope="col" className="w-[16%] px-1.5 py-2">{L("Tenggat", "Due")}</th>
+              <th scope="col" className="w-[8%] px-1 py-2 text-right">{L("Rev.", "Rev.")}</th>
+              <th scope="col" className="w-[7%] px-2 py-2"><span className="sr-only">{L("Selesai", "Done")}</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
@@ -100,6 +103,12 @@ export function EditorQueue({
               const open = () => {
                 if (!opening) onOpen(item.book, item.chapter);
               };
+              const doneLabel =
+                reviewStatus === "submitted"
+                  ? L("Menunggu penulis", "Awaiting writer")
+                  : reviewStatus === "revision"
+                    ? L("Kirim ulang", "Resubmit")
+                    : L("Selesai", "Done");
               return (
                 <tr
                   key={`${item.book.contractId}-${item.chapter.id}`}
@@ -112,17 +121,15 @@ export function EditorQueue({
                       open();
                     }
                   }}
-                  className="cursor-pointer align-top transition-colors duration-200 hover:bg-ice-soft/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice dark:hover:bg-white/[0.05]"
+                  className="cursor-pointer transition-colors duration-200 hover:bg-ice-soft/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice dark:hover:bg-white/[0.05]"
                 >
-                  <td className="min-w-0 px-3 py-3 sm:px-4">
-                    <p className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-ink dark:text-white sm:text-sm">
+                  <td className="min-w-0 px-3 py-2 sm:px-4">
+                    <p className="truncate text-[13px] font-semibold leading-5 text-ink dark:text-white">
                       {item.chapter.number}. {item.chapter.title || L("Bab kontrak", "Contract chapter")}
-                    </p>
-                    <p className="mt-0.5 line-clamp-1 break-words text-[11px] leading-snug text-ink/55 dark:text-white/55">
-                      {novelTitle}
+                      <span className="font-normal text-ink/45 dark:text-white/45"> · {novelTitle}</span>
                     </p>
                     {item.state === "revision" && item.milestone && (
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-danger dark:text-danger-bright" role="note">
+                      <p className="truncate text-[11px] leading-4 text-danger dark:text-danger-bright" role="note">
                         {item.milestone.rejectCategory
                           ? `[${rejectCategoryLabel(t, item.milestone.rejectCategory)}] `
                           : ""}
@@ -130,24 +137,37 @@ export function EditorQueue({
                       </p>
                     )}
                   </td>
-                  <td className="min-w-0 px-2 py-3">
-                    <p
-                      className={`break-words text-[12px] font-semibold leading-snug sm:text-[13px] ${
+                  <td className="min-w-0 px-1.5 py-2">
+                    <span
+                      className={`inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-[11px] font-bold leading-4 ${
                         item.state === "revision"
-                          ? "text-danger dark:text-danger-bright"
-                          : "text-ice-deep dark:text-ice-bright"
+                          ? "bg-danger-soft text-danger dark:bg-danger/15 dark:text-danger-bright"
+                          : item.state === "accepted"
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
+                            : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright"
                       }`}
                     >
-                      {opening ? t["estudio.opening"] : stateLabel(item)}
-                    </p>
-                    {item.chapter.pendingSuggestions > 0 && (
-                      <p className="mt-0.5 text-[11px] leading-snug text-ink/55 dark:text-white/55">
-                        {item.chapter.pendingSuggestions} {t["estudio.pendingSuggestions"]}
-                      </p>
-                    )}
+                      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
+                      <span className="truncate">{opening ? t["estudio.opening"] : stateLabel(item)}</span>
+                    </span>
+                  </td>
+                  <td className="min-w-0 px-1.5 py-2">
+                    <span
+                      title={item.deadlineAt ? (item.overdue ? t["estudio.overdue"] : item.dueInDays !== null && item.dueInDays > 0 ? `${item.dueInDays} ${t["estudio.daysLeft"]}` : L("hari ini", "today")) : undefined}
+                      className={`whitespace-nowrap text-[12px] font-semibold leading-5 ${item.overdue ? "text-danger dark:text-danger-bright" : "text-ink dark:text-white"}`}
+                    >
+                      {shortDate(item.deadlineAt)}{item.overdue ? " !" : ""}
+                    </span>
+                  </td>
+                  <td className="px-1 py-2 text-right text-[12px] font-semibold tabular-nums text-ink dark:text-white">
+                    {item.book.revisionsUsed}/{item.book.revisionsIncluded}
+                  </td>
+                  <td className="px-2 py-2 text-right">
                     {item.book.role === "editor" && reviewStatus !== "accepted" && (
                       <button
                         type="button"
+                        aria-label={`${doneLabel}: ${item.chapter.number}. ${item.chapter.title}`}
+                        title={doneLabel}
                         disabled={handoverBusy === handoverKey || reviewStatus === "submitted"}
                         onClick={async (event) => {
                           event.stopPropagation();
@@ -163,36 +183,19 @@ export function EditorQueue({
                             setHandoverBusy(null);
                           }
                         }}
-                        className="mt-1.5 rounded-full border border-ice/40 px-2.5 py-1 text-[11px] font-bold leading-none text-ice-deep transition hover:bg-ice-soft disabled:cursor-default disabled:opacity-60 dark:text-ice-bright dark:hover:bg-white/10"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-ice/40 text-ice-deep transition hover:bg-ice-soft disabled:cursor-default disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10"
                       >
-                        {handoverBusy === handoverKey
-                          ? t.submitting
-                          : reviewStatus === "submitted"
-                            ? L("Menunggu penulis", "Awaiting writer")
-                            : reviewStatus === "revision"
-                              ? L("Kirim ulang", "Resubmit")
-                              : L("Selesai", "Done")}
+                        {handoverBusy === handoverKey ? (
+                          <span aria-hidden="true" className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        ) : reviewStatus === "submitted" ? (
+                          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                        ) : reviewStatus === "revision" ? (
+                          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.3" /><path d="M21 3v6h-6" /></svg>
+                        ) : (
+                          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12.5 9.5 18 20 6.5" /></svg>
+                        )}
                       </button>
                     )}
-                  </td>
-                  <td className="min-w-0 px-2 py-3">
-                    <p className={`whitespace-nowrap text-[12px] font-semibold leading-snug sm:text-[13px] ${item.overdue ? "text-danger dark:text-danger-bright" : "text-ink dark:text-white"}`}>
-                      {shortDate(item.deadlineAt)}
-                    </p>
-                    {item.deadlineAt && (
-                      <p className={`mt-0.5 break-words text-[11px] leading-snug ${item.overdue ? "font-semibold text-danger dark:text-danger-bright" : "text-ink/55 dark:text-white/55"}`}>
-                        {item.overdue
-                          ? t["estudio.overdue"]
-                          : item.dueInDays === 0
-                            ? L("hari ini", "today")
-                            : item.dueInDays !== null && item.dueInDays > 0
-                              ? `${item.dueInDays} ${t["estudio.daysLeft"]}`
-                              : ""}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-3 py-3 text-right text-[12px] font-semibold tabular-nums text-ink dark:text-white sm:px-4 sm:text-[13px]">
-                    {item.book.revisionsUsed}/{item.book.revisionsIncluded}
                   </td>
                 </tr>
               );

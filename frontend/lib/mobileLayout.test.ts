@@ -320,6 +320,13 @@ test("editor queue table + translator panes + voice upload preview (HP 390)", ()
   assert.ok(queue.includes("onClick={open}"));
   assert.ok(!queue.includes('t["estudio.queueBook"]'));
   assert.ok(!queue.includes('t["estudio.queueOpen"]'));
+  // Rows stay one short line (Rizieq, 2026-12-22: "masih
+  // kepanjangan"): title truncates, status is a short badge,
+  // deadline is date-only, Selesai is a small icon button.
+  assert.ok(queue.includes('className="truncate text-[13px]'));
+  assert.ok(queue.includes('L("Baru", "New")'));
+  assert.ok(!queue.includes('t["estudio.stateOpen"]'));
+  assert.ok(queue.includes("h-7 w-7 items-center justify-center rounded-full"));
   // Submitted working copy stays honest (no flip back to unsent).
   const workspace = read("components/EditorWorkspace.tsx");
   assert.ok(workspace.includes("unsentChangedParagraphs"));
