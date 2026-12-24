@@ -163,13 +163,13 @@ function UsersAdmin() {
   }
 
   async function changeRole(target: AdminUser, role: AssignableRole) {
-    if (role === target.role) return;
+    if (role === target.storedRole) return;
     const confirmed = await confirm(
       t.adminConfirmRoleChange
         .replace("{name}", target.displayName)
         .replace("{role}", classificationLabel(t, role === "author" ? "creator" : role)),
     );
-    if (!confirmed) return; // controlled select snaps back to target.role
+    if (!confirmed) return; // controlled select snaps back to target.storedRole
     setBusyId(target.id);
     setActionError(null);
     setNotice(null);
@@ -533,7 +533,7 @@ function UsersAdmin() {
             <tbody>
               {users.slice(0, userPages.visible).map((target) => {
                 const isSelf = me !== null && target.id === me.id;
-                const isSuperAdmin = target.role === "super_admin";
+                const isSuperAdmin = target.storedRole === "super_admin";
                 const locked = isSelf || isSuperAdmin;
                 return (
                   <tr key={target.id}>
@@ -629,7 +629,7 @@ function UsersAdmin() {
                           <select
                             aria-label={`${t.adminChangeRole}: ${target.displayName}`}
                             className="h-[44px] min-w-0 shrink rounded-lg border border-ink/15 bg-white pl-2.5 pr-8 text-[13px] font-semibold text-ink transition hover:border-ink/35 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
-                            value={target.role}
+                            value={target.storedRole}
                             disabled={busyId === target.id}
                             onChange={(e) =>
                               void changeRole(target, e.target.value as AssignableRole)

@@ -373,7 +373,7 @@ func (s *server) uploadAudioDelivery(w http.ResponseWriter, r *http.Request) {
 		  updated_at = now()
 		 WHERE id = $1`, p.ID)
 	s.notify(r.Context(), p.Writer.ID, u.ID, "audio_delivered", "audiobook",
-		"/studio/voice", map[string]any{
+		"/studio/writer?tab=offers&part=audio&project="+p.ID, map[string]any{
 			"actor_name": u.DisplayName, "novel_title": p.Novel.Title,
 			"chapter_number": chapterNumber,
 		})

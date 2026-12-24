@@ -166,6 +166,30 @@ func (s *server) putWorkerProfile(w http.ResponseWriter, r *http.Request) {
 	if body.Samples == nil {
 		samplesRaw = []byte("[]")
 	}
+	// Profil kosong tidak mengaktifkan capability (audit Area C):
+	// save pertama wajib judul + isi pendukung.
+	hasSample := false
+	for _, sample := range body.Samples {
+		if strings.TrimSpace(sample.Before) != "" ||
+			strings.TrimSpace(sample.After) != "" {
+			hasSample = true
+		}
+	}
+	if body.Headline == "" || (body.Specialties == "" &&
+		body.Languages == "" && !hasSample && len(packages) == 0) {
+		var exists bool
+		if err := s.pool.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM worker_profiles
+			  WHERE user_id = $1 AND capability = $2)`,
+			u.ID, capability).Scan(&exists); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if !exists {
+			writeError(w, http.StatusBadRequest, "empty_profile")
+			return
+		}
+	}
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		s.serverError(w, err)

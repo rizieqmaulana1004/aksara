@@ -11,6 +11,8 @@ import {
   DEFAULT_HOME_SECTIONS,
   fetchSectionNovels,
 } from "@/lib/homeSectionFetch";
+import { localizeHref } from "@/lib/locale";
+import { serverLanguage } from "@/lib/pageTitle";
 import {
   browseFiltersToHref,
   hasBrowseParams,
@@ -35,7 +37,12 @@ export default async function HomePage({
 }) {
   const params = await searchParams;
   if (hasBrowseParams(params)) {
-    redirect(browseFiltersToHref(parseBrowseFilters(params)));
+    redirect(
+      localizeHref(
+        browseFiltersToHref(parseBrowseFilters(params)),
+        await serverLanguage(),
+      ),
+    );
   }
   const [feed, catalog, completed, topRated, recentlyUpdated, tags, hero, sections] =
     await Promise.all([

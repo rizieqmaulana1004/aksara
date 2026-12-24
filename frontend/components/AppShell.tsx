@@ -27,7 +27,7 @@
 //   menu instead.
 //   Flat ice blue / graphite, no gradients.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { profileHref } from "@/lib/profileHref";
 import {
   usePathname, useRouter } from "next/navigation";
@@ -45,14 +45,21 @@ import { ChatBadgeLink } from "@/components/ChatBadgeLink";
 import { LegalLinks } from "@/components/LegalPage";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { PendingLink } from "@/components/PendingLink";
-import { API_URL, isAdminRole, resolveCoverUrl } from "@/lib/api";
+import { API_URL, fetchMe, isAdminRole, resolveCoverUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { shouldShowMobileBottomNav } from "@/lib/mobileNav";
 import { routeGuardAction } from "@/lib/staffGuard";
+import {
+  studioGateCacheFresh,
+  studioGateDecision,
+  studioRouteRequirement,
+  type StudioGateCacheEntry,
+} from "@/lib/studioGate";
 import { isWritingEditorPath } from "@/lib/studioShell";
 import { formatCompactCount } from "@/lib/compactCount";
 import { useI18n } from "@/lib/i18n";
-import { internalPathForStudioHost } from "@/lib/studioHost";
+import { stripLocalePrefix } from "@/lib/locale";
+import { internalPathnameForHost } from "@/lib/studioHost";
 import { useStudioHost } from "@/components/useStudioHost";
 
 /* ---------- flat stroke icons (18-20px, 1.75 stroke, currentColor) ---------- */
@@ -154,7 +161,7 @@ interface NavItem {
 function useNavItems(): NavItem[] {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  const pathname = usePathname();
+  const pathname = stripLocalePrefix(usePathname() ?? "/");
   const { onStudioHost, rootHref } = useStudioHost();
   // Staff console (Batch D): admin/super_admin accounts get the
   // console surface only — the ordinary reader/writer sidebar
@@ -281,6 +288,40 @@ function CoinMark() {
   );
 }
 
+/* Uploaded avatar wherever the shell shows the account (audit
+   2026-12-24: the shell always rendered the initial even after an
+   upload). Falls back to the initial when there is no avatar or
+   the image fails to load. */
+function ShellAvatar({
+  displayName,
+  avatarUrl,
+  className,
+}: {
+  displayName: string;
+  avatarUrl?: string | null;
+  className: string;
+}) {
+  const src = resolveCoverUrl(avatarUrl);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}
+    >
+      {displayName.trim().charAt(0).toUpperCase() || "A"}
+      {src && failedSrc !== src && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt=""
+          onError={() => setFailedSrc(src)}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+    </span>
+  );
+}
+
 const menuItemClass =
   "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/50 dark:[&>svg]:text-white/50";
 
@@ -299,7 +340,7 @@ function InlineNav() {
           key={item.href}
           href={item.href}
           aria-current={item.active ? "page" : undefined}
-          className={`inline-flex min-h-[40px] items-center whitespace-nowrap rounded-lg px-3 text-sm transition-colors duration-150 ${navLinkClass(item.active)}`}
+          className={`inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-3 text-sm transition-colors duration-150 ${navLinkClass(item.active)}`}
         >
           {item.label}
         </PendingLink>
@@ -324,7 +365,7 @@ function InlineNav() {
 function MobileBottomNav() {
   const { t } = useI18n();
   const navItems = useNavItems();
-  const pathname = usePathname();
+  const pathname = stripLocalePrefix(usePathname() ?? "/");
   // Maulana, 2026-12-17: the bottom bar is THE phone nav (no
   // hamburger/sidebar). It sinks away while scrolling down,
   // rises back on scroll up or a swipe up from the bottom edge,
@@ -444,7 +485,7 @@ function MobileBottomNav() {
 function SlimFooter() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  const pathname = usePathname();
+  const pathname = stripLocalePrefix(usePathname() ?? "/");
   const { href: creatorHrefForHost, rootHref, onStudioHost } = useStudioHost();
   const year = new Date().getFullYear();
   // Reader: footer ramping satu baris (audit UI 2026-12-16) —
@@ -465,7 +506,7 @@ function SlimFooter() {
           <span className="ml-auto flex items-center gap-4">
             <Link
               href="/panduan"
-              className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+              className="inline-flex min-h-[44px] items-center text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
             >
               {t.navGuide}
             </Link>
@@ -555,7 +596,7 @@ type OpenMenu = "profile" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang } = useI18n();
-  const { user, loading, balance, logout } = useAuth();
+  const { user, loading, balance, logout, updateUser } = useAuth();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -567,10 +608,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const headerLocked = openMenu !== null || searchOpen || notifOpen;
   const pathname = usePathname();
   const { onStudioHost, href: creatorHrefForHost, rootHref } = useStudioHost();
-  // On studio.<domain> the browser URL is short (/writer); guard,
-  // bottom-nav and titles reason about the internal route.
-  const internalPathname =
-    (onStudioHost && internalPathForStudioHost(pathname)) || pathname;
+  // Browser URL carries the locale prefix (and on studio.<domain>
+  // the short spelling: /id/writer); guard, bottom-nav and titles
+  // reason about the internal route (/studio/writer).
+  const internalPathname = internalPathnameForHost(
+    pathname ?? "/",
+    onStudioHost,
+  );
   const profileRef = useRef<HTMLDivElement>(null);
   const isStaff = isAdminRole(user?.role);
   // Phone bottom nav (lib/mobileNav.ts): staff/reader/chat/auth/
@@ -594,14 +638,104 @@ export function AppShell({ children }: { children: ReactNode }) {
       user?.role ?? null,
       internalPathname,
       window.location.search,
+      pathname,
     );
-    if (action) router.replace(action.to);
-  }, [loading, pathname, internalPathname, user?.role, router]);
+    if (action) router.replace(creatorHrefForHost(action.to));
+  }, [loading, pathname, internalPathname, user?.role, router, creatorHrefForHost]);
+  // Studio role gate (audit 2026-12-24, lib/studioGate.ts): a
+  // role studio renders only for an account holding that role in
+  // /me `roles` as-is; anyone else goes to the gateway, which
+  // explains activation. The stored session can carry stale or
+  // missing roles (right after login it carries none), so the
+  // decision waits for /me (short-TTL cached + deduped, see
+  // below) instead of bouncing a legitimate creator — and the
+  // dashboard never renders while that check is pending.
+  const studioRequirement = studioRouteRequirement(internalPathname);
+  const needsStudioGate =
+    !loading &&
+    !!user &&
+    !isStaff &&
+    studioRequirement !== null &&
+    studioRequirement !== "hub";
+  const gateKey = user ? `${user.id}:${internalPathname}` : null;
+  const [gateCheckedKey, setGateCheckedKey] = useState<string | null>(null);
+  const [gateRoles, setGateRoles] = useState<string[] | null>(null);
+  const gateUserId = user?.id ?? null;
+  const gateStoredRoles = user?.roles;
+  // /me cache + in-flight dedupe (audit 2026-12-24): hopping
+  // Studio sub-routes refetched /me on every move. Fresh cache
+  // that GRANTS the route decides at once; a cached deny still
+  // refetches before bouncing, so a just-activated role is
+  // never locked out by a stale negative. Concurrent gate
+  // checks share one request.
+  const gateCacheRef = useRef<StudioGateCacheEntry | null>(null);
+  const gateInFlightRef = useRef<{
+    userId: string;
+    promise: ReturnType<typeof fetchMe>;
+  } | null>(null);
+  useEffect(() => {
+    if (!needsStudioGate || !gateUserId || !gateKey) return;
+    const cached = gateCacheRef.current;
+    if (
+      studioGateCacheFresh(cached, gateUserId, Date.now()) &&
+      studioGateDecision(cached!.roles, internalPathname).kind === "allow"
+    ) {
+      setGateRoles(cached!.roles);
+      setGateCheckedKey(gateKey);
+      return;
+    }
+    let cancelled = false;
+    if (gateInFlightRef.current?.userId !== gateUserId) {
+      const promise = fetchMe();
+      gateInFlightRef.current = { userId: gateUserId, promise };
+      const clear = () => {
+        if (gateInFlightRef.current?.promise === promise) {
+          gateInFlightRef.current = null;
+        }
+      };
+      promise.then(clear, clear);
+    }
+    gateInFlightRef.current.promise
+      .then((fresh) => {
+        if (cancelled || fresh.id !== gateUserId) return;
+        gateCacheRef.current = {
+          userId: gateUserId,
+          roles: fresh.roles ?? [],
+          fetchedAt: Date.now(),
+        };
+        updateUser(fresh);
+        setGateRoles(fresh.roles ?? []);
+        setGateCheckedKey(gateKey);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // /me unreachable: decide on the stored roles as-is
+        // (fail closed to the gateway when they prove nothing).
+        setGateRoles(gateStoredRoles ?? []);
+        setGateCheckedKey(gateKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // gateStoredRoles is read once per gateKey; re-running on its
+    // identity would refetch /me after updateUser above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsStudioGate, gateUserId, gateKey, internalPathname, updateUser]);
+  const studioGatePending = needsStudioGate && gateCheckedKey !== gateKey;
+  const studioGate =
+    needsStudioGate && !studioGatePending
+      ? studioGateDecision(gateRoles, internalPathname)
+      : null;
+  useEffect(() => {
+    if (studioGate?.kind === "redirect-gateway") {
+      router.replace(creatorHrefForHost(`/studio?gate=${studioGate.role}`));
+    }
+  }, [studioGate, router, creatorHrefForHost]);
   // Explanation banner after a staff redirect lands on /admin
   // (?staff_redirect=1): say why, don't silently teleport.
   const [staffNotice, setStaffNotice] = useState(false);
   useEffect(() => {
-    if (pathname !== "/admin") {
+    if (internalPathname !== "/admin") {
       setStaffNotice(false);
       return;
     }
@@ -614,7 +748,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     const params = new URLSearchParams(window.location.search);
     params.delete("staff_redirect");
     const qs = params.toString();
-    router.replace(qs ? `/admin?${qs}` : "/admin", { scroll: false });
+    router.replace(creatorHrefForHost(qs ? `/admin?${qs}` : "/admin"), {
+      scroll: false,
+    });
   };
 
   // Browser tab follows the UI language on static routes (page
@@ -625,7 +761,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // localized title and are skipped here.
   useEffect(() => {
     if (!pathname) return;
-    if (pathname === "/" && !onStudioHost) {
+    if (internalPathname === "/" && !onStudioHost) {
       document.title = t.homeTabTitle;
       return;
     }
@@ -718,24 +854,29 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [openMenu]);
 
-  const iconBtn = "aks-icon-btn h-10 w-10 rounded-full sm:h-11 sm:w-11 lg:rounded-lg";
+  const iconBtn = "aks-icon-btn h-11 w-11 rounded-full lg:rounded-lg";
 
   // Guard placeholder: the redirect effect above is already
   // navigating; never render the doomed page (or its action
   // buttons) in the meantime.
-  const guardPlaceholder = guard ? (
-    <div
-      role="status"
-      className="mx-auto flex w-full max-w-md flex-col items-center px-4 py-24 text-center"
-    >
-      <span aria-hidden="true" className="aks-skeleton h-10 w-10 rounded-full" />
-      <p className="mt-4 text-[15px] font-medium leading-6 text-ink/70 dark:text-white/70">
-        {guard.kind === "staff-redirect"
-          ? t.errStaffConsoleOnly
-          : t.errLoginRequired}
-      </p>
-    </div>
-  ) : null;
+  const guardPlaceholder =
+    guard || studioGatePending || studioGate?.kind === "redirect-gateway" ? (
+      <div
+        role="status"
+        className="mx-auto flex w-full max-w-md flex-col items-center px-4 py-24 text-center"
+      >
+        <span aria-hidden="true" className="aks-skeleton h-10 w-10 rounded-full" />
+        <p className="mt-4 text-[15px] font-medium leading-6 text-ink/70 dark:text-white/70">
+          {guard
+            ? guard.kind === "staff-redirect"
+              ? t.errStaffConsoleOnly
+              : t.errLoginRequired
+            : studioGatePending
+              ? t.mpLoading
+              : t.gateStudioBody}
+        </p>
+      </div>
+    ) : null;
 
   // Dedicated writing editor: full-screen page outside the normal
   // shell (no top bar / sidebar / footer). Hooks above run regardless.
@@ -748,7 +889,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:inline-flex focus:min-h-[40px] focus:items-center focus:rounded-lg focus:bg-ice-calm focus:px-5 focus:text-sm focus:font-semibold focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-lg focus:bg-ice-calm focus:px-5 focus:text-sm focus:font-semibold focus:text-white"
       >
         {lang === "id" ? "Lewati ke konten" : "Skip to content"}
       </a>
@@ -786,7 +927,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <div
             className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/95 px-2.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${
-              pathname.startsWith("/admin")
+              internalPathname.startsWith("/admin")
                 ? "lg:mx-4"
                 : "lg:mx-4 xl:mx-auto lg:max-w-7xl"
             }`}
@@ -797,7 +938,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href={isStaff ? "/admin" : "/"}
               aria-label="Novelovia"
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2"
             >
               <LogoMark className="h-6 w-6 sm:h-7 sm:w-7 lg:h-8 lg:w-8" />
               <LogoWordmark className="text-[15px] sm:text-[18px] lg:text-[22px]" />
@@ -881,9 +1022,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label={t.profileLabel}
                   aria-haspopup="menu"
                   aria-expanded={openMenu === "profile"}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-ice-soft text-[13px] font-semibold text-ice-deep ring-1 ring-inset ring-ice-deep/15 transition-colors hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice/25"
+                  className="flex h-11 w-11 items-center justify-center rounded-full transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
                 >
-                  {user.displayName.trim().charAt(0).toUpperCase() || "A"}
+                  <ShellAvatar
+                    displayName={user.displayName}
+                    avatarUrl={user.avatarUrl}
+                    className="h-10 w-10 bg-ice-soft text-[13px] font-semibold text-ice-deep ring-1 ring-inset ring-ice-deep/15 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25"
+                  />
                 </button>
                 {openMenu === "profile" && (
                   <DropdownPanel label={t.profileLabel} className="rounded-2xl sm:w-[320px]">
@@ -918,12 +1063,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       )}
                       <div className="relative flex items-center gap-3.5">
                       <FramedAvatar summary={user.achievements}>
-                      <span
-                        aria-hidden="true"
-                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-calm text-xl font-bold text-white ring-2 ring-white/70"
-                      >
-                        {user.displayName.trim().charAt(0).toUpperCase() || "A"}
-                      </span>
+                      <ShellAvatar
+                        displayName={user.displayName}
+                        avatarUrl={user.avatarUrl}
+                        className="h-14 w-14 bg-ice-calm text-xl font-bold text-white ring-2 ring-white/70"
+                      />
                       </FramedAvatar>
                       <span className="min-w-0">
                         <span className="flex min-w-0 items-center gap-1.5 text-[17px] font-bold leading-tight text-white">
@@ -993,12 +1137,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       )}
                       <div className="relative flex items-center gap-3.5">
                       <FramedAvatar summary={user.achievements}>
-                      <span
-                        aria-hidden="true"
-                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-calm text-xl font-bold text-white ring-2 ring-white/70"
-                      >
-                        {user.displayName.trim().charAt(0).toUpperCase() || "A"}
-                      </span>
+                      <ShellAvatar
+                        displayName={user.displayName}
+                        avatarUrl={user.avatarUrl}
+                        className="h-14 w-14 bg-ice-calm text-xl font-bold text-white ring-2 ring-white/70"
+                      />
                       </FramedAvatar>
                       <span className="min-w-0">
                         <span className="flex min-w-0 items-center gap-1.5 text-[17px] font-bold leading-tight text-white">
@@ -1140,10 +1283,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             // Admin console runs full width (its one nav column
             // lives inside AdminShell); other pages keep the
             // reading measure.
-            pathname.startsWith("/admin") ? "max-w-none" : "max-w-7xl"
+            internalPathname.startsWith("/admin") ? "max-w-none" : "max-w-7xl"
           }`}
         >
-          {staffNotice && isStaff && pathname === "/admin" && (
+          {staffNotice && isStaff && internalPathname === "/admin" && (
             <div
               role="status"
               className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 dark:bg-ice/15"

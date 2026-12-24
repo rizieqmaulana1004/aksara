@@ -65,7 +65,12 @@ func (s *server) uploadVoiceSample(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	var oldName string
+	_ = s.pool.QueryRow(r.Context(), `
+		SELECT sample_audio_name FROM voice_profiles WHERE user_id = $1`,
+		u.ID).Scan(&oldName)
 	if err := s.ensureCapability(r.Context(), u.ID, "voice_over"); err != nil {
+		_ = os.Remove(filepath.Join(dir, name))
 		s.serverError(w, err)
 		return
 	}
@@ -75,12 +80,43 @@ func (s *server) uploadVoiceSample(w http.ResponseWriter, r *http.Request) {
 		ON CONFLICT (user_id) DO UPDATE
 		  SET sample_audio_name = EXCLUDED.sample_audio_name,
 		      updated_at = now()`, u.ID, name); err != nil {
+		_ = os.Remove(filepath.Join(dir, name))
 		s.serverError(w, err)
 		return
+	}
+	if oldName != "" && oldName != name && audioNameRe.MatchString(oldName) {
+		_ = os.Remove(filepath.Join(dir, oldName))
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"sample_url": "/api/v1/voice-samples/" + u.ID,
 	})
+}
+
+// deleteVoiceSample: DELETE /me/voice-sample — pemilik menghapus
+// contoh suaranya sendiri; baris profil tetap, hanya audio yang
+// dilepas (file dibersihkan best-effort). Tanpa contoh pun
+// idempoten: tetap 200.
+func (s *server) deleteVoiceSample(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var oldName string
+	err := s.pool.QueryRow(r.Context(), `
+		SELECT sample_audio_name FROM voice_profiles WHERE user_id = $1`,
+		u.ID).Scan(&oldName)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(), `
+		UPDATE voice_profiles
+		   SET sample_audio_name = '', updated_at = now()
+		 WHERE user_id = $1`, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if oldName != "" && audioNameRe.MatchString(oldName) {
+		_ = os.Remove(filepath.Join(s.audioDir(), oldName))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "has_sample": false})
 }
 
 // serveVoiceSample: GET /voice-samples/{userId} — public portfolio.

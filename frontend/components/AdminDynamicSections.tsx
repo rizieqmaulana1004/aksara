@@ -15,7 +15,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useAuth } from "@/lib/auth";
 import { moderationInspectHref } from "@/components/AdminModerationInspect";
 import { formatCount, useI18n } from "@/lib/i18n";

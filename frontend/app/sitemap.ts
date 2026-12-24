@@ -10,15 +10,14 @@
 // 500 the sitemap. No mock fallback: seed novels must not be
 // submitted to search engines as if they were production content.
 //
-// hreflang note: UI language is a cookie, not a route segment
-// (/id/... vs /en/... do not exist), so there are no alternate
-// language URLs to declare. Adding hreflang here would point both
-// languages at the same URL, which search engines ignore at best.
-// Revisit if locale routing ever lands.
+// Locale routing landed 2026-12-24: every entry is emitted per
+// locale (/{locale}/...) with hreflang alternates pointing at
+// each other; the sitemap file itself stays unprefixed.
 
 import type { MetadataRoute } from "next";
 import { API_URL } from "@/lib/api";
 import { LEGAL_DOCS } from "@/lib/legalContent";
+import { LOCALES, withLocale } from "@/lib/locale";
 import { SITE_URL } from "@/lib/site";
 
 export const revalidate = 3600;
@@ -31,6 +30,23 @@ const STATIC_PATHS: { path: string; priority: number }[] = [
   { path: "/legal", priority: 0.4 },
   ...LEGAL_DOCS.map((doc) => ({ path: `/legal/${doc}`, priority: 0.3 })),
 ];
+
+/** One sitemap entry per locale, hreflang alternates attached. */
+function localizedEntries(
+  path: string,
+  rest: Omit<MetadataRoute.Sitemap[number], "url" | "alternates">,
+): MetadataRoute.Sitemap {
+  const languages: Record<string, string> = {};
+  for (const locale of LOCALES) {
+    languages[locale] = `${SITE_URL}${withLocale(path, locale)}`;
+  }
+  languages["x-default"] = languages[LOCALES[0]];
+  return LOCALES.map((locale) => ({
+    url: languages[locale],
+    alternates: { languages },
+    ...rest,
+  }));
+}
 
 interface ApiNovelRow {
   id?: string;
@@ -92,29 +108,32 @@ async function freeChapterEntries(
         c.is_locked === false &&
         c.is_published !== false,
     )
-    .map((c) => ({
-      url: `${SITE_URL}/novel/${novel.id}/chapter/${c.number}`,
-      lastModified: c.published_at ?? novel.updated_at,
-      changeFrequency: "monthly" as const,
-      priority: 0.7,
-    }));
+    .flatMap((c) =>
+      localizedEntries(`/novel/${novel.id}/chapter/${c.number}`, {
+        lastModified: c.published_at ?? novel.updated_at,
+        changeFrequency: "monthly" as const,
+        priority: 0.7,
+      }),
+    );
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const entries: MetadataRoute.Sitemap = STATIC_PATHS.map((entry) => ({
-    url: `${SITE_URL}${entry.path}`,
-    changeFrequency: entry.path === "/" ? "daily" : "monthly",
-    priority: entry.priority,
-  }));
+  const entries: MetadataRoute.Sitemap = STATIC_PATHS.flatMap((entry) =>
+    localizedEntries(entry.path, {
+      changeFrequency: entry.path === "/" ? "daily" : "monthly",
+      priority: entry.priority,
+    }),
+  );
 
   const novels = await fetchPublicNovels();
   for (const novel of novels) {
-    entries.push({
-      url: `${SITE_URL}/novel/${novel.id}`,
-      lastModified: novel.updated_at,
-      changeFrequency: "weekly",
-      priority: 0.9,
-    });
+    entries.push(
+      ...localizedEntries(`/novel/${novel.id}`, {
+        lastModified: novel.updated_at,
+        changeFrequency: "weekly",
+        priority: 0.9,
+      }),
+    );
   }
 
   // Free chapters in small parallel batches so a large catalogue

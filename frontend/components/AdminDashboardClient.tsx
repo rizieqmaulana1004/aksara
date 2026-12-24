@@ -13,8 +13,9 @@ import { useConfirm } from "@/components/ConfirmDialog";
 // real route. Owner-only sections are hidden from employees and
 // any 403 from the API is surfaced as-is instead of hidden.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useRouter } from "next/navigation";
+import { useStudioHost } from "@/components/useStudioHost";
 import {
   useCallback,
   useEffect,
@@ -2385,12 +2386,13 @@ export function AdminDashboardClient({
   section?: AdminSection;
 }) {
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   // Legacy /admin?section=… -> real /admin/<section> route.
   useEffect(() => {
     if (section !== "dashboard") return;
     const target = legacyAdminRedirect("/admin", window.location.search);
-    if (target) router.replace(target);
-  }, [router, section]);
+    if (target) router.replace(localizedHref(target));
+  }, [router, localizedHref, section]);
   return (
     <AdminGuard>
       <AdminConsoleInner section={section} />

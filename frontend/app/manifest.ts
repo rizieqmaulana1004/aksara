@@ -10,6 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Novelovia",
     description:
       "Tulis ceritamu dan temukan duniamu.",
+    // "/" redirects to the preferred locale (middleware).
     start_url: "/",
     scope: "/",
     display: "standalone",
@@ -38,8 +39,8 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
     shortcuts: [
-      { name: "Perpustakaan", url: "/library" },
-      { name: "Jelajahi", url: "/jelajahi" },
+      { name: "Perpustakaan", url: "/id/library" },
+      { name: "Jelajahi", url: "/id/jelajahi" },
     ],
   };
 }

@@ -6,7 +6,7 @@
 // Unknown sections get an honest not-found inside the shell,
 // never a crash or a silent dashboard.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useParams } from "next/navigation";
 import { AdminDashboardClient } from "@/components/AdminDashboardClient";
 import {

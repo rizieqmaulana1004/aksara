@@ -13,7 +13,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 // Every mutation is confirmed first and audited server-side.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import {
   AdminGuard,
   AdminSheet,

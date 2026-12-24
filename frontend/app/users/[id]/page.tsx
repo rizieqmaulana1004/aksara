@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { PublicProfileClient } from "@/components/PublicProfileClient";
+import { withLocale } from "@/lib/locale";
+import { serverLanguage } from "@/lib/pageTitle";
 
 // Public profile route. Canonical URL is /@username (middleware
 // rewrites it here with the username as the param); the legacy
@@ -30,7 +32,14 @@ export default async function UserProfilePage({
           profile?: { username?: string | null };
         };
         const username = data.profile?.username?.trim();
-        if (username) redirect(`/@${encodeURIComponent(username)}`);
+        if (username) {
+          redirect(
+            withLocale(
+              `/@${encodeURIComponent(username)}`,
+              await serverLanguage(),
+            ),
+          );
+        }
       }
     } catch (err) {
       if (err && typeof err === "object" && "digest" in err) throw err;

@@ -21,8 +21,9 @@
 import { Logo } from "@/components/Logo";
 import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { PageLoader } from "@/components/LogoLoader";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useStudioHost } from "@/components/useStudioHost";
 import {
   Suspense,
   useEffect,
@@ -555,6 +556,7 @@ function PaymentFields({
 function VerifyNotice({ email, next }: { email: string; next: string }) {
   const { t } = useI18n();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   const [resendState, setResendState] = useState<
     "idle" | "pending" | "sent" | "error"
   >("idle");
@@ -611,7 +613,7 @@ function VerifyNotice({ email, next }: { email: string; next: string }) {
       <button
         type="button"
         onClick={() => {
-          router.push("/");
+          router.push(localizedHref("/"));
           router.refresh();
         }}
         className="aks-btn-primary w-full"
@@ -625,19 +627,21 @@ function VerifyNotice({ email, next }: { email: string; next: string }) {
 function useStaffRedirect() {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   // A staff session that lands on login/register belongs in the
   // admin console, not on this form.
   useEffect(() => {
     if (!loading && user && isAdminRole(user.role)) {
-      router.replace("/admin");
+      router.replace(localizedHref("/admin"));
     }
-  }, [loading, user, router]);
+  }, [loading, user, router, localizedHref]);
 }
 
 function LoginForm({ next, googleError }: { next: string; googleError: string | null }) {
   const { t } = useI18n();
   const { login } = useAuth();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   useStaffRedirect();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -685,7 +689,7 @@ function LoginForm({ next, googleError }: { next: string; googleError: string | 
     try {
       const user = await login(email.trim(), password);
       // Staff always land in /admin; ?next= is ignored for staff.
-      router.push(postLoginDestination(user.role, next));
+      router.push(localizedHref(postLoginDestination(user.role, next)));
       router.refresh();
     } catch (err) {
       setError(authErrorKey(err));
@@ -760,7 +764,7 @@ function LoginForm({ next, googleError }: { next: string; googleError: string | 
           <p className="mt-2 text-right">
             <Link
               href="/forgot-password"
-              className="inline-flex min-h-[40px] items-center text-sm font-semibold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
             >
               {t.forgotPassword}
             </Link>
@@ -874,6 +878,7 @@ function RegisterForm({
   const { t } = useI18n();
   const { register } = useAuth();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   useStaffRedirect();
 
   const [accountType, setAccountType] = useState<AccountType | null>(
@@ -1003,7 +1008,7 @@ function RegisterForm({
         setVerifyNotice(user.email);
         return;
       }
-      router.push("/");
+      router.push(localizedHref("/"));
       router.refresh();
     } catch (err) {
       applyServerError(err, setFieldErrors, setError, setStep);
@@ -1285,6 +1290,7 @@ function GoogleCompleteForm({
   const { t } = useI18n();
   const { completeGoogle } = useAuth();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   useStaffRedirect();
 
   const [pending, setPending] = useState<GooglePending | null>(null);
@@ -1387,7 +1393,7 @@ function GoogleCompleteForm({
         setVerifyNotice(user.email);
         return;
       }
-      router.push(postLoginDestination(user.role, destination));
+      router.push(localizedHref(postLoginDestination(user.role, destination)));
       router.refresh();
     } catch (err) {
       applyServerError(err, setFieldErrors, setError, setStep);

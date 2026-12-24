@@ -13,7 +13,7 @@
 // among staff. All writes go through the existing moderation
 // API (reason >= 3 chars, confirm, audit log server-side).
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AdminBadge,

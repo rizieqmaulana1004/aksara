@@ -13,7 +13,7 @@
 // plagiarism case list.
 // Partial source failures are stated, never silently zeroed.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useState } from "react";
 import {
   AdminBadge,

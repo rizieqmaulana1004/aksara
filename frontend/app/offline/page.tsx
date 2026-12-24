@@ -11,7 +11,8 @@ export default function OfflinePage() {
           Novelovia butuh koneksi untuk memuat katalog dan bab terbaru.
           Periksa koneksimu, lalu coba lagi.
         </p>
-        {/* Plain anchor: a full reload re-checks the connection. */}
+        {/* Plain anchor: a full reload re-checks the connection;
+            middleware redirects / to the preferred locale. */}
         <a href="/" className="aks-btn-primary mt-5">
           Coba Lagi
         </a>

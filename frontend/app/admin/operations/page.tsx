@@ -5,15 +5,19 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useStudioHost } from "@/components/useStudioHost";
 import { legacyAdminRedirect } from "@/lib/adminRoutes";
 
 export default function AdminOperationsLegacyPage() {
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   useEffect(() => {
     router.replace(
-      legacyAdminRedirect("/admin/operations", window.location.search) ??
-        "/admin",
+      localizedHref(
+        legacyAdminRedirect("/admin/operations", window.location.search) ??
+          "/admin",
+      ),
     );
-  }, [router]);
+  }, [router, localizedHref]);
   return null;
 }

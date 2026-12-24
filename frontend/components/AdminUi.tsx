@@ -7,8 +7,9 @@
 // badges, list-detail/form-sheet primitives, and localized admin
 // error messages. Flat ice blue / graphite, no gradients.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
+import { stripLocalePrefix } from "@/lib/locale";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
@@ -39,8 +40,20 @@ import { adminOpenPostReportCount } from "@/lib/postsApi";
 
 export function roleLabel(t: Dict, role: Role): string {
   switch (role) {
+    case "creator":
+      return t.admClassCreator;
     case "author":
       return t.roleAuthor;
+    case "editor":
+      return t.mpTypeEditor;
+    case "translator":
+      return t.mpTranslator;
+    case "illustrator":
+      return t.studioRoleIllustrator;
+    case "voice_over":
+      return t.studioRoleVoice;
+    case "partner":
+      return "Partner";
     case "admin":
       return t.roleAdmin;
     case "super_admin":
@@ -131,6 +144,8 @@ export function capabilityLabel(
   lang: UiLanguage = "id",
 ): string {
   switch (capability) {
+    case "creator":
+      return t.admClassCreator;
     case "author":
       return t.admCapAuthor;
     case "editor":
@@ -948,7 +963,7 @@ function AdminNavLink({
       className={`relative flex items-center gap-2.5 rounded-lg text-sm transition-colors duration-150 ${
         collapsed
           ? "!min-h-7 h-7 justify-center px-0"
-          : "min-h-[40px] px-3"
+          : "min-h-[44px] px-3"
       } ${adminNavLinkClass(active)}`}
     >
       <AdminNavIcon
@@ -1159,7 +1174,7 @@ export function AdminShell({
 }) {
   const { t } = useI18n();
   const { user } = useAuth();
-  const pathname = usePathname();
+  const pathname = stripLocalePrefix(usePathname() ?? "/");
   const isOwner = user?.role === "super_admin";
   const groups = adminNavGroups(t, isOwner);
   const badges = useAdminBadges(isAdminRole(user?.role));

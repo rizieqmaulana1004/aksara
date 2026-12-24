@@ -390,6 +390,8 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 	}
 	// Job offers for Statistik Tawaran & Penerimaan Job: one editor
 	// job on this novel with accepted + rejected + pending bids.
+	// The job is filled, so the pending bid no longer counts as
+	// pending (only open jobs do).
 	var jobID string
 	if err := testPool.QueryRow(context.Background(),
 		`INSERT INTO marketplace_jobs
@@ -449,7 +451,7 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 	jt, _ := jobTotals[0].(map[string]any)
 	if jt["role"] != "editor" || jt["offers"] != float64(3) ||
 		jt["accepted"] != float64(1) || jt["rejected"] != float64(1) ||
-		jt["pending"] != float64(1) || jt["contracts_active"] != float64(1) ||
+		jt["pending"] != float64(0) || jt["contracts_active"] != float64(1) ||
 		jt["contracts_completed"] != float64(0) {
 		t.Fatalf("editor job totals row: %v", jt)
 	}
@@ -511,10 +513,9 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 	if res.status != 403 {
 		t.Fatalf("editor version restore: %d %s", res.status, res.raw)
 	}
-	// No contracts: empty dashboard, not an error.
+	// No editor/translator role: gated, not a 200-empty dashboard.
 	res = do(t, "GET", "/api/v1/author/editor-dashboard", strangerToken, nil)
-	dashboard, _ = res.body["dashboard"].(map[string]any)
-	if res.status != 200 || len(dashboard["books"].([]any)) != 0 {
+	if res.status != 403 || res.body["error"] != "role_not_active" {
 		t.Fatalf("stranger dashboard: %d %s", res.status, res.raw)
 	}
 }

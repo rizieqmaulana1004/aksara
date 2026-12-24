@@ -1375,6 +1375,9 @@ func jobRole(jobType string) string {
 // role, a sparse 30-day Asia/Jakarta series (sent by created_at,
 // decisions by updated_at), and per-work rows for Analisis.
 // Contracts without a bid (direct hires) still appear per work.
+// Pending hanya dihitung di job yang masih open: bid pending sisa
+// di job filled/cancelled (data lama sebelum cancel menutup bid)
+// tidak boleh menggelembungkan badge Penawaran selamanya.
 func (s *server) loadDashboardJobs(ctx context.Context, userID string) (dashboardJobs, error) {
 	jobs := dashboardJobs{
 		Totals: []dashboardJobTotals{},
@@ -1394,7 +1397,7 @@ func (s *server) loadDashboardJobs(ctx context.Context, userID string) (dashboar
 	}
 	rows, err := s.pool.Query(ctx,
 		`SELECT j.type, COUNT(*),
-		        COUNT(*) FILTER (WHERE b.status = 'pending'),
+		        COUNT(*) FILTER (WHERE b.status = 'pending' AND j.status = 'open'),
 		        COUNT(*) FILTER (WHERE b.status = 'accepted'),
 		        COUNT(*) FILTER (WHERE b.status = 'rejected'),
 		        COUNT(*) FILTER (WHERE b.status = 'withdrawn')
@@ -1484,7 +1487,7 @@ func (s *server) loadDashboardJobs(ctx context.Context, userID string) (dashboar
 	rows, err = s.pool.Query(ctx,
 		`WITH bid_agg AS (
 		   SELECT j.novel_id, j.type, COUNT(*) AS offers,
-		          COUNT(*) FILTER (WHERE b.status = 'pending') AS pending,
+		          COUNT(*) FILTER (WHERE b.status = 'pending' AND j.status = 'open') AS pending,
 		          COUNT(*) FILTER (WHERE b.status = 'accepted') AS accepted,
 		          COUNT(*) FILTER (WHERE b.status = 'rejected') AS rejected,
 		          COUNT(*) FILTER (WHERE b.status = 'withdrawn') AS withdrawn,

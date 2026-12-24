@@ -403,7 +403,7 @@ export function AdminUserDetailPanel({
                       </p>
                       <p className="aks-meta truncate">{rel.email}</p>
                     </div>
-                    <ClassificationBadge classification={rel.role === "author" ? "creator" : rel.role} />
+                    <ClassificationBadge classification={rel.classification} />
                     {rel.suspended && (
                       <StatusBadge label={t.admDetailSuspended} tone="muted" />
                     )}
