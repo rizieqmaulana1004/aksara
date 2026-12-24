@@ -123,7 +123,7 @@ func TestReciprocalReadingDetector(t *testing.T) {
 		t.Fatalf("no reciprocal_reading flag for target in %s", res.raw)
 	}
 	if !strings.Contains(targetFlag["reason_label"].(string), "tukar baca") ||
-		!strings.Contains(targetFlag["explanation"].(string), "timbal-balik") {
+		!strings.Contains(targetFlag["explanation"].(string), "timbal balik") {
 		t.Fatalf("flag label/explanation: %v", targetFlag)
 	}
 	ev := targetFlag["evidence"].(map[string]any)

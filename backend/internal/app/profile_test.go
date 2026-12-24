@@ -91,8 +91,10 @@ func TestPublicProfileVoiceAndIllustratorFields(t *testing.T) {
 	if illustrator == nil {
 		t.Fatalf("illustrator_profile missing: %v", profile)
 	}
+	// URL lama masuk galeri pribadi, tidak bocor ke profil publik.
 	urls, _ := illustrator["portfolio_urls"].([]any)
-	if len(urls) != 1 || urls[0] != "https://example.com/karya-1.png" ||
+	portfolio, _ := illustrator["portfolio"].([]any)
+	if len(urls) != 0 || len(portfolio) != 0 ||
 		illustrator["rate_note"] != "200 koin per sampul" ||
 		illustrator["accepting_jobs"] != false ||
 		illustrator["turnaround_days"] != float64(5) {
@@ -132,7 +134,8 @@ func TestPublicProfileAnonymous(t *testing.T) {
 	setup(t)
 	token, _, worker := register(t, "reader", "id")
 	res := do(t, "PUT", "/api/v1/me/worker-profile/translator", token,
-		map[string]any{"headline": "Penerjemah tes", "rate_note": "10 koin"})
+		map[string]any{"headline": "Penerjemah tes", "rate_note": "10 koin",
+			"languages": "id-en"})
 	if res.status != http.StatusOK {
 		t.Fatalf("worker profile setup: %d %s", res.status, res.raw)
 	}
@@ -172,9 +175,9 @@ func TestCapabilityMatrixProfileImpliesActive(t *testing.T) {
 		body       map[string]any
 	}{
 		{"translator", "/api/v1/me/worker-profile/translator",
-			map[string]any{"headline": "Penerjemah"}},
+			map[string]any{"headline": "Penerjemah", "languages": "id-en"}},
 		{"editor", "/api/v1/me/worker-profile/editor",
-			map[string]any{"headline": "Editor"}},
+			map[string]any{"headline": "Editor", "specialties": "fiksi"}},
 		{"voice_over", "/api/v1/me/voice-profile",
 			map[string]any{"languages": []string{"id"}, "bio": "suara"}},
 		{"illustrator", "/api/v1/me/illustrator-profile",
@@ -273,11 +276,23 @@ func TestCompleteProfileUsernameSocialAvatarAndFollowStats(t *testing.T) {
 	authorToken, _, author := register(t, "author", "id")
 	readerToken, _, _ := register(t, "reader", "id")
 	authorID := author["id"].(string)
-	username := "penulis_" + strings.ReplaceAll(authorID[:8], "-", "")
+	// Username is chosen at registration and locked afterwards
+	// (Rizieq, 2026-12-20): profile patch cannot change it, only
+	// send the current value back as a no-op.
+	username, _ := author["username"].(string)
+	if username == "" {
+		t.Fatalf("registration username missing: %v", author)
+	}
+	other := "penulis_" + strings.ReplaceAll(authorID[:8], "-", "")
 
-	res := do(t, "GET", "/api/v1/me/username-available?username="+username, authorToken, nil)
+	res := do(t, "GET", "/api/v1/me/username-available?username="+other, authorToken, nil)
 	if res.status != 200 || res.body["available"] != true {
 		t.Fatalf("username available: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "PATCH", "/api/v1/me/profile", authorToken,
+		map[string]any{"username": other}); res.status != 400 ||
+		res.body["error"] != "username_locked" {
+		t.Fatalf("username change must stay locked: %d %s", res.status, res.raw)
 	}
 	res = do(t, "PATCH", "/api/v1/me/profile", authorToken, map[string]any{
 		"username": "@" + strings.ToUpper(username),
@@ -293,21 +308,18 @@ func TestCompleteProfileUsernameSocialAvatarAndFollowStats(t *testing.T) {
 		u["pen_name"] != "Nama Pena Tes" || u["bio"] != "Menulis fantasi." {
 		t.Fatalf("patch complete profile: %d %s", res.status, res.raw)
 	}
-	// Taken (case-insensitive), invalid, reserved, bad social link.
+	// Taken (case-insensitive) still reports taken on the
+	// availability check; another account patching to it hits the
+	// lock first, whatever the value.
 	res = do(t, "GET", "/api/v1/me/username-available?username="+strings.ToUpper(username), readerToken, nil)
 	if res.body["available"] != false || res.body["reason"] != "taken" {
 		t.Fatalf("username taken check: %s", res.raw)
 	}
-	if res := do(t, "PATCH", "/api/v1/me/profile", readerToken,
-		map[string]any{"username": username}); res.status != 409 ||
-		res.body["error"] != "username_taken" {
-		t.Fatalf("username taken patch: %d %s", res.status, res.raw)
-	}
-	for _, bad := range []string{"ab", "1abc", "admin", "ada spasi"} {
+	for _, bad := range []string{username, "ab", "1abc", "admin", "ada spasi", ""} {
 		if res := do(t, "PATCH", "/api/v1/me/profile", readerToken,
 			map[string]any{"username": bad}); res.status != 400 ||
-			res.body["error"] != "invalid_username" {
-			t.Fatalf("invalid username %q: %d %s", bad, res.status, res.raw)
+			res.body["error"] != "username_locked" {
+			t.Fatalf("locked username %q: %d %s", bad, res.status, res.raw)
 		}
 	}
 	if res := do(t, "PATCH", "/api/v1/me/profile", readerToken,
@@ -373,10 +385,13 @@ func TestCompleteProfileUsernameSocialAvatarAndFollowStats(t *testing.T) {
 func TestPublicProfileByUsername(t *testing.T) {
 	setup(t)
 	token, _, user := register(t, "author", "id")
-	username := "lookup_" + strings.ReplaceAll(user["id"].(string)[:8], "-", "")
-	if res := do(t, "PATCH", "/api/v1/me/profile", token, map[string]any{"username": username}); res.status != 200 {
-		t.Fatalf("set username: %d %s", res.status, res.raw)
+	// Username comes from registration and is locked; the public
+	// /@username lookup resolves that one.
+	username, _ := user["username"].(string)
+	if username == "" {
+		t.Fatalf("registration username missing: %v", user)
 	}
+	_ = token
 	// /@username path: profile API resolves username, downstream
 	// UUID queries must use the resolved id (regression: 500).
 	profile := getProfile(t, "", strings.ToUpper(username))

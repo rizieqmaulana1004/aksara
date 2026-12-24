@@ -637,6 +637,7 @@ func (s *server) googleComplete(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	_ = s.presentSelfUser(ctx, &resp.User)
 	resp.EmailVerified = true
 	resp.User.EmailVerified = boolPtr(true)
 	resp.NextPath = p.NextPath
@@ -736,7 +737,9 @@ func (s *server) googleExchange(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	_ = s.presentSelfUser(ctx, &resp.User)
 	resp.EmailVerified = verifiedAt.Valid
+	resp.User.EmailVerified = boolPtr(verifiedAt.Valid)
 	resp.NextPath = sanitizeNextPath(nextPath)
 	go s.recordAuthDeviceEvent(r, u.ID, "google")
 	s.writeAuthResponse(w, r, http.StatusOK, resp)

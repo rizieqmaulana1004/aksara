@@ -139,6 +139,17 @@ func TestNormalizePortfolio(t *testing.T) {
 	if !normalizePortfolio(&ok) || ok.Title != "Cover fantasi" {
 		t.Fatalf("valid portfolio rejected: %+v", ok)
 	}
+	// Default Pribadi (000090, audit Area C): gambar baru tidak
+	// bocor publik tanpa pilihan pemilik.
+	if ok.Visibility != "private" {
+		t.Fatalf("default visibility = %q, want private", ok.Visibility)
+	}
+	for _, v := range []string{"public", "commission", "private"} {
+		b := portfolioBody{Title: "x", ImageURL: "https://example.com/a.jpg", Visibility: v}
+		if !normalizePortfolio(&b) {
+			t.Errorf("visibility %s rejected", v)
+		}
+	}
 	for name, body := range map[string]portfolioBody{
 		"empty title":    {ImageURL: "https://example.com/a.jpg"},
 		"http url":       {Title: "x", ImageURL: "http://example.com/a.jpg"},
@@ -147,6 +158,7 @@ func TestNormalizePortfolio(t *testing.T) {
 		"hostless url":   {Title: "x", ImageURL: "https:///a.jpg"},
 		"desc too long":  {Title: "x", ImageURL: "https://example.com/a.jpg", Description: strings.Repeat("a", 2001)},
 		"title too long": {Title: strings.Repeat("a", 201), ImageURL: "https://example.com/a.jpg"},
+		"bad visibility": {Title: "x", ImageURL: "https://example.com/a.jpg", Visibility: "everyone"},
 	} {
 		b := body
 		if normalizePortfolio(&b) {

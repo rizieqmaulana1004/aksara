@@ -211,14 +211,25 @@ func TestPurchasedChapterGuardsAndScheduleNormalization(t *testing.T) {
 		"schedule away": {"scheduled_at": future},
 		"unlock free":   {"is_locked": false},
 		"price change":  {"unlock_cost_coins": 50},
-		"empty body":    {"body": ""},
-		"empty title":   {"title": ""},
 	} {
 		res := do(t, "PATCH", patch, authorToken, payload)
 		if res.status != http.StatusConflict ||
 			res.body["error"] != "chapter_has_unlocks" {
 			t.Fatalf("purchased %s: %d %s, want 409 chapter_has_unlocks",
 				name, res.status, res.raw)
+		}
+	}
+	// Emptying via edit lands in the pending draft (000082);
+	// readers keep the live purchased version, and publishing
+	// the empty draft is refused (body/title required + floor).
+	for name, payload := range map[string]map[string]any{
+		"empty body":  {"body": ""},
+		"empty title": {"title": ""},
+	} {
+		res := do(t, "PATCH", patch, authorToken, payload)
+		if res.status != 200 ||
+			res.body["chapter"].(map[string]any)["has_pending_edit"] != true {
+			t.Fatalf("purchased %s pending: %d %s", name, res.status, res.raw)
 		}
 	}
 	res := do(t, "POST", "/api/v1/author/novels/"+slug+"/chapters/bulk",

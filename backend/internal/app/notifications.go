@@ -244,7 +244,10 @@ func (s *server) notifyNovelAuthor(ctx context.Context, chapterID, actorID, acto
 	// Editor suggestions deep-link straight into the chapter's
 	// suggestion mode (the old /studio?view=comments landed in the
 	// reader-comments inbox with no novel/chapter context).
-	category, href := "comments", "/studio?view=comments"
+	// comment_new lands on the chapter itself (the old
+	// /studio?view=comments inbox left with Fanshub).
+	category, href := "comments",
+		"/novel/"+novelID+"/chapter/"+strconv.Itoa(number)
 	if kind == "suggestion_new" {
 		category = "suggestions"
 		href = "/studio/write/" + slug + "/" + strconv.Itoa(number) + "?panel=suggestions"
@@ -348,7 +351,7 @@ func (s *server) notifyFanficOffer(ctx context.Context, offerID, actorID, actorN
 		return
 	}
 	s.notify(ctx, recipientID, actorID, kind, "fanfic",
-		"/studio",
+		"/studio/writer?tab=offers&part=fanfic",
 		map[string]any{
 			"actor_name": actorName, "novel_title": origTitle,
 			"novel_id":     origID,

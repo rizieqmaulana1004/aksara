@@ -441,13 +441,16 @@ func TestAuthorStatsAndCommentsInbox(t *testing.T) {
 		t.Fatalf("shrink chapter: %d %s", res.status, res.raw)
 	}
 	st = stats(authorToken)
-	if st["words_today"] != float64(8) || st["total_words"] != float64(2) {
+	// Live chapter edits land in the pending-edit draft (000082):
+	// words_today still counts the writing, total_words keeps the
+	// published body (5) until Terbitkan Perubahan.
+	if st["words_today"] != float64(8) || st["total_words"] != float64(5) {
 		t.Fatalf("stats after edits = %v", st)
 	}
 	novels := st["novels"].([]any)
 	if len(novels) != 1 ||
 		novels[0].(map[string]any)["slug"] != slug ||
-		novels[0].(map[string]any)["total_words"] != float64(2) ||
+		novels[0].(map[string]any)["total_words"] != float64(5) ||
 		novels[0].(map[string]any)["chapters"] != float64(1) {
 		t.Fatalf("per-novel stats = %v", novels)
 	}
@@ -462,9 +465,11 @@ func TestAuthorStatsAndCommentsInbox(t *testing.T) {
 	if st = stats(authorToken); st["streak_days"] != float64(3) {
 		t.Fatalf("streak = %v, want 3", st["streak_days"])
 	}
-	if st = stats(readerToken); st["words_today"] != float64(0) ||
-		st["total_words"] != float64(0) {
-		t.Fatalf("reader stats = %v, want zeros", st)
+	// Area D: author stats is role-guarded; a pure reader gets
+	// 403 role_not_active, not an empty 200.
+	if res := do(t, "GET", "/api/v1/author/stats", readerToken, nil); res.status != http.StatusForbidden ||
+		res.body["error"] != "role_not_active" {
+		t.Fatalf("reader stats = %d %s, want 403 role_not_active", res.status, res.raw)
 	}
 
 	// Comments inbox: reader comments (chapter + paragraph), author
@@ -499,9 +504,10 @@ func TestAuthorStatsAndCommentsInbox(t *testing.T) {
 		authorToken, nil), "comments"); len(got) != 2 {
 		t.Fatalf("unread inbox = %d, want 2", len(got))
 	}
-	if got := itemsOf(t, do(t, "GET", "/api/v1/author/comments",
-		readerToken, nil), "comments"); len(got) != 0 {
-		t.Fatalf("reader inbox = %v, want empty", got)
+	// Area D role guard: reader inbox is 403, not empty 200.
+	if res := do(t, "GET", "/api/v1/author/comments", readerToken, nil); res.status != http.StatusForbidden ||
+		res.body["error"] != "role_not_active" {
+		t.Fatalf("reader inbox = %d %s, want 403 role_not_active", res.status, res.raw)
 	}
 	// Mark one read (idempotent), reply to the other (marks it read).
 	for i := 0; i < 2; i++ {
@@ -524,13 +530,14 @@ func TestAuthorStatsAndCommentsInbox(t *testing.T) {
 		authorToken, nil), "comments"); len(got) != 2 {
 		t.Fatalf("inbox after reply = %d, want 2 (own reply excluded)", len(got))
 	}
-	// Someone else's novel comment is invisible to reply/read.
+	// Someone else's novel comment is invisible to reply/read;
+	// a pure reader hits the Area D role guard (403) first.
 	if res := do(t, "POST", "/api/v1/author/comments/"+commentIDs[0]+
-		"/reply", readerToken, map[string]any{"body": "bukan penulis"}); res.status != 404 {
-		t.Fatalf("reader reply: %d, want 404", res.status)
+		"/reply", readerToken, map[string]any{"body": "bukan penulis"}); res.status != http.StatusForbidden {
+		t.Fatalf("reader reply: %d, want 403", res.status)
 	}
 	if res := do(t, "POST", "/api/v1/author/comments/"+commentIDs[0]+
-		"/read", readerToken, map[string]any{}); res.status != 404 {
-		t.Fatalf("reader mark read: %d, want 404", res.status)
+		"/read", readerToken, map[string]any{}); res.status != http.StatusForbidden {
+		t.Fatalf("reader mark read: %d, want 403", res.status)
 	}
 }

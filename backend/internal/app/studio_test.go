@@ -293,15 +293,17 @@ func TestChapterPatchLockPublishPriceAndEditorLimits(t *testing.T) {
 		t.Fatalf("price 1: %d %s", res.status, res.raw)
 	}
 
-	// Active editor contract: text edits + draft reads OK...
+	// Active editor contract: guest room is read + suggest only
+	// (direct text PATCH = 403 editor_suggestion_only), draft
+	// reads OK...
 	setCapability(t, editorToken, "editor")
 	insertContract(t, "editor", author["id"].(string), editor["id"].(string),
 		novelIDBySlug(t, slug), nil)
 	res = do(t, "PATCH", path, editorToken, map[string]any{
 		"title": "Bab Dua Diedit", "body": "isi hasil edit editor",
 	})
-	if res.status != 200 {
-		t.Fatalf("editor text patch: %d %s", res.status, res.raw)
+	if res.status != 403 || res.body["error"] != "editor_suggestion_only" {
+		t.Fatalf("editor text patch: %d %s, want 403 editor_suggestion_only", res.status, res.raw)
 	}
 	if chapters := itemsOf(t,
 		do(t, "GET", "/api/v1/author/novels/"+slug+"/chapters", editorToken, nil),

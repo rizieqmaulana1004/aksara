@@ -141,24 +141,28 @@ func (s *server) hasCapability(ctx context.Context, userID, capability string) (
 // --- Jobs -----------------------------------------------------------------
 
 type job struct {
-	ID                    string    `json:"id"`
-	Writer                partyRef  `json:"writer"`
-	Novel                 novelRef  `json:"novel"`
-	Type                  string    `json:"type"`
-	Scheme                string    `json:"scheme"`
-	SourceLanguage        string    `json:"source_language"`
-	TargetLanguage        *string   `json:"target_language"`
-	PricePer1000Words     *int      `json:"price_per_1000_words"`
-	RevenueSharePercent   *int      `json:"revenue_share_percent"`
-	RetainerCoinsPerMonth int       `json:"retainer_coins_per_month"`
-	ChaptersCount         int       `json:"chapters_count"`
-	DeadlineDays          *int      `json:"deadline_days"`
-	RevisionsIncluded     int       `json:"revisions_included"`
-	Description           string    `json:"description"`
-	Status                string    `json:"status"`
-	BidCount              int64     `json:"bid_count"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
+	ID                    string   `json:"id"`
+	Writer                partyRef `json:"writer"`
+	Novel                 novelRef `json:"novel"`
+	Type                  string   `json:"type"`
+	Scheme                string   `json:"scheme"`
+	SourceLanguage        string   `json:"source_language"`
+	TargetLanguage        *string  `json:"target_language"`
+	PricePer1000Words     *int     `json:"price_per_1000_words"`
+	RevenueSharePercent   *int     `json:"revenue_share_percent"`
+	RetainerCoinsPerMonth int      `json:"retainer_coins_per_month"`
+	ChaptersCount         int      `json:"chapters_count"`
+	DeadlineDays          *int     `json:"deadline_days"`
+	RevisionsIncluded     int      `json:"revisions_included"`
+	Description           string   `json:"description"`
+	Status                string   `json:"status"`
+	// BidCount here is pending-only (unlike cover bid_count);
+	// PendingBidCount mirrors it so badge code can read the same
+	// pending field on every job kind.
+	BidCount        int64     `json:"bid_count"`
+	PendingBidCount int64     `json:"pending_bid_count"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 const jobSelect = `
@@ -169,6 +173,8 @@ SELECT j.id::text, j.writer_id::text, w.display_name,
        j.retainer_coins_per_month, j.chapters_count, j.deadline_days,
        j.revisions_included, j.description,
        j.status,
+       (SELECT COUNT(*) FROM job_bids b
+         WHERE b.job_id = j.id AND b.status = 'pending'),
        (SELECT COUNT(*) FROM job_bids b
          WHERE b.job_id = j.id AND b.status = 'pending'),
        j.created_at, j.updated_at
@@ -184,7 +190,7 @@ func scanJob(row pgx.Row) (job, error) {
 		&j.PricePer1000Words, &j.RevenueSharePercent,
 		&j.RetainerCoinsPerMonth, &j.ChaptersCount, &j.DeadlineDays,
 		&j.RevisionsIncluded, &j.Description,
-		&j.Status, &j.BidCount, &j.CreatedAt, &j.UpdatedAt)
+		&j.Status, &j.BidCount, &j.PendingBidCount, &j.CreatedAt, &j.UpdatedAt)
 	return j, err
 }
 
@@ -353,6 +359,26 @@ func (s *server) listJobs(w http.ResponseWriter, r *http.Request) {
 	if status == "" || !signedIn {
 		status = "open"
 	}
+	// Pagination jujur (audit Area B 2026-12-24): dulu LIMIT 100
+	// diam-diam memotong daftar; klien Penawaran sekarang bisa
+	// mengambil halaman berikutnya. Default tetap 100.
+	limit, offset := 100, 0
+	if raw := q.Get("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > 100 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		limit = parsed
+	}
+	if raw := q.Get("offset"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > 100000 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		offset = parsed
+	}
 	if (typ != "" && typ != "translation" && typ != "editor") ||
 		(scheme != "" && scheme != "direct" && scheme != "revenue_share" && scheme != "bidding") ||
 		(src != "" && !languageRe.MatchString(src)) ||
@@ -386,7 +412,7 @@ func (s *server) listJobs(w http.ResponseWriter, r *http.Request) {
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ")
 	}
-	query += " ORDER BY j.created_at DESC LIMIT 100"
+	query += fmt.Sprintf(" ORDER BY j.created_at DESC, j.id DESC LIMIT %d OFFSET %d", limit, offset)
 	rows, err := s.pool.Query(r.Context(), query, args...)
 	if err != nil {
 		s.serverError(w, err)
@@ -621,7 +647,19 @@ func (s *server) cancelJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
-	tag, err := s.pool.Exec(r.Context(),
+	// Bid pending ikut ditutup dalam transaksi yang sama (sama
+	// seperti cancel cover/audiobook): job batal tidak boleh
+	// meninggalkan bid "menunggu keputusan" selamanya di badge
+	// Penawaran editor/translator. Belum ada escrow di job open
+	// (escrow baru lahir saat bid diterima), jadi tidak ada
+	// refund yang perlu dijaga di sini.
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	tag, err := tx.Exec(r.Context(),
 		`UPDATE marketplace_jobs SET status='cancelled', updated_at=now()
 		  WHERE id=$1 AND status='open'`, j.ID)
 	if err != nil {
@@ -630,6 +668,16 @@ func (s *server) cancelJob(w http.ResponseWriter, r *http.Request) {
 	}
 	if tag.RowsAffected() == 0 {
 		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE job_bids SET status='rejected', updated_at=now()
+		  WHERE job_id=$1 AND status='pending'`, j.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
 		return
 	}
 	j.Status = "cancelled"

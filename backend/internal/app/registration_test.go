@@ -67,7 +67,7 @@ func TestRegisterFlowContract(t *testing.T) {
 	creatorAccess := res.body["access_token"].(string)
 	if creator["account_type"] != "creator" ||
 		creator["classification"] != "creator" ||
-		creator["role"] != "author" {
+		creator["role"] != "creator" {
 		t.Fatalf("creator user shape: %v", creator)
 	}
 	var accountName, ciphertext, last4 string
@@ -506,7 +506,7 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		t.Fatalf("complete creator: %d %s", res.status, res.raw)
 	}
 	gUser := res.body["user"].(map[string]any)
-	if gUser["account_type"] != "creator" || gUser["role"] != "author" ||
+	if gUser["account_type"] != "creator" || gUser["role"] != "creator" ||
 		gUser["classification"] != "creator" ||
 		gUser["full_name"] != "Google Kreator" {
 		t.Fatalf("google creator user: %v", gUser)

@@ -39,8 +39,9 @@ type patchProfileBody struct {
 }
 
 // patchProfile: PATCH /me/profile. Every field optional; username
-// is unique case-insensitively (CITEXT + unique index), empty string
-// clears it. Social links accept only curated keys + https URLs.
+// is locked (chosen at registration, unique case-insensitively) —
+// sending the current value is a no-op, anything else is refused.
+// Social links accept only curated keys + https URLs.
 func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body patchProfileBody
@@ -161,11 +162,13 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if err := s.enrichProfileUser(r.Context(), &updated); err != nil {
+	// Full self payload (phone_number included via enrich, roles
+	// + primary role derived) so the client can sync from this
+	// response alone instead of re-fetching /me.
+	if err := s.presentSelfUser(r.Context(), &updated); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	updated = decorateUser(updated)
 	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
 }
 
@@ -377,6 +380,8 @@ type publicIllustratorProfile struct {
 	WeeklyHours    *int            `json:"weekly_hours,omitempty"`
 	// Titled portfolio pieces (illustrator_portfolio), newest first.
 	Portfolio []portfolioEntry `json:"portfolio"`
+	// Total item publik; Portfolio hanya halaman pertama (24).
+	PortfolioTotal int64 `json:"portfolio_total"`
 }
 
 type publicReview struct {
@@ -412,15 +417,18 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		BannerURL   *string
 		SocialRaw   []byte
 		Role        string
+		AccountType *string
 		JoinedAt    time.Time
 		SuspendedAt *time.Time
 	}
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT id::text, display_name, username::text, pen_name, bio,
-		        avatar_url, banner_url, social_links, role, created_at, suspended_at
+		        avatar_url, banner_url, social_links, role, account_type,
+		        created_at, suspended_at
 		   FROM users WHERE (id::text = $1 OR lower(username) = lower($1)) AND deleted_at IS NULL`, id).
 		Scan(&p.ID, &p.DisplayName, &p.Username, &p.PenName, &p.Bio,
-			&p.AvatarURL, &p.BannerURL, &p.SocialRaw, &p.Role, &p.JoinedAt, &p.SuspendedAt)
+			&p.AvatarURL, &p.BannerURL, &p.SocialRaw, &p.Role, &p.AccountType,
+			&p.JoinedAt, &p.SuspendedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		// No such user, or an id that is not a UUID at all: 404.
@@ -450,7 +458,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		caps = append(caps, map[string]any{"capability": c.Capability, "bio": c.Bio})
 	}
 	roles, err := s.derivedRoles(r.Context(),
-		user{ID: p.ID, Role: p.Role})
+		user{ID: p.ID, Role: p.Role, AccountType: p.AccountType})
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -558,7 +566,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		var packagesRaw []byte
 		var availableFrom *time.Time
 		err := s.pool.QueryRow(r.Context(), `
-			SELECT portfolio_urls, styles, bio, rate_note,
+			SELECT ARRAY[]::text[], styles, bio, rate_note,
 			       accepting_jobs, turnaround_days, packages,
 			       available_from, weekly_hours
 			  FROM illustrator_profiles WHERE user_id = $1
@@ -568,36 +576,58 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 			Scan(&ip.PortfolioURLs, &ip.Styles, &ip.Bio, &ip.RateNote,
 				&ip.AcceptingJobs, &ip.TurnaroundDays, &packagesRaw,
 				&availableFrom, &ip.WeeklyHours)
-		if err == nil {
-			if ip.PortfolioURLs == nil {
-				ip.PortfolioURLs = []string{}
+		profileExists := err == nil
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			s.serverError(w, err)
+			return
+		}
+		if ip.PortfolioURLs == nil {
+			ip.PortfolioURLs = []string{}
+		}
+		if ip.Styles == nil {
+			ip.Styles = []string{}
+		}
+		ip.Packages = decodeTalentPackages(packagesRaw)
+		if availableFrom != nil {
+			day := availableFrom.Format("2006-01-02")
+			ip.AvailableFrom = &day
+		}
+		// Item publik tetap tampil walau baris profil ilustrator
+		// belum ada (galeri bisa dibuat sebelum profil): pemilik
+		// sudah memilih publish per gambar. Takedown profil
+		// menyembunyikan galeri juga.
+		var takenDown bool
+		_ = s.pool.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM content_moderation
+			                 WHERE content_type = 'profile'
+			                   AND content_id = 'illustrator:' || $1::text)`,
+			p.ID).Scan(&takenDown)
+		ip.Portfolio = []portfolioEntry{}
+		if !takenDown {
+			if err := s.pool.QueryRow(r.Context(), `
+				SELECT COUNT(*) FROM illustrator_portfolio
+				 WHERE user_id = $1 AND visibility = 'public'`,
+				p.ID).Scan(&ip.PortfolioTotal); err != nil {
+				s.serverError(w, err)
+				return
 			}
-			if ip.Styles == nil {
-				ip.Styles = []string{}
-			}
-			ip.Packages = decodeTalentPackages(packagesRaw)
-			if availableFrom != nil {
-				day := availableFrom.Format("2006-01-02")
-				ip.AvailableFrom = &day
-			}
-			ip.Portfolio = []portfolioEntry{}
 			if prows, perr := s.pool.Query(r.Context(), `
-				SELECT id::text, title, image_url, description, created_at
-				  FROM illustrator_portfolio WHERE user_id = $1
+				SELECT id::text, title, image_url, description, visibility, created_at
+				  FROM illustrator_portfolio
+				 WHERE user_id = $1 AND visibility = 'public'
 				 ORDER BY created_at DESC LIMIT 24`, p.ID); perr == nil {
 				for prows.Next() {
 					var entry portfolioEntry
 					if prows.Scan(&entry.ID, &entry.Title, &entry.ImageURL,
-						&entry.Description, &entry.CreatedAt) == nil {
+						&entry.Description, &entry.Visibility, &entry.CreatedAt) == nil {
 						ip.Portfolio = append(ip.Portfolio, entry)
 					}
 				}
 				prows.Close()
 			}
+		}
+		if profileExists || ip.PortfolioTotal > 0 {
 			illustrator = &ip
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			s.serverError(w, err)
-			return
 		}
 	}
 	// Author's public novels only: the canonical catalogue
@@ -650,6 +680,12 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	if len(p.SocialRaw) > 0 {
 		_ = json.Unmarshal(p.SocialRaw, &socialLinks)
 	}
+	// Primary role is the first derived role, not the stored
+	// users.role (every non-reader creator is stored "author").
+	primaryRole := p.Role
+	if len(roles) > 0 {
+		primaryRole = roles[0]
+	}
 	isFollowing := false
 	if viewer, signedIn := userFromContext(r.Context()); signedIn && viewer.ID != p.ID {
 		_ = s.pool.QueryRow(r.Context(),
@@ -662,13 +698,93 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		"pen_name": p.PenName, "bio": p.Bio, "avatar_url": p.AvatarURL,
 		"banner_url":   p.BannerURL,
 		"social_links": socialLinks, "stats": stats,
-		"is_following": isFollowing, "role": p.Role,
+		"is_following": isFollowing, "role": primaryRole,
 		"roles": roles, "capabilities": caps, "rating": rating,
 		"reviews": reviews, "worker_profiles": workerProfiles,
 		"voice_profile": voice, "illustrator_profile": illustrator,
 		"novels": novels, "joined_at": p.JoinedAt,
 		"achievements": s.achievementSummaryFor(r.Context(), p.ID),
 	}})
+}
+
+// userPublicPortfolio: GET /users/{id}/portfolio?limit=&offset=
+// — halaman lanjutan galeri publik Ilustrator (profil hanya
+// membawa 24 pertama + total). Hanya item visibility='public';
+// takedown profil / akun suspended menyembunyikan semuanya.
+func (s *server) userPublicPortfolio(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	limit, offset, ok := parseLimitOffset(w, r, 24, 48)
+	if !ok {
+		return
+	}
+	var userID string
+	var suspendedAt *time.Time
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, suspended_at FROM users
+		  WHERE (id::text = $1 OR lower(username) = lower($1))
+		    AND deleted_at IS NULL`, id).Scan(&userID, &suspendedAt)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.Is(err, pgx.ErrNoRows) ||
+			(errors.As(err, &pgErr) && pgErr.Code == "22P02") {
+			writeError(w, http.StatusNotFound, "user_not_found")
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	if suspendedAt != nil {
+		viewer, signedIn := userFromContext(r.Context())
+		if !signedIn || (viewer.ID != userID && !isAdmin(viewer)) {
+			writeError(w, http.StatusNotFound, "user_not_found")
+			return
+		}
+	}
+	var takenDown bool
+	_ = s.pool.QueryRow(r.Context(),
+		`SELECT EXISTS (SELECT 1 FROM content_moderation
+		                 WHERE content_type = 'profile'
+		                   AND content_id = 'illustrator:' || $1::text)`,
+		userID).Scan(&takenDown)
+	entries := []portfolioEntry{}
+	var total int64
+	if !takenDown {
+		if err := s.pool.QueryRow(r.Context(), `
+			SELECT COUNT(*) FROM illustrator_portfolio
+			 WHERE user_id = $1 AND visibility = 'public'`,
+			userID).Scan(&total); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		rows, err := s.pool.Query(r.Context(), `
+			SELECT id::text, title, image_url, description, visibility, created_at
+			  FROM illustrator_portfolio
+			 WHERE user_id = $1 AND visibility = 'public'
+			 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+			userID, limit, offset)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var entry portfolioEntry
+			if err := rows.Scan(&entry.ID, &entry.Title, &entry.ImageURL,
+				&entry.Description, &entry.Visibility, &entry.CreatedAt); err != nil {
+				s.serverError(w, err)
+				return
+			}
+			entries = append(entries, entry)
+		}
+		if err := rows.Err(); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"entries": entries, "total": total,
+		"limit": limit, "offset": offset,
+	})
 }
 
 type deleteAccountBody struct {
@@ -761,9 +877,10 @@ func (s *server) deleteMyAccount(w http.ResponseWriter, r *http.Request) {
 
 // normalizePhoneNumber accepts "" (clear) or an Indonesian/international
 // number: optional leading +, 8-15 digits after stripping spaces,
-// dashes, and parentheses. Stored in that cleaned form.
+// dashes, dots, and parentheses (0812.3456.7890 is a common local
+// spelling). Stored in that cleaned form.
 func normalizePhoneNumber(raw string) (string, bool) {
-	cleaned := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").
+	cleaned := strings.NewReplacer(" ", "", "-", "", ".", "", "(", "", ")", "").
 		Replace(strings.TrimSpace(raw))
 	if cleaned == "" {
 		return "", true

@@ -10,7 +10,10 @@ package app
 // profile/bio surfaces keep working; ownership and contract checks
 // remain the real authorization everywhere.
 
-import "context"
+import (
+	"context"
+	"net/http"
+)
 
 // ensureCapability auto-grants a capability on first relevant action.
 func (s *server) ensureCapability(ctx context.Context, userID, capability string) error {
@@ -49,6 +52,7 @@ func (s *server) derivedCapabilities(ctx context.Context, userID string) ([]capa
 		  UNION
 		  SELECT 'illustrator' WHERE EXISTS (
 		    SELECT 1 FROM illustrator_profiles WHERE user_id = $1)
+		    OR EXISTS (SELECT 1 FROM illustrator_portfolio WHERE user_id = $1)
 		    OR EXISTS (SELECT 1 FROM cover_bids WHERE bidder_id = $1)
 		    OR EXISTS (SELECT 1 FROM cover_contracts WHERE illustrator_id = $1)
 		  UNION
@@ -83,34 +87,124 @@ func (s *server) derivedCapabilities(ctx context.Context, userID string) ([]capa
 	return caps, rows.Err()
 }
 
-// derivedRoles is the display role list: staff keep their staff role;
-// writer once a book exists (or the stored author role), reader
-// otherwise; plus every derived/stored capability.
-func (s *server) derivedRoles(ctx context.Context, u user) ([]string, error) {
-	roles := []string{}
-	if isAdmin(u) {
+// composeRoles builds the display role list from the stored role,
+// book ownership, and derived/stored capabilities. The first entry
+// is the primary role shown as user.role.
+//
+// The stored users.role only knows reader/author/admin/super_admin:
+// creator registration and the seed store every non-reader creator
+// (editor, translator, illustrator, voice, partner) as "author".
+// Trusting that stored value labelled every creator Penulis, so
+// "author" now appears only once a book actually exists — or when
+// writer intent was explicit: become-author upgrades a reader
+// account (account_type stays "reader") to stored "author", which
+// is distinguishable from a generic creator registration. A
+// creator with capabilities but no book is exactly those
+// capabilities (editor, translator, illustrator, voice_over,
+// partner). A creator with no book and no capability yet — a
+// fresh creator registration — reads "creator", never Penulis:
+// onboarding stays open through account_type + the Studio
+// gateway (creating the first novel needs no role), so no
+// surface has to pretend the writer role already exists.
+// Multi-role users keep every role: author first when they
+// write, then capabilities.
+func composeRoles(storedRole string, accountType *string, hasBook bool, caps []string) []string {
+	if storedRole == "admin" || storedRole == "super_admin" {
 		// Console-only staff (Batch B): no reader/author/role-
 		// studio identities, whatever legacy activity exists.
-		return []string{u.Role}, nil
-	} else {
-		var hasBook bool
-		if err := s.pool.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM novels WHERE author_id = $1)`,
-			u.ID).Scan(&hasBook); err != nil {
-			return nil, err
+		return []string{storedRole}
+	}
+	explicitWriter := storedRole == "author" &&
+		accountType != nil && *accountType == "reader"
+	roles := []string{}
+	if hasBook || explicitWriter {
+		roles = append(roles, "author")
+	}
+	roles = append(roles, caps...)
+	if len(roles) == 0 {
+		if storedRole == "author" ||
+			(accountType != nil && *accountType == "creator") {
+			return []string{"creator"}
 		}
-		if hasBook || u.Role == "author" {
-			roles = append(roles, "author")
-		} else {
-			roles = append(roles, "reader")
-		}
+		return []string{"reader"}
+	}
+	return roles
+}
+
+// derivedRoles is the display role list (see composeRoles).
+func (s *server) derivedRoles(ctx context.Context, u user) ([]string, error) {
+	if isAdmin(u) {
+		return composeRoles(u.Role, u.AccountType, false, nil), nil
+	}
+	var hasBook bool
+	if err := s.pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM novels WHERE author_id = $1)`,
+		u.ID).Scan(&hasBook); err != nil {
+		return nil, err
 	}
 	caps, err := s.derivedCapabilities(ctx, u.ID)
 	if err != nil {
 		return nil, err
 	}
+	names := make([]string, 0, len(caps))
 	for _, c := range caps {
-		roles = append(roles, c.Capability)
+		names = append(names, c.Capability)
 	}
-	return roles, nil
+	return composeRoles(u.Role, u.AccountType, hasBook, names), nil
+}
+
+// presentSelfUser fills a self payload (/me, login/refresh/Google
+// auth responses, profile mutation) the same way everywhere:
+// activity-derived roles with the primary role mirrored into
+// user.role, plus the profile fields (bio, avatar, banner, phone,
+// social links, stats) that enrichProfileUser loads. Auth handlers
+// used to return the lean row they authenticated with, so bio and
+// avatar_url read empty right after login and only filled in once
+// /me loaded — and role read the stored "author" for every creator.
+// Call it on the response copy only, after tokens are issued: the
+// stored role still drives JWT claims, refresh TTLs, and staff
+// checks internally.
+func (s *server) presentSelfUser(ctx context.Context, u *user) error {
+	if roles, err := s.derivedRoles(ctx, *u); err == nil && len(roles) > 0 {
+		u.Roles = roles
+		u.Role = roles[0]
+	}
+	err := s.enrichProfileUser(ctx, u)
+	*u = decorateUser(*u)
+	return err
+}
+
+// requireDerivedRole closes a role-scoped own-data endpoint to
+// accounts that do not hold that role yet (audit 2026-12-24: a
+// plain reader got 200-empty from every role studio API, so the
+// API pretended the role existed). Derived roles only — the
+// stored "author" every creator carries proves nothing.
+// Activation paths stay OUTSIDE this guard on purpose: first
+// novel, profile saves, first bid/application, first portfolio
+// item, become-author. Server stays the authority; the client
+// gate is only UX.
+func (s *server) requireDerivedRole(roles ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			u, ok := userFromContext(r.Context())
+			if !ok {
+				writeError(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+			derived, err := s.derivedRoles(r.Context(), u)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			for _, want := range roles {
+				for _, have := range derived {
+					if have == want {
+						next.ServeHTTP(w, r)
+						return
+					}
+				}
+			}
+			writeError(w, http.StatusForbidden, "role_not_active")
+		})
+	}
 }

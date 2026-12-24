@@ -887,8 +887,16 @@ type adminUser struct {
 	// reader/creator choice behind Classification.
 	FullName    string  `json:"full_name"`
 	AccountType *string `json:"account_type"`
-	Email       string  `json:"email"`
-	Role        string  `json:"role"`
+	Email string `json:"email"`
+	// Role/Roles are the activity-derived display roles (same
+	// composeRoles as /me): a fresh creator reads "creator", an
+	// editor with no book reads "editor" — never the stored
+	// "author" every creator registration carries. StoredRole
+	// stays for the role-change select, the one control that
+	// really edits users.role.
+	Role       string   `json:"role"`
+	Roles      []string `json:"roles"`
+	StoredRole string   `json:"stored_role"`
 	// Classification is the simple Maulana-facing grouping
 	// (2026-12-15): reader vs creator, staff stay admin/super_admin.
 	// A writer who also edits/narrates is one Creator with several
@@ -900,14 +908,15 @@ type adminUser struct {
 }
 
 // adminUserCols: capabilities union stored rows with activity-derived
-// ones (same derivation as roles.go) plus 'author' when a book
-// exists, so the console badges reflect what the user actually does.
-const adminUserCols = `u.id::text, u.display_name, u.full_name, u.account_type,
-	u.email::text, u.role,
-	COALESCE((SELECT array_agg(capability ORDER BY capability) FROM (
+// ones (same derivation as roles.go) plus 'author' only when a book
+// exists or writer intent was explicit (become-author: stored
+// author on a reader account) — a fresh creator is not Penulis in
+// the console either.
+const adminCapabilitiesExpr = `COALESCE((SELECT array_agg(capability ORDER BY capability) FROM (
 	            SELECT capability FROM user_capabilities WHERE user_id = u.id
-	            UNION SELECT 'author' WHERE u.role = 'author'
-	               OR EXISTS (SELECT 1 FROM novels WHERE author_id = u.id)
+	            UNION SELECT 'author' WHERE EXISTS (
+	                     SELECT 1 FROM novels WHERE author_id = u.id)
+	               OR (u.role = 'author' AND u.account_type = 'reader')
 	            UNION SELECT 'translator' WHERE EXISTS (
 	              SELECT 1 FROM contracts WHERE worker_id = u.id AND type = 'translation')
 	              OR EXISTS (SELECT 1 FROM job_bids b
@@ -924,13 +933,18 @@ const adminUserCols = `u.id::text, u.display_name, u.full_name, u.account_type,
 	                          WHERE user_id = u.id AND capability = 'editor')
 	            UNION SELECT 'illustrator' WHERE EXISTS (
 	              SELECT 1 FROM illustrator_profiles WHERE user_id = u.id)
+	              OR EXISTS (SELECT 1 FROM illustrator_portfolio WHERE user_id = u.id)
 	              OR EXISTS (SELECT 1 FROM cover_bids WHERE bidder_id = u.id)
 	              OR EXISTS (SELECT 1 FROM cover_contracts WHERE illustrator_id = u.id)
 	            UNION SELECT 'voice_over' WHERE EXISTS (
 	              SELECT 1 FROM voice_profiles WHERE user_id = u.id)
 	              OR EXISTS (SELECT 1 FROM audiobook_applications WHERE applicant_id = u.id)
 	              OR EXISTS (SELECT 1 FROM audiobook_projects WHERE voice_actor_id = u.id)
-	          ) caps), '{}'),
+	          ) caps), '{}')`
+
+const adminUserCols = `u.id::text, u.display_name, u.full_name, u.account_type,
+	u.email::text, u.role,
+	` + adminCapabilitiesExpr + `,
 	u.created_at`
 
 // classifyUser maps account_type (000059, the registration
@@ -948,10 +962,41 @@ func classifyUser(role string, accountType *string, capabilities []string) strin
 		(*accountType == "reader" || *accountType == "creator") {
 		return *accountType
 	}
-	if role == "author" || len(capabilities) > 0 {
+	if role == "author" || role == "creator" || len(capabilities) > 0 {
 		return "creator"
 	}
 	return "reader"
+}
+
+// finalizeAdminUser derives Role/Roles/Classification from the
+// scanned stored role + capability badges, exactly like /me
+// (composeRoles). Staff are console-only: no creator badges or
+// role-studio identities ride along, whatever legacy activity
+// exists.
+func finalizeAdminUser(usr *adminUser) {
+	if usr.Capabilities == nil {
+		usr.Capabilities = []string{}
+	}
+	usr.StoredRole = usr.Role
+	usr.Classification = classifyUser(usr.StoredRole, usr.AccountType,
+		usr.Capabilities)
+	if usr.StoredRole == "admin" || usr.StoredRole == "super_admin" {
+		usr.Capabilities = []string{}
+		usr.Roles = []string{usr.StoredRole}
+		usr.Role = usr.StoredRole
+		return
+	}
+	hasBook := false
+	caps := make([]string, 0, len(usr.Capabilities))
+	for _, c := range usr.Capabilities {
+		if c == "author" {
+			hasBook = true
+			continue
+		}
+		caps = append(caps, c)
+	}
+	usr.Roles = composeRoles(usr.StoredRole, usr.AccountType, hasBook, caps)
+	usr.Role = usr.Roles[0]
 }
 
 func scanAdminUser(row pgx.Row) (adminUser, error) {
@@ -959,11 +1004,7 @@ func scanAdminUser(row pgx.Row) (adminUser, error) {
 	err := row.Scan(&usr.ID, &usr.DisplayName, &usr.FullName,
 		&usr.AccountType, &usr.Email, &usr.Role,
 		&usr.Capabilities, &usr.CreatedAt)
-	if usr.Capabilities == nil {
-		usr.Capabilities = []string{}
-	}
-	usr.Classification = classifyUser(usr.Role, usr.AccountType,
-		usr.Capabilities)
+	finalizeAdminUser(&usr)
 	return usr, err
 }
 

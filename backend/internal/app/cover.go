@@ -194,6 +194,23 @@ func (s *server) putIllustratorProfile(w http.ResponseWriter, r *http.Request) {
 		invalid()
 		return
 	}
+	// Profil kosong tidak mengaktifkan capability (audit Area C):
+	// save pertama wajib isi nyata; profil yang sudah ada boleh
+	// dikosongkan pemiliknya.
+	if len(styles) == 0 && body.Bio == "" && body.RateNote == "" &&
+		len(packages) == 0 && len(urls) == 0 {
+		var exists bool
+		if err := s.pool.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM illustrator_profiles WHERE user_id = $1)`,
+			u.ID).Scan(&exists); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if !exists {
+			writeError(w, http.StatusBadRequest, "empty_profile")
+			return
+		}
+	}
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		s.serverError(w, err)
@@ -218,12 +235,27 @@ func (s *server) putIllustratorProfile(w http.ResponseWriter, r *http.Request) {
 		       weekly_hours = EXCLUDED.weekly_hours,
 		       updated_at = now()
 		 RETURNING `+illustratorProfileCols,
-		u.ID, urls, styles, body.Bio, body.RateNote, accepting,
+		u.ID, []string{}, styles, body.Bio, body.RateNote, accepting,
 		body.TurnaroundDays, packagesRaw,
 		availabilityDate(body.AvailableFrom), body.WeeklyHours))
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// URL portofolio lama disatukan ke galeri sebagai pribadi
+	// (000088): tidak pernah tampil publik tanpa pilihan pemilik.
+	for i, link := range urls {
+		if _, err := tx.Exec(r.Context(),
+			`INSERT INTO illustrator_portfolio
+			   (user_id, title, image_url, description, visibility)
+			 SELECT $1, $2, $3, '', 'private'
+			  WHERE NOT EXISTS (
+			    SELECT 1 FROM illustrator_portfolio
+			     WHERE user_id = $1 AND image_url = $3)`,
+			u.ID, "Karya "+strconv.Itoa(i+1), link); err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
 	if _, err := tx.Exec(r.Context(),
 		`INSERT INTO user_capabilities (user_id, capability, bio)
@@ -261,17 +293,23 @@ type coverJob struct {
 	RevisionsIncluded int       `json:"revisions_included"`
 	Status            string    `json:"status"`
 	BidCount          int64     `json:"bid_count"`
+	PendingBidCount   int64     `json:"pending_bid_count"`
 	CreatedAt         time.Time `json:"created_at"`
 }
 
 // bid_count counts ALL bids ever received (like audiobook
 // application_count), so it does not drop when a bid is accepted.
+// pending_bid_count is the awaiting-decision subset the writer
+// Penawaran badge must sum — summing bid_count kept counting
+// accepted/rejected/withdrawn bids forever.
 const coverJobSelect = `
 SELECT j.id::text, j.writer_id::text, w.display_name,
        n.id::text, n.slug, n.title, n.language, n.cover_url,
        j.brief, j.style_notes, j.budget_coins,
        j.deadline_days, j.revisions_included, j.status,
        (SELECT COUNT(*) FROM cover_bids b WHERE b.job_id = j.id),
+       (SELECT COUNT(*) FROM cover_bids b
+         WHERE b.job_id = j.id AND b.status = 'pending'),
        j.created_at
   FROM cover_jobs j
   JOIN users w ON w.id = j.writer_id
@@ -283,7 +321,7 @@ func scanCoverJob(row pgx.Row) (coverJob, error) {
 		&j.Novel.ID, &j.Novel.Slug, &j.Novel.Title, &j.Novel.Language,
 		&j.Novel.CoverURL, &j.Brief, &j.StyleNotes, &j.BudgetCoins,
 		&j.DeadlineDays, &j.RevisionsIncluded,
-		&j.Status, &j.BidCount, &j.CreatedAt)
+		&j.Status, &j.BidCount, &j.PendingBidCount, &j.CreatedAt)
 	return j, err
 }
 
@@ -377,17 +415,21 @@ func (s *server) createCoverJob(w http.ResponseWriter, r *http.Request) {
 // own jobs in any status.
 func (s *server) listCoverJobs(w http.ResponseWriter, r *http.Request) {
 	u, signedIn := userFromContext(r.Context())
-	query := coverJobSelect
+	limit, offset, ok := parseLimitOffset(w, r, 100, 100)
+	if !ok {
+		return
+	}
+	where := ""
 	var args []any
 	switch r.URL.Query().Get("mine") {
 	case "", "0", "false":
-		query += " WHERE j.status = 'open'"
+		where += " WHERE j.status = 'open'"
 	case "1", "true":
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		query += " WHERE j.writer_id = $1"
+		where += " WHERE j.writer_id = $1"
 		args = append(args, u.ID)
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_query")
@@ -395,9 +437,19 @@ func (s *server) listCoverJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	if language := r.URL.Query().Get("language"); language != "" {
 		args = append(args, language)
-		query += " AND n.language = $" + strconv.Itoa(len(args))
+		where += " AND n.language = $" + strconv.Itoa(len(args))
 	}
-	query += " ORDER BY j.created_at DESC LIMIT 100"
+	var total int64
+	if err := s.pool.QueryRow(r.Context(),
+		"SELECT COUNT(*) FROM cover_jobs j JOIN novels n ON n.id = j.novel_id"+where,
+		args...).Scan(&total); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	query := coverJobSelect + where +
+		" ORDER BY j.created_at DESC LIMIT $" + strconv.Itoa(len(args)+1) +
+		" OFFSET $" + strconv.Itoa(len(args)+2)
+	args = append(args, limit, offset)
 	rows, err := s.pool.Query(r.Context(), query, args...)
 	if err != nil {
 		s.serverError(w, err)
@@ -417,7 +469,9 @@ func (s *server) listCoverJobs(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"jobs": jobs, "total": total, "limit": limit, "offset": offset,
+	})
 }
 
 type coverBid struct {
@@ -446,6 +500,19 @@ func scanCoverBid(row pgx.Row) (coverBid, error) {
 // Penerimaan Job (status + novel + decision time).
 func (s *server) myCoverBids(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	limit, offset, ok := parseLimitOffset(w, r, 100, 500)
+	if !ok {
+		return
+	}
+	var total int64
+	var pendingTotal int64
+	if err := s.pool.QueryRow(r.Context(), `
+		SELECT COUNT(*), COUNT(*) FILTER (WHERE status = 'pending')
+		  FROM cover_bids WHERE bidder_id = $1`, u.ID).
+		Scan(&total, &pendingTotal); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT b.id::text, b.job_id::text, b.price_coins, b.status,
 		       b.created_at, b.updated_at,
@@ -454,7 +521,7 @@ func (s *server) myCoverBids(w http.ResponseWriter, r *http.Request) {
 		  JOIN cover_jobs j ON j.id = b.job_id
 		  JOIN novels n ON n.id = j.novel_id
 		 WHERE b.bidder_id = $1
-		 ORDER BY b.created_at DESC LIMIT 500`, u.ID)
+		 ORDER BY b.created_at DESC LIMIT $2 OFFSET $3`, u.ID, limit, offset)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -482,7 +549,10 @@ func (s *server) myCoverBids(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"offers": offers})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"offers": offers, "total": total, "pending_total": pendingTotal,
+		"limit": limit, "offset": offset,
+	})
 }
 
 // getCoverJob: any authenticated user may view the job; bids are
@@ -587,7 +657,7 @@ func (s *server) createCoverBid(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(r.Context(), j.Writer.ID, u.ID, "bid_new", "cover",
-		"/studio/illustrator", map[string]any{
+		"/studio/writer?tab=offers&part=cover&job="+j.ID, map[string]any{
 			"actor_name": u.DisplayName, "novel_title": j.Novel.Title,
 		})
 	writeJSON(w, http.StatusCreated, map[string]any{"bid": b})
@@ -932,7 +1002,7 @@ func (s *server) deliverCover(w http.ResponseWriter, r *http.Request) {
 	c.DeliveredCoverURL = &body.CoverURL
 	c.Status = "delivered"
 	s.notify(r.Context(), c.Writer.ID, u.ID, "cover_delivered", "cover",
-		"/studio/illustrator", map[string]any{
+		"/studio/writer?tab=offers&part=cover&contract="+c.ID, map[string]any{
 			"actor_name": u.DisplayName, "novel_title": c.Novel.Title,
 		})
 	redactCoverForViewer(&c, u.ID)
@@ -1152,11 +1222,13 @@ func (s *server) cancelCoverContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	other := c.Illustrator.ID
+	href := "/studio/illustrator"
 	if u.ID == c.Illustrator.ID {
 		other = c.Writer.ID
+		href = "/studio/writer?tab=offers&part=cover&contract=" + c.ID
 	}
 	s.notify(r.Context(), other, u.ID, "contract_cancelled",
-		"cover", "/studio/illustrator", map[string]any{
+		"cover", href, map[string]any{
 			"actor_name": u.DisplayName, "novel_title": c.Novel.Title,
 		})
 	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})

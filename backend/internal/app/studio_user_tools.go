@@ -16,7 +16,7 @@ import (
 )
 
 var studioToolKinds = map[string]bool{
-	"dictionary": true, "deadlines": true, "portfolio": true,
+	"dictionary": true, "portfolio": true,
 	"checklist": true, "style_guide": true,
 	"saved_search": true, "bid_template": true,
 }

@@ -44,7 +44,7 @@ func TestPublicMarketplaceCatalogue(t *testing.T) {
 	// Talenta menawar; bid-nya tidak boleh bocor ke tamu.
 	setCapability(t, translatorToken, "translator")
 	res = do(t, "POST", "/api/v1/marketplace/jobs/"+jobID+"/bids",
-		translatorToken, map[string]any{"price_per_1000_words": 40, "message": "siap"})
+		translatorToken, map[string]any{"price_per_1000_words": 20, "message": "siap"})
 	if res.status != http.StatusCreated {
 		t.Fatalf("bid: %d %s", res.status, res.raw)
 	}
@@ -85,6 +85,23 @@ func TestPublicMarketplaceCatalogue(t *testing.T) {
 		t.Fatalf("guest bid: %d, want 401", res.status)
 	}
 
+	// Pagination listJobs: limit/offset valid diterima, yang
+	// ngawur ditolak (dulu LIMIT 100 diam-diam memotong daftar).
+	if res := do(t, "GET", "/api/v1/marketplace/jobs?limit=1&offset=0", authorToken, nil); res.status != http.StatusOK {
+		t.Fatalf("paged job list: %d %s", res.status, res.raw)
+	} else if jobs, ok := res.body["jobs"].([]any); !ok || len(jobs) > 1 {
+		t.Fatalf("limit=1 must return at most 1 job: %s", res.raw)
+	}
+	for _, path := range []string{
+		"/api/v1/marketplace/jobs?limit=0",
+		"/api/v1/marketplace/jobs?limit=101",
+		"/api/v1/marketplace/jobs?offset=-1",
+	} {
+		if res := do(t, "GET", path, authorToken, nil); res.status != http.StatusBadRequest {
+			t.Fatalf("GET %s: %d, want 400", path, res.status)
+		}
+	}
+
 	// Lowongan dibatalkan penulis: tamu tidak bisa membukanya lagi.
 	res = do(t, "POST", "/api/v1/marketplace/jobs/"+jobID+"/cancel",
 		authorToken, map[string]any{})
@@ -93,5 +110,32 @@ func TestPublicMarketplaceCatalogue(t *testing.T) {
 	}
 	if res := do(t, "GET", "/api/v1/marketplace/jobs/"+jobID, "", nil); res.status != http.StatusNotFound {
 		t.Fatalf("guest cancelled job detail: %d, want 404", res.status)
+	}
+	// Bid pending ikut tertutup saat job dibatalkan (audit Area B):
+	// tidak boleh menunggu keputusan selamanya / menggelembungkan
+	// badge Penawaran translator.
+	res = do(t, "GET", "/api/v1/marketplace/jobs/"+jobID, translatorToken, nil)
+	if res.status != http.StatusOK {
+		t.Fatalf("bidder cancelled job detail: %d %s", res.status, res.raw)
+	}
+	bids, _ := res.body["bids"].([]any)
+	if len(bids) != 1 {
+		t.Fatalf("bidder must see own bid: %s", res.raw)
+	}
+	if bid, _ := bids[0].(map[string]any); bid["status"] != "rejected" {
+		t.Fatalf("bid on cancelled job = %v, want rejected: %s", bid["status"], res.raw)
+	}
+	res = do(t, "GET", "/api/v1/author/editor-dashboard", translatorToken, nil)
+	if res.status != http.StatusOK {
+		t.Fatalf("editor dashboard: %d %s", res.status, res.raw)
+	}
+	dashboard, _ := res.body["dashboard"].(map[string]any)
+	jobsStats, _ := dashboard["jobs"].(map[string]any)
+	totals, _ := jobsStats["totals"].([]any)
+	for _, item := range totals {
+		row, _ := item.(map[string]any)
+		if row["pending"] != float64(0) {
+			t.Fatalf("dashboard pending must ignore dead bids: %s", res.raw)
+		}
 	}
 }

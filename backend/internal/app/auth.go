@@ -500,6 +500,9 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Same self payload as /me (roles, profile fields, stats);
+	// best-effort — registration already committed.
+	_ = s.presentSelfUser(ctx, &resp.User)
 	resp.EmailVerified = false
 	resp.User.EmailVerified = boolPtr(false)
 	if exposeDevTokens() {
@@ -723,6 +726,11 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"ip": ipKey(r), "role": u.Role})
 	}
 	resp.EmailVerified = verifiedAt.Valid
+	// Same self payload as /me: bio/avatar/phone and the derived
+	// primary role must not read empty/"author" until /me loads.
+	// Best-effort — the session is already issued.
+	_ = s.presentSelfUser(r.Context(), &resp.User)
+	resp.User.EmailVerified = boolPtr(verifiedAt.Valid)
 	go s.recordAuthDeviceEvent(r, u.ID, "login")
 	s.writeAuthResponse(w, r, http.StatusOK, resp)
 }
@@ -938,6 +946,8 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp.EmailVerified = verifiedAt.Valid
+	_ = s.presentSelfUser(ctx, &resp.User)
+	resp.User.EmailVerified = boolPtr(verifiedAt.Valid)
 	s.writeAuthResponse(w, r, http.StatusOK, resp)
 }
 
@@ -1039,9 +1049,9 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if roles, err := s.derivedRoles(r.Context(), u); err == nil {
-		u.Roles = roles
-	}
+	// Derived roles + primary role + profile fields, identical
+	// to the login/refresh payload (presentSelfUser).
+	_ = s.presentSelfUser(r.Context(), &u)
 	// email_verified drives the settings/banner resend UI; the
 	// auth middleware does not load it, so fetch it here.
 	var verifiedAt sql.NullTime
@@ -1050,13 +1060,11 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		Scan(&verifiedAt); err == nil {
 		u.EmailVerified = boolPtr(verifiedAt.Valid)
 	}
-	_ = s.enrichProfileUser(r.Context(), &u)
 	if !u.IsStaff {
 		if sum, _, err := s.achievementsFor(r.Context(), u.ID, true); err == nil {
 			u.Achievements = &sum
 		}
 	}
-	u = decorateUser(u)
 	// Echo the CSRF token so a reloaded tab (or studio.localhost,
 	// where the cookie is not JS-readable) can hold it in memory
 	// for double-submit. Only an allowlisted CORS origin can read

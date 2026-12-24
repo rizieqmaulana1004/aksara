@@ -104,11 +104,23 @@ func TestP0EmptyEditorTranslatorData(t *testing.T) {
 	setup(t)
 	token, _, _ := register(t, "reader", "id")
 
+	// Role-scoped API is gated (audit 2026-12-24): a reader gets
+	// 403 role_not_active, not a 200-empty dashboard pretending
+	// the editor/translator role exists. Universal own-data
+	// (contracts, own novels, profile) stays 200-empty below.
 	res := do(t, "GET", "/api/v1/author/editor-dashboard", token, nil)
-	dash, _ := res.body["dashboard"].(map[string]any)
-	books, _ := dash["books"].([]any)
-	if res.status != 200 || dash == nil || len(books) != 0 {
-		t.Fatalf("empty dashboard: %d %s", res.status, res.raw)
+	if res.status != 403 || res.body["error"] != "role_not_active" {
+		t.Fatalf("reader dashboard: %d %s", res.status, res.raw)
+	}
+	for _, path := range []string{
+		"/api/v1/me/editor/queue", "/api/v1/me/translator/stats",
+		"/api/v1/me/illustrator/stats", "/api/v1/me/voice/stats",
+		"/api/v1/author/stats", "/api/v1/author/analytics?days=7",
+	} {
+		if res := do(t, "GET", path, token, nil); res.status != 403 ||
+			res.body["error"] != "role_not_active" {
+			t.Fatalf("reader %s: %d %s", path, res.status, res.raw)
+		}
 	}
 	res = do(t, "GET", "/api/v1/me/contracts", token, nil)
 	if res.status != 200 || len(itemsOf(t, res, "contracts")) != 0 {

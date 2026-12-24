@@ -95,7 +95,8 @@ func TestIllustratorProfileAndCapability(t *testing.T) {
 	}
 	res = do(t, "GET", "/api/v1/me/illustrator-profile", freshToken, nil)
 	profile, _ := res.body["profile"].(map[string]any)
-	if profile == nil || len(profile["portfolio_urls"].([]any)) != 1 ||
+	// URL lama disatukan ke galeri pribadi (000088), kolom kosong.
+	if profile == nil || len(profile["portfolio_urls"].([]any)) != 0 ||
 		len(profile["styles"].([]any)) != 2 || profile["updated_at"] == nil {
 		t.Fatalf("illustrator profile = %s", res.raw)
 	}

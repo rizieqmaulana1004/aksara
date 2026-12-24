@@ -63,11 +63,13 @@ func (s *server) disputeCoverContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	other := c.Illustrator.ID
+	href := "/studio/illustrator"
 	if u.ID == c.Illustrator.ID {
 		other = c.Writer.ID
+		href = "/studio/writer?tab=offers&part=cover&contract=" + c.ID
 	}
 	s.notify(r.Context(), other, u.ID, "contract_disputed", "cover",
-		"/studio/illustrator", map[string]any{"actor_name": u.DisplayName})
+		href, map[string]any{"actor_name": u.DisplayName})
 	c.Status = "disputed"
 	writeJSON(w, http.StatusOK, map[string]any{"contract": c})
 }
@@ -100,11 +102,13 @@ func (s *server) disputeAudiobookProject(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	other := p.VoiceActor.ID
+	href := "/studio/voice"
 	if u.ID == p.VoiceActor.ID {
 		other = p.Writer.ID
+		href = "/studio/writer?tab=offers&part=audio&project=" + p.ID
 	}
 	s.notify(r.Context(), other, u.ID, "contract_disputed", "audiobook",
-		"/studio/voice", map[string]any{"actor_name": u.DisplayName})
+		href, map[string]any{"actor_name": u.DisplayName})
 	p.Status = "disputed"
 	writeJSON(w, http.StatusOK, map[string]any{"project": p})
 }

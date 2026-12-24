@@ -978,6 +978,23 @@ func (s *server) putVoiceProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	// Profil kosong tidak mengaktifkan capability (audit Area C):
+	// bahasa saja belum cukup untuk save pertama.
+	if body.Bio == "" && body.SampleNote == "" && len(packages) == 0 &&
+		body.VocalRange == "" && body.Accent == "" && body.Equipment == "" &&
+		body.RateNote == "" {
+		var exists bool
+		if err := s.pool.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM voice_profiles WHERE user_id = $1)`,
+			u.ID).Scan(&exists); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if !exists {
+			writeError(w, http.StatusBadRequest, "empty_profile")
+			return
+		}
+	}
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		s.serverError(w, err)
@@ -1033,29 +1050,33 @@ func (s *server) putVoiceProfile(w http.ResponseWriter, r *http.Request) {
 // --- Audiobook jobs / applications / projects --------------------------------
 
 type audiobookJob struct {
-	ID                  string    `json:"id"`
-	Writer              partyRef  `json:"writer"`
-	Novel               novelRef  `json:"novel"`
-	Scheme              string    `json:"scheme"`
-	PriceCoins          *int      `json:"price_coins"`
-	RevenueSharePercent *int      `json:"revenue_share_percent"`
-	ChaptersCount       int       `json:"chapters_count"`
-	Language            string    `json:"language"`
-	Description         string    `json:"description"`
-	Status              string    `json:"status"`
-	ApplicationCount    int64     `json:"application_count"`
-	CreatedAt           time.Time `json:"created_at"`
+	ID                      string    `json:"id"`
+	Writer                  partyRef  `json:"writer"`
+	Novel                   novelRef  `json:"novel"`
+	Scheme                  string    `json:"scheme"`
+	PriceCoins              *int      `json:"price_coins"`
+	RevenueSharePercent     *int      `json:"revenue_share_percent"`
+	ChaptersCount           int       `json:"chapters_count"`
+	Language                string    `json:"language"`
+	Description             string    `json:"description"`
+	Status                  string    `json:"status"`
+	ApplicationCount        int64     `json:"application_count"`
+	PendingApplicationCount int64     `json:"pending_application_count"`
+	CreatedAt               time.Time `json:"created_at"`
 }
 
 // application_count counts ALL applications ever received (not just
 // pending), so the number a writer saw while hiring does not drop to
-// zero the moment they accept someone.
+// zero the moment they accept someone. pending_application_count is
+// the awaiting-decision subset the writer Penawaran badge must sum.
 const audiobookJobSelect = `
 SELECT j.id::text, j.writer_id::text, w.display_name,
        n.id::text, n.slug, n.title, n.language,
        j.scheme, j.price_coins, j.revenue_share_percent,
        j.chapters_count, j.language, j.description, j.status,
        (SELECT COUNT(*) FROM audiobook_applications a WHERE a.job_id = j.id),
+       (SELECT COUNT(*) FROM audiobook_applications a
+         WHERE a.job_id = j.id AND a.status = 'pending'),
        j.created_at
   FROM audiobook_jobs j
   JOIN users w ON w.id = j.writer_id
@@ -1067,7 +1088,7 @@ func scanAudiobookJob(row pgx.Row) (audiobookJob, error) {
 		&j.Novel.ID, &j.Novel.Slug, &j.Novel.Title, &j.Novel.Language,
 		&j.Scheme, &j.PriceCoins, &j.RevenueSharePercent,
 		&j.ChaptersCount, &j.Language, &j.Description, &j.Status,
-		&j.ApplicationCount, &j.CreatedAt)
+		&j.ApplicationCount, &j.PendingApplicationCount, &j.CreatedAt)
 	return j, err
 }
 
@@ -1185,17 +1206,21 @@ func (s *server) createAudiobookJob(w http.ResponseWriter, r *http.Request) {
 func (s *server) listAudiobookJobs(w http.ResponseWriter, r *http.Request) {
 	u, signedIn := userFromContext(r.Context())
 	mine := r.URL.Query().Get("mine")
-	query := audiobookJobSelect
+	limit, offset, ok := parseLimitOffset(w, r, 100, 100)
+	if !ok {
+		return
+	}
+	where := ""
 	var args []any
 	switch mine {
 	case "", "0", "false":
-		query += " WHERE j.status = 'open'"
+		where += " WHERE j.status = 'open'"
 	case "1", "true":
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		query += " WHERE j.writer_id = $1"
+		where += " WHERE j.writer_id = $1"
 		args = append(args, u.ID)
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_query")
@@ -1203,13 +1228,23 @@ func (s *server) listAudiobookJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	if language := r.URL.Query().Get("language"); language != "" {
 		args = append(args, language)
-		query += " AND j.language = $" + strconv.Itoa(len(args))
+		where += " AND j.language = $" + strconv.Itoa(len(args))
 	}
 	if scheme := r.URL.Query().Get("scheme"); scheme == "direct" || scheme == "revenue_share" {
 		args = append(args, scheme)
-		query += " AND j.scheme = $" + strconv.Itoa(len(args))
+		where += " AND j.scheme = $" + strconv.Itoa(len(args))
 	}
-	query += " ORDER BY j.created_at DESC LIMIT 100"
+	var total int64
+	if err := s.pool.QueryRow(r.Context(),
+		"SELECT COUNT(*) FROM audiobook_jobs j JOIN novels n ON n.id = j.novel_id"+where,
+		args...).Scan(&total); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	query := audiobookJobSelect + where +
+		" ORDER BY j.created_at DESC LIMIT $" + strconv.Itoa(len(args)+1) +
+		" OFFSET $" + strconv.Itoa(len(args)+2)
+	args = append(args, limit, offset)
 	rows, err := s.pool.Query(r.Context(), query, args...)
 	if err != nil {
 		s.serverError(w, err)
@@ -1229,7 +1264,9 @@ func (s *server) listAudiobookJobs(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"jobs": jobs, "total": total, "limit": limit, "offset": offset,
+	})
 }
 
 type audiobookApplication struct {
@@ -1262,31 +1299,51 @@ func scanAudiobookApplication(row pgx.Row) (audiobookApplication, error) {
 // Tawaran & Penerimaan Job.
 func (s *server) myAudiobookApplications(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	limit, offset, ok := parseLimitOffset(w, r, 100, 500)
+	if !ok {
+		return
+	}
+	var total int64
+	var pendingTotal int64
+	if err := s.pool.QueryRow(r.Context(), `
+		SELECT COUNT(*), COUNT(*) FILTER (WHERE status = 'pending')
+		  FROM audiobook_applications WHERE applicant_id = $1`, u.ID).
+		Scan(&total, &pendingTotal); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT a.id::text, a.job_id::text, a.status, a.created_at, a.updated_at,
+		       a.proposed_price_coins, a.proposed_revenue_percent,
+		       j.scheme, j.price_coins, j.revenue_share_percent,
 		       n.id::text, n.slug, n.title, n.language
 		  FROM audiobook_applications a
 		  JOIN audiobook_jobs j ON j.id = a.job_id
 		  JOIN novels n ON n.id = j.novel_id
 		 WHERE a.applicant_id = $1
-		 ORDER BY a.created_at DESC LIMIT 500`, u.ID)
+		 ORDER BY a.created_at DESC LIMIT $2 OFFSET $3`, u.ID, limit, offset)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	defer rows.Close()
 	type offer struct {
-		ID        string    `json:"id"`
-		JobID     string    `json:"job_id"`
-		Status    string    `json:"status"`
-		CreatedAt time.Time `json:"created_at"`
-		UpdatedAt time.Time `json:"updated_at"`
-		Novel     novelRef  `json:"novel"`
+		ID                     string    `json:"id"`
+		JobID                  string    `json:"job_id"`
+		Status                 string    `json:"status"`
+		CreatedAt              time.Time `json:"created_at"`
+		UpdatedAt              time.Time `json:"updated_at"`
+		ProposedPriceCoins     *int      `json:"proposed_price_coins,omitempty"`
+		ProposedRevenuePercent *int      `json:"proposed_revenue_percent,omitempty"`
+		Scheme                 string    `json:"scheme"`
+		PriceCoins             *int      `json:"price_coins,omitempty"`
+		RevenueSharePercent    *int      `json:"revenue_share_percent,omitempty"`
+		Novel                  novelRef  `json:"novel"`
 	}
 	offers := []offer{}
 	for rows.Next() {
 		var o offer
-		if err := rows.Scan(&o.ID, &o.JobID, &o.Status, &o.CreatedAt, &o.UpdatedAt, &o.Novel.ID, &o.Novel.Slug, &o.Novel.Title, &o.Novel.Language); err != nil {
+		if err := rows.Scan(&o.ID, &o.JobID, &o.Status, &o.CreatedAt, &o.UpdatedAt, &o.ProposedPriceCoins, &o.ProposedRevenuePercent, &o.Scheme, &o.PriceCoins, &o.RevenueSharePercent, &o.Novel.ID, &o.Novel.Slug, &o.Novel.Title, &o.Novel.Language); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -1296,7 +1353,10 @@ func (s *server) myAudiobookApplications(w http.ResponseWriter, r *http.Request)
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"offers": offers})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"offers": offers, "total": total, "pending_total": pendingTotal,
+		"limit": limit, "offset": offset,
+	})
 }
 
 // getAudiobookJob: any authenticated user may view the job; applications
@@ -1424,7 +1484,7 @@ func (s *server) applyAudiobookJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(r.Context(), j.Writer.ID, u.ID, "bid_new", "audiobook",
-		"/studio/voice", map[string]any{
+		"/studio/writer?tab=offers&part=audio&job="+j.ID, map[string]any{
 			"actor_name": u.DisplayName, "novel_title": j.Novel.Title,
 		})
 	writeJSON(w, http.StatusCreated, map[string]any{"application": a})
@@ -1924,11 +1984,13 @@ func (s *server) cancelAudiobookProject(w http.ResponseWriter, r *http.Request) 
 	p.Status = "cancelled"
 	p.EscrowRefunded += refund
 	other := p.VoiceActor.ID
+	href := "/studio/voice"
 	if u.ID == p.VoiceActor.ID {
 		other = p.Writer.ID
+		href = "/studio/writer?tab=offers&part=audio&project=" + p.ID
 	}
 	s.notify(ctx, other, u.ID, "contract_cancelled",
-		"audiobook", "/studio/voice", map[string]any{
+		"audiobook", href, map[string]any{
 			"actor_name": u.DisplayName, "novel_title": p.Novel.Title,
 		})
 	writeJSON(w, http.StatusOK, map[string]any{"project": p})

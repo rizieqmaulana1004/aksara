@@ -27,6 +27,8 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -656,37 +658,76 @@ func (s *server) deleteTranslatorGlossary(w http.ResponseWriter, r *http.Request
 // --- Illustrator: portfolio ---------------------------------------------------
 
 type portfolioEntry struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	ImageURL    string    `json:"image_url"`
-	Description string    `json:"description"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	ImageURL    string `json:"image_url"`
+	Description string `json:"description"`
+	// Visibility (000087): public tampil di profil publik,
+	// commission untuk pekerjaan pesanan dan private hanya
+	// pemilik — keduanya tidak pernah masuk profil publik.
+	Visibility string    `json:"visibility"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 type portfolioBody struct {
 	Title       string `json:"title"`
 	ImageURL    string `json:"image_url"`
 	Description string `json:"description"`
+	Visibility  string `json:"visibility"`
+}
+
+func validPortfolioVisibility(v string) bool {
+	return v == "public" || v == "commission" || v == "private"
+}
+
+// portfolioUploadRe: gambar galeri yang diunggah sendiri lewat
+// POST /me/illustrator/portfolio/image (pola nama acak yang sama
+// dengan cover/avatar). URL eksternal tetap harus https.
+var portfolioUploadRe = regexp.MustCompile(
+	`^/uploads/portfolio/[a-f0-9]{32}\.(jpg|png|webp)$`)
+
+func validPortfolioImageURL(raw string) bool {
+	return validHTTPSURL(raw) || portfolioUploadRe.MatchString(raw)
 }
 
 func normalizePortfolio(b *portfolioBody) bool {
 	b.Title = strings.TrimSpace(b.Title)
 	b.ImageURL = strings.TrimSpace(b.ImageURL)
 	b.Description = strings.TrimSpace(b.Description)
+	b.Visibility = strings.TrimSpace(b.Visibility)
+	// Default Pribadi (000090): gambar baru tidak pernah bocor ke
+	// profil publik hanya karena visibilitasnya tidak disebut.
+	if b.Visibility == "" {
+		b.Visibility = "private"
+	}
 	return runeLen(b.Title) >= 1 && runeLen(b.Title) <= 200 &&
-		validHTTPSURL(b.ImageURL) &&
-		runeLen(b.Description) <= 2000
+		validPortfolioImageURL(b.ImageURL) &&
+		runeLen(b.Description) <= 2000 &&
+		validPortfolioVisibility(b.Visibility)
 }
 
 // listIllustratorPortfolio: GET /me/illustrator/portfolio
+// (?limit=&offset=, total selalu disertakan supaya limit tidak
+// pernah diam-diam memotong daftar).
 func (s *server) listIllustratorPortfolio(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	limit, offset, ok := parseLimitOffset(w, r, 200, 200)
+	if !ok {
+		return
+	}
+	var total int64
+	if err := s.pool.QueryRow(r.Context(), `
+		SELECT COUNT(*) FROM illustrator_portfolio WHERE user_id = $1`,
+		u.ID).Scan(&total); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `
-		SELECT id::text, title, image_url, description, created_at
+		SELECT id::text, title, image_url, description, visibility, created_at
 		  FROM illustrator_portfolio
 		 WHERE user_id = $1
 		 ORDER BY created_at DESC
-		 LIMIT 200`, u.ID)
+		 LIMIT $2 OFFSET $3`, u.ID, limit, offset)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -696,7 +737,7 @@ func (s *server) listIllustratorPortfolio(w http.ResponseWriter, r *http.Request
 	for rows.Next() {
 		var e portfolioEntry
 		if err := rows.Scan(&e.ID, &e.Title, &e.ImageURL, &e.Description,
-			&e.CreatedAt); err != nil {
+			&e.Visibility, &e.CreatedAt); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -706,12 +747,75 @@ func (s *server) listIllustratorPortfolio(w http.ResponseWriter, r *http.Request
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"entries": entries, "total": total,
+		"limit": limit, "offset": offset,
+	})
+}
+
+func (s *server) validPortfolioUpload(imageURL string) bool {
+	if !portfolioUploadRe.MatchString(imageURL) {
+		return false
+	}
+	name := strings.TrimPrefix(imageURL, "/uploads/portfolio/")
+	info, err := os.Lstat(filepath.Join(s.uploadsSubdir("portfolio"), name))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// uploadIllustratorPortfolioImage: POST
+// /me/illustrator/portfolio/image — unggah gambar galeri sendiri
+// (guard raster yang sama dengan cover/avatar: sniff + sanitize,
+// 5MB, nama acak). Mengembalikan {image_url} untuk dilampirkan
+// saat membuat item; file yang tidak jadi dilampirkan yatim di
+// disk sama seperti upload cover.
+func (s *server) uploadIllustratorPortfolioImage(w http.ResponseWriter, r *http.Request) {
+	path, ok := s.saveImageUpload(w, r, "image", "portfolio")
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"image_url": path})
+}
+
+// servePortfolioImage: GET /uploads/portfolio/{name} — gambar
+// unggahan galeri mengikuti visibilitas itemnya: item publik
+// terbuka; pesanan/pribadi hanya pemilik (atau staff). Item
+// pesanan belum terikat kontrak tertentu, jadi belum ada jalan
+// berbagi ke klien — label saja, jujur di UI. File yang belum
+// dilampirkan item mana pun hanya bisa dibuka pengunggahnya
+// lewat pratinjau lokal, bukan URL ini.
+func (s *server) servePortfolioImage(w http.ResponseWriter, r *http.Request) {
+	name := chi.URLParam(r, "name")
+	if !coverNameRe.MatchString(name) {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if s.pool != nil {
+		var ownerID, visibility string
+		err := s.pool.QueryRow(r.Context(), `
+			SELECT user_id::text, visibility FROM illustrator_portfolio
+			 WHERE image_url = $1
+			 ORDER BY CASE visibility WHEN 'public' THEN 0 ELSE 1 END
+			 LIMIT 1`, "/uploads/portfolio/"+name).Scan(&ownerID, &visibility)
+		if err != nil {
+			writeError(w, http.StatusNotFound, "not_found")
+			return
+		}
+		if visibility != "public" {
+			viewer, signedIn := userFromContext(r.Context())
+			if !signedIn || (viewer.ID != ownerID && !isAdmin(viewer)) {
+				writeError(w, http.StatusNotFound, "not_found")
+				return
+			}
+			s.serveUploadedImageCache(w, r, "portfolio", "private, no-store")
+			return
+		}
+	}
+	s.serveUploadedImage(w, r, "portfolio")
 }
 
 // createIllustratorPortfolio: POST /me/illustrator/portfolio —
-// image_url must be absolute https (validHTTPSURL, same rule as the
-// illustrator profile portfolio links: the frontend renders it).
+// image_url absolute https, atau unggahan galeri sendiri
+// (/uploads/portfolio/…, file harus benar-benar ada).
 func (s *server) createIllustratorPortfolio(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body portfolioBody
@@ -722,14 +826,21 @@ func (s *server) createIllustratorPortfolio(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	// Unggahan sendiri harus benar-benar ada di server ini —
+	// nama acak karangan bukan unggahanmu.
+	if portfolioUploadRe.MatchString(body.ImageURL) &&
+		!s.validPortfolioUpload(body.ImageURL) {
+		writeError(w, http.StatusBadRequest, "invalid_image_url")
+		return
+	}
 	var e portfolioEntry
 	err := s.pool.QueryRow(r.Context(), `
-		INSERT INTO illustrator_portfolio (user_id, title, image_url, description)
-		SELECT $1, $2, $3, $4
-		 WHERE (SELECT COUNT(*) FROM illustrator_portfolio WHERE user_id = $1) < $5
-		RETURNING id::text, title, image_url, description, created_at`,
-		u.ID, body.Title, body.ImageURL, body.Description, maxIllustratorPortfolio).
-		Scan(&e.ID, &e.Title, &e.ImageURL, &e.Description, &e.CreatedAt)
+		INSERT INTO illustrator_portfolio (user_id, title, image_url, description, visibility)
+		SELECT $1, $2, $3, $4, $5
+		 WHERE (SELECT COUNT(*) FROM illustrator_portfolio WHERE user_id = $1) < $6
+		RETURNING id::text, title, image_url, description, visibility, created_at`,
+		u.ID, body.Title, body.ImageURL, body.Description, body.Visibility, maxIllustratorPortfolio).
+		Scan(&e.ID, &e.Title, &e.ImageURL, &e.Description, &e.Visibility, &e.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusConflict, "limit_reached")
 		return
@@ -738,7 +849,53 @@ func (s *server) createIllustratorPortfolio(w http.ResponseWriter, r *http.Reque
 		s.serverError(w, err)
 		return
 	}
+	// Item galeri adalah konten peran nyata: capability ilustrator
+	// lahir dari sini juga, bukan hanya dari profil/bid.
+	if err := s.ensureCapability(r.Context(), u.ID, "illustrator"); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"entry": e})
+}
+
+// updateIllustratorPortfolioVisibility:
+// PATCH /me/illustrator/portfolio/{id} — pemilik menentukan
+// gambarnya publik, pesanan, atau pribadi. Baris orang lain
+// menjawab 404 yang sama seperti baris yang tidak ada.
+func (s *server) updateIllustratorPortfolioVisibility(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	if !validEntryID(id) {
+		writeError(w, http.StatusNotFound, "entry_not_found")
+		return
+	}
+	var body struct {
+		Visibility string `json:"visibility"`
+	}
+	if !decodeStrict(w, r, &body, 1024, false) {
+		return
+	}
+	body.Visibility = strings.TrimSpace(body.Visibility)
+	if !validPortfolioVisibility(body.Visibility) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	var e portfolioEntry
+	err := s.pool.QueryRow(r.Context(), `
+		UPDATE illustrator_portfolio SET visibility = $3
+		 WHERE id = $1 AND user_id = $2
+		RETURNING id::text, title, image_url, description, visibility, created_at`,
+		id, u.ID, body.Visibility).
+		Scan(&e.ID, &e.Title, &e.ImageURL, &e.Description, &e.Visibility, &e.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "entry_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entry": e})
 }
 
 // deleteIllustratorPortfolio: DELETE /me/illustrator/portfolio/{id}

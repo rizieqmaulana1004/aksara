@@ -478,9 +478,14 @@ func (s *seedState) seedEventsListsChat() error {
 		}
 	}
 	for i, authorID := range s.users["author"] {
-		if err := s.notify(authorID, s.users["reader"][i], "comment_reply", "community",
-			"/chat?tab=fanshub",
-			fmt.Sprintf(`{"seed_key":"seed:notif:comment:%d"}`, i), s.dayAgo(1, 21)); err != nil {
+		// Deep-link to the chapter like the real comment_reply
+		// notification. The old /chat?tab=fanshub href pointed at
+		// the Fanshub tab Rizieq removed from Pesan (2026-12-20).
+		n := seedNovels[i*2]
+		if err := s.notify(authorID, s.users["reader"][i], "comment_reply", "comments",
+			"/novel/"+s.novels[i*2]+"/chapter/12",
+			fmt.Sprintf(`{"seed_key":"seed:notif:comment:%d","novel_title":%q,"novel_id":%q,"novel_slug":%q,"chapter_number":12}`, i, n.title, s.novels[i*2], n.slug),
+			s.dayAgo(1, 21)); err != nil {
 			return err
 		}
 	}
@@ -496,7 +501,17 @@ func (s *seedState) notify(userID, actorID, kind, category, href, payload string
 		return err
 	}
 	if exists {
-		return nil
+		// Refresh the seed row in place: an older seed run may
+		// have stored a stale href/category (fanshub tab) that
+		// idempotency would otherwise keep forever.
+		_, err := s.tx.Exec(s.ctx, `
+			UPDATE notifications
+			   SET kind = $2, category = $3, href = $4,
+			       payload = $5::jsonb
+			 WHERE user_id = $1
+			   AND payload->>'seed_key' = $5::jsonb->>'seed_key'`,
+			userID, kind, category, href, payload)
+		return err
 	}
 	_, err := s.tx.Exec(s.ctx, `
 		INSERT INTO notifications (user_id, actor_id, kind, category, href, payload, created_at)

@@ -76,8 +76,11 @@ func TestAuthorAnalyticsAggregatesAndOwnership(t *testing.T) {
 	if res := do(t, "GET", "/api/v1/author/analytics?slug=tidak-ada-xyz", authorToken, nil); res.status != 404 {
 		t.Fatalf("unknown slug analytics: %d %s", res.status, res.raw)
 	}
-	// Reader with no novels gets honest zeros, not an error.
-	if res := do(t, "GET", "/api/v1/author/analytics?days=7", otherToken, nil); res.status != 200 {
+	// Creator with no book has no author role yet: gated
+	// (role_not_active), not honest-zero analytics pretending
+	// the writer role exists.
+	if res := do(t, "GET", "/api/v1/author/analytics?days=7", otherToken, nil); res.status != 403 ||
+		res.body["error"] != "role_not_active" {
 		t.Fatalf("empty analytics: %d %s", res.status, res.raw)
 	}
 }

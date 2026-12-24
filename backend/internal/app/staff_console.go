@@ -62,19 +62,31 @@ func landingPathForRole(role string) string {
 }
 
 // classificationForUser is the reader/creator/staff grouping on
-// user JSON (000059): staff first, then the account_type chosen
-// at registration, then the legacy role derivation for rows the
-// backfill left NULL (seed authors and the like).
+// user JSON (000059): staff first, then any creator role (the
+// primary/display role may be a capability — editor, translator,
+// illustrator, voice_over, partner — once presentSelfUser
+// derives it, including reader accounts that took creator work),
+// then the account_type chosen at registration, which also covers
+// legacy rows whose backfill left it NULL.
 func classificationForUser(u user) string {
 	if isAdmin(u) {
-		return "staff"
+		// Same labels classifyUser (admin list) and the client
+		// classification type use: admin vs super_admin, not a
+		// third "staff" value nothing else understands.
+		return u.Role
+	}
+	switch u.Role {
+	case "creator", "author", "editor", "translator", "illustrator", "voice_over", "partner":
+		return "creator"
+	}
+	for _, r := range u.Roles {
+		if r != "reader" {
+			return "creator"
+		}
 	}
 	if u.AccountType != nil &&
 		(*u.AccountType == "reader" || *u.AccountType == "creator") {
 		return *u.AccountType
-	}
-	if u.Role == "author" {
-		return "creator"
 	}
 	return "reader"
 }
@@ -1244,10 +1256,7 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if usr.Capabilities == nil {
-		usr.Capabilities = []string{}
-	}
-	usr.Classification = classifyUser(usr.Role, usr.AccountType, usr.Capabilities)
+	finalizeAdminUser(&usr)
 
 	signals, err := s.adminUserSignals(ctx, id)
 	if err != nil {
@@ -1279,7 +1288,9 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		"id": usr.ID, "display_name": usr.DisplayName,
 		"full_name": usr.FullName, "account_type": usr.AccountType,
 		"email": usr.Email,
-		"role":  usr.Role, "classification": usr.Classification,
+		"role": usr.Role, "roles": usr.Roles,
+		"stored_role":    usr.StoredRole,
+		"classification": usr.Classification,
 		"capabilities": usr.Capabilities,
 		"created_at":   usr.CreatedAt, "suspended_at": suspendedAt,
 		"suspend_reason": suspendReason, "email_verified": verifiedAt != nil,
@@ -1288,7 +1299,7 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		"free_balance": freeBalance, "novels_count": novelsCount,
 		"chapters_count":           chaptersCount,
 		"published_chapters_count": publishedChapters,
-		"is_staff":                 usr.Role == "admin" || usr.Role == "super_admin",
+		"is_staff":                 usr.StoredRole == "admin" || usr.StoredRole == "super_admin",
 		"signals":                  signals,
 		"device_detail":            s.userDeviceDetail(ctx, id),
 		"related_accounts":         related,
@@ -1375,6 +1386,7 @@ func (s *server) adminUserSignals(ctx context.Context, userID string) ([]map[str
 func (s *server) adminUserRelatedAccounts(ctx context.Context, userID string) ([]map[string]any, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT u.id::text, u.display_name, u.email::text, u.role,
+		        u.account_type, `+adminCapabilitiesExpr+`,
 		        u.suspended_at IS NOT NULL, u.created_at,
 		        array_agg(DISTINCT mine.signal_type ORDER BY mine.signal_type),
 		        MAX(other.last_seen_at)
@@ -1389,7 +1401,7 @@ func (s *server) adminUserRelatedAccounts(ctx context.Context, userID string) ([
 		                             'payout_destination','payment_account')
 		    AND u.id <> $2 AND u.deleted_at IS NULL
 		  GROUP BY u.id, u.display_name, u.email, u.role,
-		           u.suspended_at, u.created_at
+		           u.account_type, u.suspended_at, u.created_at
 		  ORDER BY MAX(other.last_seen_at) DESC LIMIT 50`,
 		userID, coins.PlatformUserID)
 	if err != nil {
@@ -1399,15 +1411,24 @@ func (s *server) adminUserRelatedAccounts(ctx context.Context, userID string) ([
 	out := []map[string]any{}
 	for rows.Next() {
 		var id, name, email, role string
+		var accountType *string
+		var caps []string
 		var suspended bool
 		var createdAt, lastShared time.Time
 		var via []string
-		if err := rows.Scan(&id, &name, &email, &role, &suspended,
-			&createdAt, &via, &lastShared); err != nil {
+		if err := rows.Scan(&id, &name, &email, &role, &accountType,
+			&caps, &suspended, &createdAt, &via, &lastShared); err != nil {
 			return nil, err
 		}
+		// Derived like the user list: fresh creator reads
+		// "creator", never stored "author".
+		rel := adminUser{Role: role, AccountType: accountType,
+			Capabilities: caps}
+		finalizeAdminUser(&rel)
 		out = append(out, map[string]any{
-			"id": id, "display_name": name, "email": email, "role": role,
+			"id": id, "display_name": name, "email": email,
+			"role": rel.Role, "roles": rel.Roles,
+			"classification": rel.Classification,
 			"suspended": suspended, "created_at": createdAt,
 			"shared_via": via, "last_shared_at": lastShared,
 		})

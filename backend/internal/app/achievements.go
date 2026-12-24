@@ -357,9 +357,24 @@ func (s *server) loadAchievementMetrics(ctx context.Context, userID string) (ach
 		    WHERE author_id=$1 AND status='accepted' AND error_type='typo'),
 		  (SELECT COUNT(*) FROM contracts
 		    WHERE worker_id=$1 AND type='editor' AND status='completed'),
-		  COALESCE((SELECT SUM(stars)*4 FROM (
-		      SELECT stars FROM contract_ratings WHERE ratee_id=$1
-		      UNION ALL SELECT stars FROM studio_ratings WHERE ratee_id=$1) r),0)::bigint,
+		  -- Rating points per role (stars*4 each), matching the
+		  -- per-role rating sources in studio_roles.go: editor and
+		  -- translator ratings live on their contract type, cover
+		  -- and audiobook ratings in studio_ratings by ref_type.
+		  -- One column per role: a single combined rating column
+		  -- here left Scan three destinations short and 500'd
+		  -- every /me/achievements (and froze rate caps at tier 0,
+		  -- because creatorRateLimitFor swallows the metrics error).
+		  COALESCE((SELECT SUM(cr.stars)*4 FROM contract_ratings cr
+		             JOIN contracts c ON c.id=cr.contract_id
+		             WHERE cr.ratee_id=$1 AND c.type='editor'),0)::bigint,
+		  COALESCE((SELECT SUM(cr.stars)*4 FROM contract_ratings cr
+		             JOIN contracts c ON c.id=cr.contract_id
+		             WHERE cr.ratee_id=$1 AND c.type='translation'),0)::bigint,
+		  COALESCE((SELECT SUM(stars)*4 FROM studio_ratings
+		             WHERE ratee_id=$1 AND ref_type='cover_contract'),0)::bigint,
+		  COALESCE((SELECT SUM(stars)*4 FROM studio_ratings
+		             WHERE ratee_id=$1 AND ref_type='audiobook_project'),0)::bigint,
 		  (SELECT COUNT(*) FROM translation_drafts d
 		     JOIN contracts c ON c.id=d.contract_id
 		    WHERE c.worker_id=$1 AND c.type='translation' AND d.body<>''),

@@ -126,6 +126,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	// berhak (gate dewasa menyala/author/staff), dicek handler.
 	r.With(s.optionalAuth, s.rateLimit("post-image-serve", 600, time.Minute, ipKey)).
 		Get("/uploads/posts/{name}", s.servePostImage)
+	// optionalAuth: unggahan galeri Ilustrator mengikuti
+	// visibilitas itemnya (publik terbuka, pesanan/pribadi
+	// hanya pemilik), dicek handler.
+	r.With(s.optionalAuth, s.rateLimit("portfolio-image-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/portfolio/{name}", s.servePortfolioImage)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth: credential endpoints rate limited per IP (stuffing /
@@ -263,6 +268,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// optionalAuth only lets owner/staff see a suspended
 			// account's profile. Same per-IP public rate limit.
 			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/profile", s.userProfile)
+			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/portfolio", s.userPublicPortfolio)
 			// Public reading lists (000065): a user's public shelves
 			// + one list's novels. Private lists 404 for non-owners
 			// inside the handlers; novel visibility re-checked there.
@@ -517,25 +523,32 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Put("/me/studio-tools/{kind}", s.putStudioTool)
 			// Role-studio extras (000043): editor queue/notes/stats,
 			// translator stats/glossary, illustrator portfolio/stats,
-			// voice sessions/stats/pronunciation. Own data only.
-			r.Get("/me/editor/queue", s.editorQueue)
-			r.Get("/me/editor/notes", s.listEditorNotes)
-			r.Post("/me/editor/notes", s.createEditorNote)
-			r.Get("/me/editor/stats", s.editorStatsHandler)
-			r.Get("/me/translator/stats", s.translatorStatsHandler)
-			r.Get("/me/translator/glossary", s.listTranslatorGlossary)
-			r.Post("/me/translator/glossary", s.upsertTranslatorGlossary)
-			r.Delete("/me/translator/glossary/{id}", s.deleteTranslatorGlossary)
-			r.Get("/me/illustrator/portfolio", s.listIllustratorPortfolio)
+			// voice sessions/stats/pronunciation. Own data only, and
+			// role-gated (requireDerivedRole): no 200-empty for a
+			// reader pretending at a role. First portfolio item
+			// (POST + image upload below) stays open — that IS the
+			// illustrator activation.
+			r.With(s.requireDerivedRole("editor")).Get("/me/editor/queue", s.editorQueue)
+			r.With(s.requireDerivedRole("editor")).Get("/me/editor/notes", s.listEditorNotes)
+			r.With(s.requireDerivedRole("editor")).Post("/me/editor/notes", s.createEditorNote)
+			r.With(s.requireDerivedRole("editor")).Get("/me/editor/stats", s.editorStatsHandler)
+			r.With(s.requireDerivedRole("translator")).Get("/me/translator/stats", s.translatorStatsHandler)
+			r.With(s.requireDerivedRole("translator")).Get("/me/translator/glossary", s.listTranslatorGlossary)
+			r.With(s.requireDerivedRole("translator")).Post("/me/translator/glossary", s.upsertTranslatorGlossary)
+			r.With(s.requireDerivedRole("translator")).Delete("/me/translator/glossary/{id}", s.deleteTranslatorGlossary)
+			r.With(s.requireDerivedRole("illustrator")).Get("/me/illustrator/portfolio", s.listIllustratorPortfolio)
+			r.With(s.rateLimit("portfolio-image-upload", 30, time.Hour, userKey)).
+				Post("/me/illustrator/portfolio/image", s.uploadIllustratorPortfolioImage)
 			r.Post("/me/illustrator/portfolio", s.createIllustratorPortfolio)
-			r.Delete("/me/illustrator/portfolio/{id}", s.deleteIllustratorPortfolio)
-			r.Get("/me/illustrator/stats", s.illustratorStatsHandler)
-			r.Get("/me/voice/sessions", s.listVoiceSessions)
-			r.Post("/me/voice/sessions", s.createVoiceSession)
-			r.Get("/me/voice/stats", s.voiceStatsHandler)
-			r.Get("/me/voice/pronunciation", s.listVoicePronunciation)
-			r.Post("/me/voice/pronunciation", s.upsertVoicePronunciation)
-			r.Delete("/me/voice/pronunciation/{id}", s.deleteVoicePronunciation)
+			r.With(s.requireDerivedRole("illustrator")).Patch("/me/illustrator/portfolio/{id}", s.updateIllustratorPortfolioVisibility)
+			r.With(s.requireDerivedRole("illustrator")).Delete("/me/illustrator/portfolio/{id}", s.deleteIllustratorPortfolio)
+			r.With(s.requireDerivedRole("illustrator")).Get("/me/illustrator/stats", s.illustratorStatsHandler)
+			r.With(s.requireDerivedRole("voice_over")).Get("/me/voice/sessions", s.listVoiceSessions)
+			r.With(s.requireDerivedRole("voice_over")).Post("/me/voice/sessions", s.createVoiceSession)
+			r.With(s.requireDerivedRole("voice_over")).Get("/me/voice/stats", s.voiceStatsHandler)
+			r.With(s.requireDerivedRole("voice_over")).Get("/me/voice/pronunciation", s.listVoicePronunciation)
+			r.With(s.requireDerivedRole("voice_over")).Post("/me/voice/pronunciation", s.upsertVoicePronunciation)
+			r.With(s.requireDerivedRole("voice_over")).Delete("/me/voice/pronunciation/{id}", s.deleteVoicePronunciation)
 			r.Get("/author/novels/{slug}/guest-detail", s.guestNovelDetail)
 			r.Get("/author/novels/{slug}/chapters", s.myAuthorChapters)
 			r.Get("/author/novels/{slug}/chapters/{number}", s.myAuthorChapter)
@@ -554,9 +567,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/author/novels/{slug}/find-replace", s.findReplace)
 			r.Post("/author/novels/{slug}/chapters/reorder", s.reorderChapters)
 			r.Post("/author/novels/{slug}/chapters/bulk", s.bulkChapters)
-			r.Get("/author/stats", s.authorStats)
-			r.Get("/author/analytics", s.authorAnalytics)
-			r.Get("/author/release-calendar", s.authorReleaseCalendar)
+			r.With(s.requireDerivedRole("author")).Get("/author/stats", s.authorStats)
+			r.With(s.requireDerivedRole("author")).Get("/author/analytics", s.authorAnalytics)
+			r.With(s.requireDerivedRole("author")).Get("/author/release-calendar", s.authorReleaseCalendar)
 			// Editor per-sentence suggestions (000018): author or
 			// actively contracted editor/translator propose + list
 			// (chapter UUID in the {number} segment, like versions);
@@ -581,10 +594,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				s.createTargetComment)
 			r.Post("/author/target-comments/{id}/reply",
 				s.replyTargetComment)
-			r.Get("/author/editor-dashboard", s.editorDashboard)
-			r.Get("/author/comments", s.authorComments)
-			r.Post("/author/comments/{id}/reply", s.replyToComment)
-			r.Post("/author/comments/{id}/read", s.markCommentRead)
+			r.With(s.requireDerivedRole("editor", "translator")).Get("/author/editor-dashboard", s.editorDashboard)
+			r.With(s.requireDerivedRole("author")).Get("/author/comments", s.authorComments)
+			r.With(s.requireDerivedRole("author")).Post("/author/comments/{id}/reply", s.replyToComment)
+			r.With(s.requireDerivedRole("author")).Post("/author/comments/{id}/read", s.markCommentRead)
 			// Tokoh & Kata: owner/staff CRUD; actively contracted
 			// editors/translators read-only (checked in handlers).
 			r.Get("/author/novels/{slug}/bible", s.listBibleEntries)
@@ -608,6 +621,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Put("/me/worker-profile/{capability}", s.putWorkerProfile)
 			r.With(s.rateLimit("voice-sample-upload", 10, time.Hour, userKey)).
 				Post("/me/voice-sample", s.uploadVoiceSample)
+			r.Delete("/me/voice-sample", s.deleteVoiceSample)
 			r.Get("/audiobook/projects/{id}/chapters/{number}", s.audiobookManuscript)
 			r.Put("/audiobook/projects/{id}/pronunciation", s.putPronunciationNotes)
 			r.Get("/me/voice-profile", s.myVoiceProfile)
@@ -965,6 +979,7 @@ func requestTimeoutForPath(method, path string) time.Duration {
 	}
 	if strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/posts/image") ||
+		strings.HasSuffix(path, "/portfolio/image") ||
 		strings.HasSuffix(path, "/cover-upload") ||
 		strings.HasSuffix(path, "/banner-upload") ||
 		strings.HasSuffix(path, "/cover") ||
@@ -1034,6 +1049,8 @@ var errorMessagesID = map[string]string{
 	"invalid_outcome":                  "Hasil keputusan tidak dikenal.",
 	"invalid_ref_type":                 "Jenis kontrak tidak dikenal.",
 	"invalid_capability":               "Peran Kreator tidak dikenal.",
+	"role_not_active":                  "Peran ini belum aktif di akunmu.",
+	"empty_profile":                    "Isi profil dulu sebelum menyimpan; profil kosong tidak mengaktifkan peran.",
 	"invalid_permission":               "Izin yang dipilih tidak valid.",
 	"invalid_scope":                    "Cakupan data terlalu panjang. Maksimal 200 karakter.",
 	"invalid_payload":                  "Data yang dikirim tidak valid.",

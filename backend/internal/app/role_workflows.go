@@ -422,7 +422,7 @@ func (s *server) submitCoverSketch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(r.Context(), c.Writer.ID, u.ID, "cover_sketch_submitted",
-		"cover", "/studio/illustrator", map[string]any{
+		"cover", "/studio/writer?tab=offers&part=cover&contract="+c.ID, map[string]any{
 			"actor_name": u.DisplayName, "novel_title": c.Novel.Title,
 		})
 	updated, ok := s.loadCoverContract(w, r, c.ID)
@@ -642,7 +642,7 @@ func (s *server) loadStudioDeal(w http.ResponseWriter, r *http.Request) (studioD
 				&price, &escrowTotal, &escrowReleased, &escrowRefunded,
 				&fee, &revisions, &revisionCount)
 		if err == nil {
-			d.Href = "/studio/illustrator"
+			d.Href = "/studio/writer?tab=offers&part=cover&contract=" + id
 			d.Terms = [][2]string{
 				{"Jenis kontrak", "Ilustrasi cover"},
 				{"Harga total", fmt.Sprintf("%d Koin", price)},
@@ -678,7 +678,7 @@ func (s *server) loadStudioDeal(w http.ResponseWriter, r *http.Request) (studioD
 				&escrowTotal, &escrowReleased, &escrowRefunded,
 				&fee, &revisions)
 		if err == nil {
-			d.Href = "/studio/voice"
+			d.Href = "/studio/writer?tab=offers&part=audio&project=" + id
 			priceText, shareText := "-", "-"
 			if price != nil {
 				priceText = fmt.Sprintf("%d Koin", *price)
@@ -722,6 +722,19 @@ func (d studioDeal) counterparty(actorID string) string {
 		return d.WorkerID
 	}
 	return d.WriterID
+}
+
+// hrefFor: the writer decides cover/audio deals in Studio
+// Penulis tab Penawaran; the worker keeps their role studio.
+// d.Href carries the writer destination.
+func (d studioDeal) hrefFor(userID string) string {
+	if userID == d.WriterID {
+		return d.Href
+	}
+	if d.RefType == "cover_contract" {
+		return "/studio/illustrator"
+	}
+	return "/studio/voice"
 }
 
 func (d studioDeal) category() string {
@@ -805,7 +818,7 @@ func (s *server) sendStudioDealMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	m.SenderName = u.DisplayName
 	s.notify(r.Context(), d.counterparty(u.ID), u.ID, "contract_message",
-		d.category(), d.Href, map[string]any{
+		d.category(), d.hrefFor(d.counterparty(u.ID)), map[string]any{
 			"actor_name": u.DisplayName, "novel_title": d.NovelTitle,
 		})
 	writeJSON(w, http.StatusCreated, map[string]any{"message": m})
@@ -909,7 +922,7 @@ func (s *server) requestStudioExtension(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.notify(r.Context(), d.counterparty(u.ID), u.ID, "contract_extension",
-		d.category(), d.Href, map[string]any{
+		d.category(), d.hrefFor(d.counterparty(u.ID)), map[string]any{
 			"actor_name": u.DisplayName, "novel_title": d.NovelTitle,
 		})
 	writeJSON(w, http.StatusCreated, map[string]any{"extension": e})
@@ -996,7 +1009,7 @@ func (s *server) decideStudioExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(ctx, requestedBy, u.ID, "contract_extension_decided",
-		d.category(), d.Href, map[string]any{
+		d.category(), d.hrefFor(requestedBy), map[string]any{
 			"actor_name": u.DisplayName, "novel_title": d.NovelTitle,
 		})
 	writeJSON(w, http.StatusOK, map[string]any{"status": newStatus})
