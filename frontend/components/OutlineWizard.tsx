@@ -351,10 +351,10 @@ export function OutlineWizard({
         <div className="mt-1 flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
           {moreOpen && (
             <>
-              <button type="button" disabled={busy} onClick={finish} className="inline-flex min-h-[40px] items-center text-[13px] font-medium text-ink/60 underline decoration-ink/25 underline-offset-4 transition-colors hover:text-ice-deep disabled:opacity-60 dark:text-white/60 dark:decoration-white/30 dark:hover:text-ice-bright">
+              <button type="button" disabled={busy} onClick={finish} className="inline-flex min-h-[44px] items-center text-[13px] font-medium text-ink/60 underline decoration-ink/25 underline-offset-4 transition-colors hover:text-ice-deep disabled:opacity-60 dark:text-white/60 dark:decoration-white/30 dark:hover:text-ice-bright">
                 {t.wrWizardSkipAll}
               </button>
-              <button type="button" disabled={busy} onClick={onDirect} className="inline-flex min-h-[40px] items-center text-[13px] font-medium text-ink/60 underline decoration-ink/25 underline-offset-4 transition-colors hover:text-ice-deep disabled:opacity-60 dark:text-white/60 dark:decoration-white/30 dark:hover:text-ice-bright">
+              <button type="button" disabled={busy} onClick={onDirect} className="inline-flex min-h-[44px] items-center text-[13px] font-medium text-ink/60 underline decoration-ink/25 underline-offset-4 transition-colors hover:text-ice-deep disabled:opacity-60 dark:text-white/60 dark:decoration-white/30 dark:hover:text-ice-bright">
                 {t.wrWizardDirect}
               </button>
             </>
@@ -364,7 +364,7 @@ export function OutlineWizard({
             disabled={busy}
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen((open) => !open)}
-            className="inline-flex min-h-[40px] items-center gap-1 text-[13px] font-medium text-ink/55 transition-colors hover:text-ice-deep disabled:opacity-60 dark:text-white/55 dark:hover:text-ice-bright"
+            className="inline-flex min-h-[44px] items-center gap-1 text-[13px] font-medium text-ink/55 transition-colors hover:text-ice-deep disabled:opacity-60 dark:text-white/55 dark:hover:text-ice-bright"
           >
             {/* No i18n key for this yet; infer from the Next label. */}
             {t.wrWizardNext === "Lanjut" ? "Cara lain" : "Other ways"}

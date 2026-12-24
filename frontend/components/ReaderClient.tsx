@@ -9,7 +9,7 @@
 // stops the scroll with an unlock card; the last chapter ends with
 // logo + recommendations.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -55,6 +55,7 @@ import {
   throttleCooldownSeconds,
 } from "@/lib/readerAccess";
 import { formatCount, useI18n } from "@/lib/i18n";
+import { localizeHref, stripLocalePrefix, withLocale } from "@/lib/locale";
 import { useLibrary } from "@/lib/library";
 import { LogoMark } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -292,7 +293,7 @@ function CommentList({
                 <button
                   type="button"
                   onClick={() => onDelete(c)}
-                  className="ml-auto inline-flex min-h-[40px] items-center rounded-md px-2.5 text-[13px] font-semibold text-danger transition hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10"
+                  className="ml-auto inline-flex min-h-[44px] items-center rounded-md px-2.5 text-[13px] font-semibold text-danger transition hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10"
                 >
                   {deleteLabel}
                 </button>
@@ -311,7 +312,7 @@ function CommentList({
                 type="button"
                 aria-expanded={replyToId === c.id}
                 onClick={() => setReplyToId(replyToId === c.id ? null : c.id)}
-                className="mt-1 inline-flex min-h-[40px] items-center rounded-md px-2 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10"
+                className="mt-1 inline-flex min-h-[44px] items-center rounded-md px-2 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10"
               >
                 {lang === "id" ? "Balas" : "Reply"}
               </button>
@@ -1425,8 +1426,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       // a pass here. Rewriting the URL then would strand the
       // reader path (…/chapter/1#pos=0) over the library content.
       // Only sync while the address bar still shows this reader.
-      if (!window.location.pathname.startsWith(`/novel/${slug}/chapter/`)) return;
-      const expectedPath = `/novel/${slug}/chapter/${current.number}`;
+      if (!stripLocalePrefix(window.location.pathname).startsWith(`/novel/${slug}/chapter/`)) return;
+      const expectedPath = withLocale(`/novel/${slug}/chapter/${current.number}`, lang);
       const reserved = isReservedReaderHash(window.location.hash);
       const now = Date.now();
       const rounded = Math.round(pct);
@@ -1893,7 +1894,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   // misleading "chapter could not load" error. Retry stays for the
   // session_changed case (another tab rotated the session).
   function loginCard(chapterNumber: number, onRetry: () => void) {
-    const next = `/novel/${slug}/chapter/${chapterNumber}`;
+    const next = withLocale(`/novel/${slug}/chapter/${chapterNumber}`, lang);
     return (
       <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-8">
         <span className="relative mx-auto block w-fit">
@@ -1937,7 +1938,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   // sign out and read with a reader account); a retry button
   // here would only fail again (audit Melfisa #1).
   function staffCard(chapterNumber: number) {
-    const next = `/novel/${slug}/chapter/${chapterNumber}`;
+    const next = withLocale(`/novel/${slug}/chapter/${chapterNumber}`, lang);
     return (
       <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-8">
         <span className="relative mx-auto block w-fit">
@@ -1962,7 +1963,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             type="button"
             onClick={() => {
               void logout().finally(() => {
-                window.location.href = `/login?next=${encodeURIComponent(next)}`;
+                window.location.href = localizeHref(`/login?next=${encodeURIComponent(next)}`, lang);
               });
             }}
             className="aks-btn-secondary w-full sm:w-auto"
@@ -2384,7 +2385,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                             e.currentTarget.closest<HTMLElement>("[data-para]"),
                           )
                         }
-                        className={`absolute right-0 top-0 flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-md px-2 font-sans text-xs font-semibold tabular-nums transition duration-200 hover:text-ice-deep focus-visible:opacity-100 dark:hover:text-ice-bright ${
+                        className={`absolute right-0 top-0 flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md px-2 font-sans text-xs font-semibold tabular-nums transition duration-200 hover:text-ice-deep focus-visible:opacity-100 dark:hover:text-ice-bright ${
                           revealed
                             ? "bg-white/85 text-ice-deep opacity-100 backdrop-blur-sm dark:bg-graphite/85 dark:text-ice-bright sm:bg-transparent sm:backdrop-blur-none dark:sm:bg-transparent"
                             : "pointer-events-none text-ink/40 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 dark:text-white/40"

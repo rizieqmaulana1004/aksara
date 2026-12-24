@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useRouter } from "next/navigation";
+import { useStudioHost } from "@/components/useStudioHost";
 import { useEffect, useRef, useState } from "react";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
@@ -24,6 +25,7 @@ import { useAuth } from "@/lib/auth";
 import { isAdultNovel, type Novel } from "@/lib/mock";
 import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, formatDecimal, genreLabel, novelStatusLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
+import { withLocale } from "@/lib/locale";
 import { FACET_ORDER, tagLabel } from "@/lib/tags";
 import { siteUrl } from "@/lib/site";
 import { clampPage, pageCount, pageSlice, paginationWindow } from "@/lib/writerStudio";
@@ -47,7 +49,7 @@ const FACET_LABEL_KEY: Record<string, keyof Dict> = {
 // edge instead of bunching left with an empty right side. Text
 // stays centered and wraps inside long chips, never truncated.
 const CLASSIFICATION_CHIP =
-  "inline-flex min-h-[40px] max-w-full flex-auto items-center justify-center break-words rounded-full px-4 py-2 text-center text-sm font-semibold leading-snug transition";
+  "inline-flex min-h-[44px] max-w-full flex-auto items-center justify-center break-words rounded-full px-4 py-2 text-center text-sm font-semibold leading-snug transition";
 
 function StarIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -105,6 +107,7 @@ function countryName(code: string, lang: "id" | "en"): string {
 export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
   const { t, lang } = useI18n();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   const { user } = useAuth();
   const { entryFor } = useLibrary();
   const lastRead = entryFor(detail.novel.slug)?.lastRead ?? null;
@@ -315,7 +318,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
     ...(novel.synopsis.trim()
       ? { description: novel.synopsis.trim().slice(0, 500) }
       : {}),
-    url: siteUrl(`/novel/${novel.id}`),
+    url: siteUrl(withLocale(`/novel/${novel.id}`, lang)),
     ...(novel.coverUrl ? { image: novel.coverUrl } : {}),
   };
 
@@ -400,7 +403,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     </button>
                   ) : (
                     <Link
-                      href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
+                      href={`/login?next=${encodeURIComponent(withLocale(`/novel/${novel.id}`, lang))}`}
                       onClick={() => setMenuOpen(false)}
                       className={MENU_ITEM_CLASS}
                     >
@@ -421,7 +424,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     </button>
                   ) : (
                     <Link
-                      href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
+                      href={`/login?next=${encodeURIComponent(withLocale(`/novel/${novel.id}`, lang))}`}
                       onClick={() => setMenuOpen(false)}
                       className={MENU_ITEM_CLASS}
                     >
@@ -441,7 +444,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   </button>
                 ) : (
                   <Link
-                    href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
+                    href={`/login?next=${encodeURIComponent(withLocale(`/novel/${novel.id}`, lang))}`}
                     onClick={() => setMenuOpen(false)}
                     className={MENU_ITEM_CLASS}
                   >
@@ -714,7 +717,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                             // The title link navigates itself;
                             // pushing here too double-navigates.
                             if ((e.target as HTMLElement).closest("a")) return;
-                            router.push(`/novel/${novel.id}/chapter/${chapter.number}`);
+                            router.push(localizedHref(`/novel/${novel.id}/chapter/${chapter.number}`));
                           }}
                           className="group cursor-pointer border-b border-ink/[0.07] transition-colors hover:bg-ink/[0.03] dark:border-white/[0.07] dark:hover:bg-white/[0.04]"
                         >

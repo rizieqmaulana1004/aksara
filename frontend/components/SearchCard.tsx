@@ -11,6 +11,7 @@
 // the homepage (?q=...). Flat ice blue / graphite, no gradients.
 
 import { useRouter } from "next/navigation";
+import { useStudioHost } from "@/components/useStudioHost";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdultBadge } from "@/components/AdultBadge";
 import { formatLikeRating } from "@/components/LikeButton";
@@ -153,6 +154,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
   // fetched when the card opens; canonical list as fallback.
   const genreOptions = useGenreOptions(open);
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Novel[]>([]);
   const [authors, setAuthors] = useState<SearchAuthor[]>([]);
@@ -254,13 +256,13 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
     if (!term) return;
     remember(term);
     onClose();
-    router.push(`/jelajahi?q=${encodeURIComponent(term)}`);
+    router.push(localizedHref(`/jelajahi?q=${encodeURIComponent(term)}`));
   }
 
   function openNovel(novel: Novel, fromQuery: boolean) {
     if (fromQuery) remember(query);
     onClose();
-    router.push(`/novel/${novel.id}`);
+    router.push(localizedHref(`/novel/${novel.id}`));
   }
 
   function removeHistory(term: string) {
@@ -326,7 +328,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
               aria-controls="novelovia-search-results"
               aria-activedescendant={active >= 0 ? `novelovia-search-opt-${active}` : undefined}
               autoComplete="off"
-              className="min-h-[40px] min-w-0 flex-1 bg-transparent text-base font-medium text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40 sm:text-[15px]"
+              className="min-h-[44px] min-w-0 flex-1 bg-transparent text-base font-medium text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40 sm:text-[15px]"
             />
             {query && (
               <button
@@ -377,7 +379,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                       type="button"
                       onClick={() => {
                         onClose();
-                        router.push("/jelajahi");
+                        router.push(localizedHref("/jelajahi"));
                       }}
                       className="aks-btn-secondary aks-btn-sm mt-3"
                     >
@@ -426,7 +428,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                             onClick={() => {
                               remember(query);
                               onClose();
-                              router.push(profileHref(author.username, author.id));
+                              router.push(localizedHref(profileHref(author.username, author.id)));
                             }}
                             className={rowClass(false)}
                           >
@@ -449,7 +451,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                     <button
                       type="button"
                       onClick={() => commitSearch(query)}
-                      className="mt-1 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md border-t border-ink/10 px-3 text-sm font-semibold text-ice-deep transition-colors hover:bg-ink/[0.03] dark:border-white/10 dark:text-ice-bright dark:hover:bg-white/[0.04]"
+                      className="mt-1 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border-t border-ink/10 px-3 text-sm font-semibold text-ice-deep transition-colors hover:bg-ink/[0.03] dark:border-white/10 dark:text-ice-bright dark:hover:bg-white/[0.04]"
                     >
                       {t.searchSeeAll}
                       <Icon path={ICON.arrow} className="h-[18px] w-[18px]" />
@@ -466,7 +468,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         <button
                           type="button"
                           onClick={clearHistory}
-                          className="min-h-[40px] rounded-md px-2 text-[13px] font-semibold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
+                          className="min-h-[44px] rounded-md px-2 text-[13px] font-semibold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
                         >
                           {t.searchHistoryClear}
                         </button>
@@ -498,7 +500,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           <button
                             type="button"
                             onClick={() => commitSearch(item.query)}
-                            className="flex min-h-[40px] w-full items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
+                            className="flex min-h-[44px] w-full items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
                           >
                             <span
                               aria-hidden="true"
@@ -560,7 +562,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         type="button"
                         onClick={() => {
                           onClose();
-                          router.push(`/jelajahi?genre=${encodeURIComponent(genre.slug)}`);
+                          router.push(localizedHref(`/jelajahi?genre=${encodeURIComponent(genre.slug)}`));
                         }}
                         className="aks-pill"
                       >

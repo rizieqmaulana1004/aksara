@@ -11,13 +11,14 @@
 // Baca continues from the last-read chapter when the library knows
 // one; without chapters there is no Baca button at all.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useEffect, useRef, useState } from "react";
 import { LikeButton } from "@/components/LikeButton";
 import { AddToReadingListModal } from "@/components/ReadingLists";
 import { useAuth } from "@/lib/auth";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { useI18n } from "@/lib/i18n";
+import { withLocale } from "@/lib/locale";
 import { useLibrary } from "@/lib/library";
 import type { Novel } from "@/lib/mock";
 
@@ -76,7 +77,7 @@ export function NovelActionBar({
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(
-        `${window.location.origin}/novel/${novel.id}`,
+        `${window.location.origin}${withLocale(`/novel/${novel.id}`, lang)}`,
       );
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
@@ -188,7 +189,7 @@ export function NovelActionBar({
               </button>
             ) : (
               <Link
-                href={`/login?next=${encodeURIComponent(`/novel/${novel.id}`)}`}
+                href={`/login?next=${encodeURIComponent(withLocale(`/novel/${novel.id}`, lang))}`}
                 onClick={() => setMenuOpen(false)}
                 className={menuItemClass}
               >

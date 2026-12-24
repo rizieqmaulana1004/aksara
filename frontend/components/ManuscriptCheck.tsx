@@ -6,7 +6,7 @@
 // contracted book (the backend allows the author and workers with
 // an active contract on the novel).
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useState } from "react";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
@@ -139,7 +139,7 @@ export function ManuscriptCheck({
                   setRunError(false);
                 }}
                 aria-label={t.checkTitle}
-                className="min-h-[40px] max-w-full rounded-lg border border-ink/15 bg-white px-3 font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+                className="min-h-[44px] max-w-full rounded-lg border border-ink/15 bg-white px-3 font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
               >
                 {novels.map((novel) => (
                   <option key={novel.slug} value={novel.slug}>

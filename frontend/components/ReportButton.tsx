@@ -9,7 +9,7 @@
 // reader comments; chapter mounting can reuse it as-is:
 //   <ReportButton targetType="chapter" targetId={chapter.id} />
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";

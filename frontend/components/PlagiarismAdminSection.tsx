@@ -11,7 +11,7 @@
 // effect server-side and audit-logs it; this surface only sends the
 // decision. Flat ice blue / graphite, editorial calm.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useState } from "react";
 import {
   AdminBadge,

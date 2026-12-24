@@ -9,7 +9,7 @@
 // takedown / earnings redirect are staff decisions, never client
 // math.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { formatAdminDate } from "@/components/AdminUi";
@@ -22,6 +22,7 @@ import {
 import { isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { withLocale } from "@/lib/locale";
 import {
   fetchMyPlagiarismClaims,
   submitPlagiarismClaim,
@@ -298,7 +299,7 @@ export function PlagiarismMyClaims() {
         <div className="aks-empty mt-8">
           <p className="aks-empty-title">{t["plag.loginToClaim"]}</p>
           <Link
-            href="/login?next=%2Fpengaturan%2Fklaim-plagiarisme"
+            href={`/login?next=${encodeURIComponent(withLocale("/pengaturan/klaim-plagiarisme", lang))}`}
             className="aks-btn-primary mt-5"
           >
             {t.login}

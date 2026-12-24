@@ -8,10 +8,11 @@
 // real dialogs — never window.confirm/prompt. Guests may read;
 // liking/commenting/reporting sends them to login with a return path.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { profileHref } from "@/lib/profileHref";
 import {
   useRouter } from "next/navigation";
+import { useStudioHost } from "@/components/useStudioHost";
 import {
   useEffect,
   useRef,
@@ -200,7 +201,7 @@ function SafeLinkText({ text }: { text: string }) {
 }
 
 const menuItemClass =
-  "flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors hover:bg-ink/[0.04] dark:text-white/85 dark:hover:bg-white/[0.06] [&>svg]:h-[18px] [&>svg]:w-[18px]";
+  "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors hover:bg-ink/[0.04] dark:text-white/85 dark:hover:bg-white/[0.06] [&>svg]:h-[18px] [&>svg]:w-[18px]";
 
 export function PostCard({
   post: initialPost,
@@ -216,6 +217,7 @@ export function PostCard({
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   const confirm = useConfirm();
   const [post, setPost] = useState(initialPost);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -272,7 +274,7 @@ export function PostCard({
 
   const isStaff = isAdminRole(user?.role);
   const requireLogin = () => {
-    router.push(loginHref());
+    router.push(localizedHref(loginHref()));
   };
 
   async function loadComments(offset: number) {
@@ -348,7 +350,7 @@ export function PostCard({
   }
 
   async function onShare() {
-    const url = `${window.location.origin}${postSharePath(post.id)}`;
+    const url = `${window.location.origin}${postSharePath(post.id, lang)}`;
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ url });
@@ -693,7 +695,7 @@ export function PostCard({
             <button
               type="button"
               onClick={() => setAdultRevealed(false)}
-              className="absolute right-3 top-3 min-h-[40px] rounded-full bg-graphite/75 px-3.5 text-[13px] font-bold text-white"
+              className="absolute right-3 top-3 min-h-[44px] rounded-full bg-graphite/75 px-3.5 text-[13px] font-bold text-white"
             >
               {t["post.adultHide"]}
             </button>
@@ -871,7 +873,7 @@ export function PostCard({
                             <button
                               type="button"
                               onClick={() => void onDeleteComment(comment)}
-                              className="inline-flex min-h-[40px] items-center rounded-md px-2 text-[13px] font-semibold text-danger hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10"
+                              className="inline-flex min-h-[44px] items-center rounded-md px-2 text-[13px] font-semibold text-danger hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10"
                             >
                               {t.deleteComment}
                             </button>
@@ -882,7 +884,7 @@ export function PostCard({
                                 if (!user) requireLogin();
                                 else setReportTarget({ commentId: comment.id });
                               }}
-                              className="inline-flex min-h-[40px] items-center rounded-md px-2 text-[13px] font-semibold text-ink/55 hover:bg-ink/[0.05] dark:text-white/55 dark:hover:bg-white/[0.07]"
+                              className="inline-flex min-h-[44px] items-center rounded-md px-2 text-[13px] font-semibold text-ink/55 hover:bg-ink/[0.05] dark:text-white/55 dark:hover:bg-white/[0.07]"
                             >
                               {t["post.reportComment"]}
                             </button>

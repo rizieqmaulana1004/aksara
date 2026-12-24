@@ -6,7 +6,7 @@
 // (create / publish / delete own shelves) and the "Tambah ke Koleksi"
 // picker used from the novel action bar.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useState } from "react";
 import { ModalShell } from "@/components/ModalShell";
 import { NovelCover } from "@/components/NovelCover";
@@ -264,7 +264,7 @@ export function ReadingListsSection() {
             aria-label={c.descPlaceholder}
             className="aks-input mt-3"
           />
-          <label className="mt-4 flex min-h-[40px] cursor-pointer items-center gap-2.5 text-sm font-medium text-ink/85 dark:text-white/85">
+          <label className="mt-4 flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-ink/85 dark:text-white/85">
             <input
               type="checkbox"
               checked={isPublic}

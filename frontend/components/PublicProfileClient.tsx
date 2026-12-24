@@ -12,7 +12,7 @@
 // you get Edit profile / Studio instead. There is no follow
 // backend yet, so no follow button is faked here.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { profileHref } from "@/lib/profileHref";
 import {
   useEffect, useRef, useState, type ReactNode } from "react";
@@ -40,6 +40,7 @@ import {
 } from "@/lib/i18n";
 import {
   deleteMyAccount,
+  fetchPublicPortfolio,
   fetchPublicProfile,
   redeemReferralCode,
   setFollowing,
@@ -57,6 +58,7 @@ const CAPABILITY_LABEL_KEY: Record<string, keyof Dict> = {
   illustrator: "capIllustrator",
   partner: "profRolePartner",
   author: "roleAuthor",
+  creator: "admClassCreator",
   reader: "roleReader",
   admin: "roleAdmin",
   super_admin: "roleSuperAdmin",
@@ -148,15 +150,17 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     "loading" | "ready" | "notFound" | "error"
   >("loading");
   const [voiceSampleFailed, setVoiceSampleFailed] = useState(false);
+  const [extraPortfolio, setExtraPortfolio] = useState<
+    { title: string; imageUrl: string; description: string }[]
+  >([]);
+  const [portfolioLoading, setPortfolioLoading] = useState(false);
+  const [portfolioError, setPortfolioError] = useState(false);
   const [followPending, setFollowPending] = useState(false);
   const [chatPending, setChatPending] = useState(false);
   const [expandedSynopsis, setExpandedSynopsis] = useState<Set<string>>(
     new Set(),
   );
   const [followError, setFollowError] = useState("");
-  const [failedPortfolio, setFailedPortfolio] = useState<Set<string>>(
-    () => new Set(),
-  );
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [bannerFailed, setBannerFailed] = useState(false);
   const [bannerMenuOpen, setBannerMenuOpen] = useState(false);
@@ -206,7 +210,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     setBannerFailed(false);
     setBannerMenuOpen(false);
     setReportOpen(false);
-    setFailedPortfolio(new Set());
+    setExtraPortfolio([]);
+    setPortfolioError(false);
     fetchPublicProfile(userId)
       .then((loaded) => {
         if (cancelled) return;
@@ -298,9 +303,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
       .find((c) => c.capability === capability)
       ?.bio.trim() ?? "";
   const joined = formatDate(profile.joinedAt, lang);
-  const portfolio = (illustrator?.portfolioUrls ?? []).filter(
-    (url) => !failedPortfolio.has(url),
-  );
 
   return (
     <div className="pb-6 pt-4 sm:pt-6">
@@ -473,7 +475,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   href={href}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="aks-link inline-flex min-h-[40px] items-center capitalize"
+                  className="aks-link inline-flex min-h-[44px] items-center capitalize"
                 >
                   {key === "x" ? "X" : key}
                 </a>
@@ -509,7 +511,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   setChatPending(true);
                   setFollowError("");
                   void startDirectChat(profile.id)
-                    .then((conv) => router.push(`/chat?c=${conv.id}`))
+                    .then((conv) => router.push(creatorHref(`/chat?c=${conv.id}`)))
                     .catch((err) => {
                       setFollowError(t[chatErrorKey(err)]);
                       setChatPending(false);
@@ -826,9 +828,9 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             <h3 className="aks-h3">
               {t.profPortfolio}
             </h3>
-            {(illustrator?.portfolio.length ?? 0) > 0 && (
+            {((illustrator?.portfolio.length ?? 0) + extraPortfolio.length) > 0 && (
               <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                {illustrator!.portfolio.map((piece, i) => (
+                {[...(illustrator?.portfolio ?? []), ...extraPortfolio].map((piece, i) => (
                   <li key={`${piece.imageUrl}-${i}`}>
                     <a
                       href={piece.imageUrl}
@@ -841,7 +843,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                         src={piece.imageUrl}
                         alt={piece.title || t.profPortfolioItemAlt.replace("{name}", profile.displayName)}
                         loading="lazy"
-                        className="aspect-[3/4] w-full object-cover"
+                        className="aspect-[2/3] w-full object-cover"
                       />
                     </a>
                     {piece.title && <p className="aks-h3 mt-2">{piece.title}</p>}
@@ -852,39 +854,53 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                 ))}
               </ul>
             )}
-            {portfolio.length === 0 && (illustrator?.portfolio.length ?? 0) === 0 ? (
+            {((illustrator?.portfolio.length ?? 0) + extraPortfolio.length) === 0 && (
               <EmptyNote>{t.profPortfolioEmpty}</EmptyNote>
-            ) : portfolio.length === 0 ? null : (
-              <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                {portfolio.map((url) => (
-                  <li key={url}>
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block overflow-hidden rounded-lg border border-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10"
-                    >
-                      {/* Portfolio URLs are illustrator-supplied https
-                          links (validated server-side); plain img so a
-                          dead host degrades to the empty state. */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={url}
-                        alt={t.profPortfolioItemAlt.replace(
-                          "{name}",
-                          profile.displayName,
-                        )}
-                        loading="lazy"
-                        onError={() =>
-                          setFailedPortfolio((prev) => new Set(prev).add(url))
-                        }
-                        className="aspect-[3/4] w-full object-cover"
-                      />
-                    </a>
-                  </li>
-                ))}
-              </ul>
             )}
+            {illustrator &&
+              illustrator.portfolio.length + extraPortfolio.length <
+                illustrator.portfolioTotal && (
+                <div className="mt-4">
+                  <p className="aks-meta tabular-nums" aria-live="polite">
+                    {lang === "id"
+                      ? `Menampilkan ${illustrator.portfolio.length + extraPortfolio.length} dari ${illustrator.portfolioTotal} karya publik.`
+                      : `Showing ${illustrator.portfolio.length + extraPortfolio.length} of ${illustrator.portfolioTotal} public works.`}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={portfolioLoading}
+                    className="aks-btn-secondary mt-3"
+                    onClick={async () => {
+                      setPortfolioLoading(true);
+                      setPortfolioError(false);
+                      try {
+                        const page = await fetchPublicPortfolio(
+                          profile.id,
+                          illustrator.portfolio.length + extraPortfolio.length,
+                        );
+                        setExtraPortfolio((prev) => [...prev, ...page.pieces]);
+                      } catch {
+                        setPortfolioError(true);
+                      } finally {
+                        setPortfolioLoading(false);
+                      }
+                    }}
+                  >
+                    {portfolioLoading
+                      ? t.mpLoading
+                      : lang === "id"
+                        ? "Lihat Semua Karya"
+                        : "See All Works"}
+                  </button>
+                  {portfolioError && (
+                    <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
+                      {lang === "id"
+                        ? "Karya berikutnya gagal dimuat. Coba lagi."
+                        : "More works failed to load. Try again."}
+                    </p>
+                  )}
+                </div>
+              )}
           </div>
         </section>
       )}
@@ -1150,7 +1166,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   confirm: deleteConfirm.trim(),
                 });
                 await logout().catch(() => undefined);
-                router.push("/");
+                router.push(creatorHref("/"));
               } catch {
                 setDeleteState("error");
               }

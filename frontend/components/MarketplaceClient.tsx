@@ -13,10 +13,11 @@
 // (backend: GET katalog optionalAuth, mutasi requireAuth, bid
 // privat tidak pernah tampil untuk tamu).
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { formatCount, relativeTime, useI18n, type Dict } from "@/lib/i18n";
+import { withLocale } from "@/lib/locale";
 import {
   MARKET_LANGUAGES,
   fetchJobs,
@@ -208,12 +209,23 @@ export function MarketplaceClient() {
 
   // Tab dari URL (?tab=talenta) supaya tautan "Cari Talenta" dari
   // mana pun mendarat di tab yang benar; pindah tab memperbarui URL
-  // tanpa reload.
+  // tanpa reload. ?type=editor|translation|illustrator|voice_over
+  // dari tombol + studio langsung memfilter lowongan peran itu
+  // (dulu + mendarat di marketplace polos semua peran).
   useEffect(() => {
-    const param = new URLSearchParams(window.location.search).get("tab");
-    if (param === "talenta") {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "talenta") {
       setTab("talenta");
       setTalentaVisited(true);
+    }
+    const typeParam = params.get("type");
+    if (
+      typeParam === "translation" ||
+      typeParam === "editor" ||
+      typeParam === "illustrator" ||
+      typeParam === "voice_over"
+    ) {
+      setType(typeParam);
     }
   }, []);
   const selectTab = (next: MarketTab) => {
@@ -344,7 +356,7 @@ export function MarketplaceClient() {
           title: job.novel.title,
           href: user
             ? "/studio/illustrator?section=jobs"
-            : `/login?next=${encodeURIComponent("/studio/illustrator?section=jobs")}`,
+            : `/login?next=${encodeURIComponent(withLocale("/studio/illustrator?section=jobs", lang))}`,
           description: job.brief,
           meta: [
             `${t.by} ${job.writer.displayName}`,
@@ -368,7 +380,7 @@ export function MarketplaceClient() {
           title: job.novel.title,
           href: user
             ? "/studio/voice?section=jobs"
-            : `/login?next=${encodeURIComponent("/studio/voice?section=jobs")}`,
+            : `/login?next=${encodeURIComponent(withLocale("/studio/voice?section=jobs", lang))}`,
           description: job.description,
           meta: [
             `${t.by} ${job.writer.displayName}`,
@@ -471,7 +483,7 @@ export function MarketplaceClient() {
   const guest = !authLoading && !user;
   const postJobHref = user
     ? "/marketplace/new"
-    : `/login?next=${encodeURIComponent("/marketplace/new")}`;
+    : `/login?next=${encodeURIComponent(withLocale("/marketplace/new", lang))}`;
 
   return (
     <div className="py-4 sm:py-8">
@@ -523,11 +535,11 @@ export function MarketplaceClient() {
               ? "Kamu melihat katalog publik. Masuk untuk mengajukan tawaran, memasang lowongan, atau merekrut talenta. "
               : "You are viewing the public catalog. Sign in to bid, post a job, or recruit talent. "}
           </span>
-          <Link href="/login?next=%2Fmarketplace" className="aks-link font-semibold">
+          <Link href={`/login?next=${encodeURIComponent(withLocale("/marketplace", lang))}`} className="aks-link font-semibold">
             {t.login}
           </Link>
           {" · "}
-          <Link href="/register?next=%2Fmarketplace" className="aks-link font-semibold">
+          <Link href={`/register?next=${encodeURIComponent(withLocale("/marketplace", lang))}`} className="aks-link font-semibold">
             {t.register}
           </Link>
         </p>
@@ -563,7 +575,7 @@ export function MarketplaceClient() {
                 setSearchQuery("");
               }}
               aria-label={t["job.searchClose"]}
-              className="aks-icon-btn absolute right-1 top-1/2 h-10 w-10 -translate-y-1/2"
+              className="aks-icon-btn absolute right-0.5 top-1/2 h-11 w-11 -translate-y-1/2"
             >
               <ToolbarIcon d={TOOLBAR_ICONS.close} />
             </button>

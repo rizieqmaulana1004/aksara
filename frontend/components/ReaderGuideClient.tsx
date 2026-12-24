@@ -4,7 +4,7 @@
 // library, gifts and reporting work. The writer manual lives at
 // /panduan/studio (DocsClient). Bilingual via the UI language.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useI18n } from "@/lib/i18n";
 import { GuideLayout, type GuideContent } from "@/components/GuideLayout";
 

@@ -8,13 +8,14 @@
 // instead of a raw failure, and the local session user is refreshed
 // from the response when it carries one (fetchMe as fallback).
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ApiError,
   authFetch,
   downloadMyDataExport,
   fetchMe,
+  isAdminRole,
   resendVerification,
   resolveCoverUrl,
   toRole,
@@ -22,7 +23,9 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { uiLanguages, useI18n, type UiLanguage } from "@/lib/i18n";
+import { withLocale } from "@/lib/locale";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { RoleProfileSettings } from "@/components/RoleProfileSettings";
 import {
   Alert,
   LoadingState,
@@ -79,6 +82,12 @@ function userFromResponse(data: unknown, fallback: User): User | null {
       typeof raw.banner_url === "string" || raw.banner_url === null
         ? (raw.banner_url as string | null)
         : fallback.bannerUrl,
+    phoneNumber:
+      typeof raw.phone_number === "string" || raw.phone_number === null
+        ? (raw.phone_number as string | null)
+        : typeof raw.phoneNumber === "string" || raw.phoneNumber === null
+          ? (raw.phoneNumber as string | null)
+          : fallback.phoneNumber,
     socialLinks:
       raw.social_links && typeof raw.social_links === "object"
         ? (raw.social_links as Record<string, string>)
@@ -113,18 +122,20 @@ function Section({
   id,
   title,
   hint,
+  wide,
   children,
 }: {
   id: string;
   title: string;
   hint: string;
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-24 border-t aks-divider py-8 first:border-t-0 first:pt-2">
+    <section id={id} className="border-t aks-divider py-8 first:border-t-0 first:pt-2">
       <h2 className="aks-section-title">{title}</h2>
       <p className="aks-meta mt-1.5 max-w-xl">{hint}</p>
-      <div className="mt-5 min-w-0 max-w-xl">{children}</div>
+      <div className={`mt-5 min-w-0 ${wide ? "" : "max-w-xl"}`}>{children}</div>
     </section>
   );
 }
@@ -186,6 +197,46 @@ export function PengaturanClient() {
   const [contentState, setContentState] = useState<FormState>(IDLE);
   const [exportState, setExportState] = useState<FormState>(IDLE);
   const [devVerifyToken, setDevVerifyToken] = useState<string | null>(null);
+
+  // Bookmark lama ?section=profile (dan #profil-kreator) harus
+  // mendarat di Profil Kreator sesudah sesi termuat — anchor
+  // bawaan browser gagal karena section belum render saat load.
+  useEffect(() => {
+    if (!user) return;
+    const params = new URLSearchParams(window.location.search);
+    const section = params.get("section");
+    const hash = window.location.hash.replace("#", "");
+    const target =
+      section === "profile" || section === "profil-kreator" || hash === "profil-kreator"
+        ? "profil-kreator"
+        : section === "profil" || hash === "profil"
+          ? "profil"
+          : null;
+    if (!target) return;
+    // Instant, retried: smooth scroll over a still-growing page
+    // (banner image, async role forms) lands short of the
+    // section; re-anchor once layout settles unless the user
+    // has already scrolled away themselves.
+    let userScrolled = false;
+    const markScrolled = () => {
+      userScrolled = true;
+    };
+    window.addEventListener("wheel", markScrolled, { passive: true });
+    window.addEventListener("touchmove", markScrolled, { passive: true });
+    const timers = [80, 450, 1100].map((delay) =>
+      window.setTimeout(() => {
+        if (delay > 80 && userScrolled) return;
+        document
+          .getElementById(target)
+          ?.scrollIntoView({ behavior: "auto", block: "start" });
+      }, delay),
+    );
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      window.removeEventListener("wheel", markScrolled);
+      window.removeEventListener("touchmove", markScrolled);
+    };
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Seed the forms from the session once it resolves (and re-seed if
   // the account changes under us).
@@ -450,7 +501,7 @@ export function PengaturanClient() {
         className="mx-auto my-16 max-w-md"
         primary={{
           label: id ? "Masuk" : "Log in",
-          href: "/login?next=%2Fpengaturan",
+          href: `/login?next=${encodeURIComponent(withLocale("/pengaturan", lang))}`,
         }}
       />
     );
@@ -528,6 +579,12 @@ export function PengaturanClient() {
                 ["tampilan", id ? "Tampilan" : "Appearance"],
                 ["konten", id ? "Konten" : "Content"],
                 ["profil", t.settingsProfile],
+                // Staff are console-only: creator profiles and
+                // avatar/banner saves 403 for them, so neither the
+                // nav entry nor the forms render (audit 2026-12-24).
+                ...(isAdminRole(user.role)
+                  ? []
+                  : [["profil-kreator", id ? "Profil Kreator" : "Creator Profiles"]] as const),
                 ["email", "Email"],
                 ["kata-sandi", t.settingsPassword],
                 ["data-saya", id ? "Data Saya" : "My Data"],
@@ -539,7 +596,7 @@ export function PengaturanClient() {
               >
                 <a
                   href={`#${secId}`}
-                  className="group flex min-h-[40px] items-baseline gap-2.5 px-1 py-2 text-sm font-medium text-ink/75 transition-colors hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/[0.04] dark:hover:text-ice-bright"
+                  className="group flex min-h-[44px] items-baseline gap-2.5 px-1 py-2 text-sm font-medium text-ink/75 transition-colors hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/[0.04] dark:hover:text-ice-bright"
                 >
                   <span
                     aria-hidden="true"
@@ -581,7 +638,7 @@ export function PengaturanClient() {
             aria-label={t.languageLabel}
             value={lang}
             onChange={(e) => setLang(e.target.value as UiLanguage)}
-            className="aks-input min-h-[40px] w-auto shrink-0 font-semibold"
+            className="aks-input min-h-[44px] w-auto shrink-0 font-semibold"
           >
             {uiLanguages.map((option) => (
               <option key={option.code} value={option.code}>
@@ -648,7 +705,9 @@ export function PengaturanClient() {
         }
       >
 
-        {/* Profile banner: landscape header image on the public
+        {!isAdminRole(user.role) && (
+        <>
+{/* Profile banner: landscape header image on the public
             profile + dropdown card. Preview before save; ideal
             1920x480, minimum 960x240, centre safe area. */}
         <div className="mb-6">
@@ -795,7 +854,12 @@ export function PengaturanClient() {
           <StateNote state={bannerState} />
         </div>
 
-        {/* HP: avatar keeps its size, upload/remove buttons keep a
+                </>
+        )}
+
+        {!isAdminRole(user.role) && (
+        <>
+{/* HP: avatar keeps its size, upload/remove buttons keep a
             real basis beside it (or wrap as one full row below)
             instead of squeezing/floating. */}
         <div className="mb-6 flex flex-wrap items-center gap-4">
@@ -898,6 +962,9 @@ export function PengaturanClient() {
             <StateNote state={avatarState} />
           </div>
         </div>
+
+                </>
+        )}
 
         <dl className="mb-6 grid grid-cols-4 gap-2 border-y aks-divider py-4 text-center sm:gap-3">
           {[
@@ -1046,6 +1113,21 @@ export function PengaturanClient() {
           <StateNote state={profileState} />
         </form>
       </Section>
+
+      {!isAdminRole(user.role) && (
+      <Section
+        id="profil-kreator"
+        wide
+        title={id ? "Profil Kreator" : "Creator Profiles"}
+        hint={
+          id
+            ? "Profil Editor, Translator, Ilustrator, dan Voice Over diatur di sini. Studio fokus buat kerja saja."
+            : "Editor, Translator, Illustrator, and Voice Over profiles live here. Studio stays focused on work."
+        }
+      >
+        <RoleProfileSettings />
+      </Section>
+      )}
 
       <Section
         id="email"

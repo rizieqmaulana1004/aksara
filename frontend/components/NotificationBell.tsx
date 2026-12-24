@@ -4,7 +4,7 @@
 // mark-all-read, and per-category preferences. Polls lightly while
 // signed in; copy comes from i18n templates keyed by event kind.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchNotificationPreferences,
@@ -242,7 +242,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
         }
         aria-haspopup="menu"
         aria-expanded={open}
-        className="aks-icon-btn relative h-10 w-10 rounded-full sm:h-11 sm:w-11 lg:rounded-lg"
+        className="aks-icon-btn relative h-11 w-11 rounded-full lg:rounded-lg"
       >
         {icon}
         {unread > 0 && (
@@ -265,7 +265,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
               {unread > 0 && (
                 <button
                   type="button"
-                  className="min-h-[40px] rounded-md px-2.5 text-[13px] font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                  className="min-h-[44px] rounded-md px-2.5 text-[13px] font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                   onClick={async () => {
                     setActionError(false);
                     try {
@@ -301,7 +301,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
                   <button
                     type="button"
                     onClick={() => void loadPrefs()}
-                    className="min-h-[40px] rounded-md px-2.5 font-semibold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                    className="min-h-[44px] rounded-md px-2.5 font-semibold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                   >
                     {t.retry}
                   </button>
@@ -318,7 +318,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
             <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-b border-ink/[0.08] px-3 py-1.5 dark:border-white/10">
               {CATEGORIES.map((category) => (
                 <li key={category}>
-                  <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-3 rounded-md px-1 text-sm font-medium text-ink transition-colors hover:bg-ink/[0.03] dark:text-white dark:hover:bg-white/[0.04]">
+                  <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-md px-1 text-sm font-medium text-ink transition-colors hover:bg-ink/[0.03] dark:text-white dark:hover:bg-white/[0.04]">
                     {categoryLabel(category)}
                     <input
                       type="checkbox"

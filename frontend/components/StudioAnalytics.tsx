@@ -126,7 +126,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
               type="button"
               aria-pressed={days === option}
               onClick={() => setDays(option)}
-              className={`min-h-[40px] rounded-full px-4 text-sm font-semibold transition active:scale-95 ${
+              className={`min-h-[44px] rounded-full px-4 text-sm font-semibold transition active:scale-95 ${
                 days === option
                   ? "bg-ice-calm text-white shadow-sm"
                   : "text-ink/70 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.05] dark:hover:text-white"
@@ -179,7 +179,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
               return (
                 <div
                   key={day.date}
-                  className="group relative flex-1"
+                  className="group relative flex h-full min-w-0 flex-1 items-end"
                   title={`${day.date}: ${day.newReaders} ${t.studioAnalyticsNewReaders}, ${day.unlocks} ${t.studioAnalyticsUnlocks}, ${day.earningsCoins} ${t.coins}`}
                 >
                   <div
@@ -204,7 +204,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                 {data.daily.map((day) => (
                   <div
                     key={day.date}
-                    className="group relative flex-1"
+                    className="group relative flex h-full min-w-0 flex-1 items-end"
                     title={`${day.date}: ${day.views} ${`${t.studioAnalyticsViews} `}, ${day.paywallHits} ${t.studioAnalyticsPaywallHits}`}
                   >
                     <div
@@ -251,7 +251,12 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
               <h3 className="aks-h3">
                 {t.studioAnalyticsPerNovel}
               </h3>
-              <table className="aks-table mt-2 min-w-[560px] [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
+              <p className="aks-meta mt-1">
+                {lang === "id"
+                  ? "Klik judul untuk melihat funnel bab novel itu di bawah. Total dan grafik di atas tetap gabungan semua karya."
+                  : "Click a title to see that novel's chapter funnel below. Totals and charts above stay combined across all works."}
+              </p>
+              <table className="aks-table mt-2 min-w-[560px] [&_td:first-child]:pl-0 [&_td:last-child]:pr-5 [&_th:first-child]:pl-0 [&_th:last-child]:pr-5">
                 <thead>
                   <tr>
                     <th>{t.studioNovelsTitle}</th>
@@ -273,6 +278,8 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                           onClick={() => setSlug(novel.slug)}
                           className="font-reader text-[16px] font-semibold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
                           aria-pressed={slug === novel.slug}
+                          aria-label={`${lang === "id" ? "Lihat funnel bab" : "View chapter funnel"}: ${novel.title}`}
+                          title={lang === "id" ? "Lihat funnel bab" : "View chapter funnel"}
                         >
                           {novel.title}
                         </button>
@@ -292,8 +299,11 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
             <div className="mt-6 overflow-x-auto">
               <h3 className="aks-h3">
                 {t.studioAnalyticsPerChapter}
+                {slug
+                  ? ` — ${data.novels.find((n) => n.slug === slug)?.title ?? ""}`
+                  : ""}
               </h3>
-              <table className="aks-table mt-2 min-w-[640px] [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
+              <table className="aks-table mt-2 min-w-[640px] [&_td:first-child]:pl-0 [&_td:last-child]:pr-5 [&_th:first-child]:pl-0 [&_th:last-child]:pr-5">
                 <thead>
                   <tr>
                     <th>{t.chapter}</th>

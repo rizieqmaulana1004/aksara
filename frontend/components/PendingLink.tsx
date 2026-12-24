@@ -6,7 +6,8 @@
 // and "Memuat..." underneath instead. Short delay so fast
 // navigations never flash the overlay.
 
-import Link, { useLinkStatus } from "next/link";
+import { useLinkStatus } from "next/link";
+import Link from "@/components/LocaleLink";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LoadingOverlay } from "@/components/LogoLoader";

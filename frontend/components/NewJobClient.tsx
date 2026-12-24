@@ -6,6 +6,7 @@
 // shown readably via marketplaceErrorMessage.
 
 import { useRouter } from "next/navigation";
+import { useStudioHost } from "@/components/useStudioHost";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -27,12 +28,13 @@ import { PendingLink } from "./PendingLink";
 import { SkeletonLines } from "@/components/LogoLoader";
 import { fetchMyNovels, type StudioNovel } from "@/lib/studio";
 import { fetchPublicProfile } from "@/lib/platformApi";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 
 export function NewJobClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
 
   const [novelSlug, setNovelSlug] = useState("");
   const [type, setType] = useState<JobType>("translation");
@@ -197,7 +199,7 @@ export function NewJobClient() {
     setSubmitting(true);
     try {
       const job = await createJob(input);
-      router.push(`/marketplace/jobs/${job.id}`);
+      router.push(localizedHref(`/marketplace/jobs/${job.id}`));
     } catch (err) {
       setError(marketplaceErrorMessage(t, err));
       setSubmitting(false);
@@ -283,7 +285,7 @@ export function NewJobClient() {
                   setTalentId("");
                   setTalentRole("");
                   setTalentName("");
-                  window.history.replaceState(null, "", "/marketplace/new");
+                  window.history.replaceState(null, "", localizedHref("/marketplace/new"));
                 }}
                 className="aks-btn-ghost"
               >
@@ -341,7 +343,7 @@ export function NewJobClient() {
             {typeOptions.map((option) => (
               <label
                 key={option.value}
-                className={`flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
+                className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
                   type === option.value
                     ? "border-ice-calm bg-ice-calm text-white dark:border-ice-calmDark dark:bg-ice-calmDark"
                     : "border-ink/15 bg-white text-ink hover:border-ice/60 hover:text-ice-deep dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright"
@@ -369,7 +371,7 @@ export function NewJobClient() {
               return (
                 <label
                   key={option.value}
-                  className={`flex min-h-[40px] items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
+                  className={`flex min-h-[44px] items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
                     disabled
                       ? "cursor-not-allowed border border-ink/15 dark:border-white/15 bg-ink/5 dark:bg-white/5 text-ink/40 dark:text-white/40"
                       : scheme === option.value

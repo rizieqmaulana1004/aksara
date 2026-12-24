@@ -9,7 +9,7 @@
 // the card opens the novel detail page. No gradients, no
 // quick view.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import type { ReactNode } from "react";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";

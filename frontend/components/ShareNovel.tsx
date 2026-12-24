@@ -14,6 +14,7 @@ import { NovelCover } from "@/components/NovelCover";
 import { LOGO_LEFT_PATH, LOGO_RIGHT_PATH } from "@/components/Logo";
 import { ApiError, fetchNovelDetail, updateShareCard } from "@/lib/api";
 import { genreLabel, useI18n, type Dict } from "@/lib/i18n";
+import { withLocale } from "@/lib/locale";
 import { siteUrl } from "@/lib/site";
 import {
   DEFAULT_SHARE_CARD,
@@ -441,8 +442,8 @@ export function ShareNovelButton({
   const shareCard = info.shareCard ?? DEFAULT_SHARE_CARD;
   const url =
     typeof window !== "undefined"
-      ? novelShareUrl(window.location.origin, info.id ?? info.slug)
-      : siteUrl(`/novel/${info.id ?? info.slug}`);
+      ? novelShareUrl(window.location.origin, info.id ?? info.slug, lang)
+      : siteUrl(withLocale(`/novel/${info.id ?? info.slug}`, lang));
   const text = shareText({
     title: info.title,
     authorName: info.authorName,

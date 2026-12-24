@@ -8,7 +8,7 @@
 // penulis beserta notifikasi chat yang sudah ada, dan
 // negosiasi lanjut di sana. Bukan tombol mati, bukan tabel baru.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useState } from "react";
 import { ApiError, startDirectChat } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";

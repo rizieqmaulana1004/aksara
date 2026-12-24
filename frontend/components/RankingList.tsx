@@ -7,7 +7,7 @@
 // theme / contest sections: pass novels in rank order plus the
 // honest metric that produced the order.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
 import type { Novel } from "@/lib/mock";

@@ -7,7 +7,7 @@
 // the sandbox payment (e.g. a live order), the error is shown
 // honestly instead of pretending success.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n, type UiLanguage } from "@/lib/i18n";
@@ -253,7 +253,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
 
           <div className="mt-6 flex flex-wrap gap-3">
             {alreadyPaid ? (
-              <p className="flex min-h-[40px] items-center font-semibold text-success dark:text-success-bright">
+              <p className="flex min-h-[44px] items-center font-semibold text-success dark:text-success-bright">
                 {t["cn.checkoutPaid"]}
               </p>
             ) : order?.provider === "midtrans" ? (

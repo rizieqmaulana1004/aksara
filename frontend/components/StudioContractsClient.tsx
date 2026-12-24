@@ -4,7 +4,7 @@
 // /me/contracts. Editors edit chapter title/body in-place (PATCH);
 // translators track milestones/escrow and deliver via the contract page.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";

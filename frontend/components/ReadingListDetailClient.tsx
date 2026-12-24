@@ -6,7 +6,7 @@
 // of pretending the list is empty. Owners can remove novels and flip
 // visibility from here.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useState } from "react";
 import { NovelCard } from "@/components/NovelCard";
 import {

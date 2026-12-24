@@ -11,6 +11,7 @@
 // (92% -> 4.6), supplied as like_rating / rating_percent on novels.
 
 import { usePathname, useRouter } from "next/navigation";
+import { useStudioHost } from "@/components/useStudioHost";
 import { useEffect, useState } from "react";
 import { setNovelLike } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -96,6 +97,7 @@ export function LikeButton({
   const { t, lang } = useI18n();
   const { user, loading } = useAuth();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   const pathname = usePathname();
   // Cache is per-user: likedByMe must never leak across accounts
   // sharing one browser session.
@@ -118,7 +120,7 @@ export function LikeButton({
   async function onToggle() {
     if (busy) return;
     if (!loading && !user) {
-      router.push(`/login?next=${encodeURIComponent(pathname ?? "/")}`);
+      router.push(localizedHref(`/login?next=${encodeURIComponent(pathname ?? "/")}`));
       return;
     }
     const nextLiked = !liked;
@@ -160,7 +162,7 @@ export function LikeButton({
                   ? "text-danger dark:text-danger-bright"
                   : "text-ink/70 hover:text-danger dark:text-danger-bright dark:text-white/70 dark:hover:text-danger-bright"
               }`
-            : `inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-sm font-semibold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
+            : `inline-flex min-h-[44px] items-center gap-1.5 rounded-lg text-sm font-semibold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
                 compact ? "px-3" : "gap-2 px-4"
               } ${
                 liked

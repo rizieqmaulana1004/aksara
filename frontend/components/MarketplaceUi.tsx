@@ -7,6 +7,7 @@ import { Alert, StateBlock } from "@/components/UiPrimitives";
 import { useSlidingIndicator } from "@/components/SlidingIndicator";
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useStudioHost } from "@/components/useStudioHost";
 import { ApiError } from "@/lib/api";
 import { chapterTooShortDetail } from "@/lib/chapterPublish";
 import { formatCount, formatDecimal, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
@@ -609,9 +610,10 @@ export function LoginPrompt({
 }) {
   const { t } = useI18n();
   const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
   useEffect(() => {
-    if (redirect) router.replace(`/login?next=${encodeURIComponent(next)}`);
-  }, [redirect, next, router]);
+    if (redirect) router.replace(localizedHref(`/login?next=${encodeURIComponent(next)}`));
+  }, [redirect, next, router, localizedHref]);
   return (
     <StateBlock
       kind="login"
